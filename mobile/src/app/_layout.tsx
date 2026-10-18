@@ -10,9 +10,14 @@ import { useAuthGuard } from '@/hooks/use-auth-guard';
 import { usePushRegistration } from '@/hooks/use-push-registration';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { useAuthStore } from '@/lib/auth-store';
+import { installLogger } from '@/lib/logger';
 import { useOnboardingStore } from '@/lib/onboarding-store';
 import { useThemeStore } from '@/lib/theme-store';
 import { queryClient } from '@/lib/query-client';
+
+// Persist + surface failed API requests and uncaught JS errors in both
+// debug and release builds (Settings → Diagnostics → Logs).
+installLogger();
 
 SplashScreen.preventAutoHideAsync();
 

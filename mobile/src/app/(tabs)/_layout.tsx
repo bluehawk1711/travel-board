@@ -1,7 +1,7 @@
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Tabs } from 'expo-router';
 
-import { FloatingDock } from '@/components/floating-dock';
+import { BottomTabBar } from '@/components/bottom-tab-bar';
 import { useAuthStore } from '@/lib/auth-store';
 
 export default function TabsLayout() {
@@ -20,7 +20,7 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{ headerShown: false }}
-      tabBar={(props) => <FloatingDock {...props} />}
+      tabBar={(props) => <BottomTabBar {...props} />}
     >
       <Tabs.Screen name="index" options={{ title: 'Boards' }} />
       <Tabs.Screen name="explore" options={{ title: 'Explore' }} />
@@ -33,6 +33,8 @@ export default function TabsLayout() {
       {/* Settings stays reachable via the Profile gear (`router.push('/settings')`)
           but is hidden from the dock — Profile owns the 4th slot. */}
       <Tabs.Screen name="settings" options={{ href: null }} />
+      {/* On-device diagnostics viewer, pushed from Settings → Diagnostics. */}
+      <Tabs.Screen name="logs" options={{ href: null }} />
     </Tabs>
   );
 }

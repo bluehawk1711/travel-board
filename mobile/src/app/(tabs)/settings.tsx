@@ -19,12 +19,14 @@ import { Avatar } from '@/components/avatar';
 import { Dissolve, Reveal } from '@/components/premium/motion';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
-import { Chip } from '@/components/ui/pill-button';
+import { Chip, PillButton } from '@/components/ui/pill-button';
 import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAvatarUpload } from '@/hooks/use-avatar-upload';
 import { api, ApiError } from '@/lib/api';
+import { BUILD_DEFAULT_API_URL, normalizeApiUrl, useApiUrl, useApiUrlStore } from '@/lib/api-url-store';
 import { useAuthStore } from '@/lib/auth-store';
+import { disconnectSocket } from '@/lib/socket';
 import { useThemeStore } from '@/lib/theme-store';
 import { UI_MESSAGES } from '@travel-board/shared';
 
@@ -174,6 +176,46 @@ export default function SettingsScreen() {
     (patch: Parameters<typeof api.updateSettings>[0]) => settingsMutation.mutate(patch),
     [settingsMutation],
   );
+
+  // Connection: runtime API base URL override (available in dev + release).
+  const currentApiUrl = useApiUrl();
+  const setApiUrl = useApiUrlStore((state) => state.setUrl);
+  const [apiUrlDraft, setApiUrlDraft] = useState('');
+  const [apiUrlError, setApiUrlError] = useState<string | null>(null);
+  const [apiUrlSaved, setApiUrlSaved] = useState(false);
+  const apiUrlSeededRef = useRef(false);
+
+  useEffect(() => {
+    if (!apiUrlSeededRef.current) {
+      apiUrlSeededRef.current = true;
+      setApiUrlDraft(currentApiUrl);
+    }
+  }, [currentApiUrl]);
+
+  // A URL change invalidates everything fetched from the old host: drop the
+  // query cache and tear down the socket so the next use reconnects fresh.
+  const applyUrlChange = useCallback(async (draft: string) => {
+    if (draft.trim() && !normalizeApiUrl(draft)) {
+      setApiUrlError(UI_MESSAGES.SETTINGS.API_URL_INVALID);
+      return;
+    }
+    setApiUrlError(null);
+    await setApiUrl(draft);
+    disconnectSocket();
+    queryClient.clear();
+    setApiUrlSaved(true);
+    savedTimerRef.current = setTimeout(() => setApiUrlSaved(false), 2000);
+  }, [setApiUrl, queryClient]);
+
+  const saveApiUrl = useCallback(
+    () => void applyUrlChange(apiUrlDraft),
+    [applyUrlChange, apiUrlDraft],
+  );
+
+  const resetApiUrl = useCallback(() => {
+    setApiUrlDraft(BUILD_DEFAULT_API_URL);
+    return applyUrlChange('');
+  }, [applyUrlChange]);
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -363,8 +405,71 @@ export default function SettingsScreen() {
             ))}
           </SectionCard>
 
+          {/* Connection */}
+          <SectionCard icon="git-network-outline" title={UI_MESSAGES.SETTINGS.CONNECTION} delay={150}>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.rowLabel}>
+              {UI_MESSAGES.SETTINGS.API_URL_LABEL}
+            </ThemedText>
+            <TextInput
+              style={inputStyle}
+              value={apiUrlDraft}
+              onChangeText={(text) => {
+                setApiUrlDraft(text);
+                setApiUrlError(null);
+              }}
+              placeholder={BUILD_DEFAULT_API_URL}
+              placeholderTextColor={theme.textSecondary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              textContentType="URL"
+            />
+            <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
+              {UI_MESSAGES.SETTINGS.API_URL_HINT}
+            </ThemedText>
+            {apiUrlError ? (
+              <ThemedText type="small" style={{ color: theme.danger }}>{apiUrlError}</ThemedText>
+            ) : null}
+            {apiUrlSaved ? (
+              <View style={styles.savedRow}>
+                <Ionicons name="checkmark-circle" size={15} color={theme.tertiary} />
+                <ThemedText type="small" style={{ color: theme.tertiary }}>
+                  {UI_MESSAGES.SETTINGS.API_URL_SAVED}
+                </ThemedText>
+              </View>
+            ) : null}
+            <View style={styles.buttonRow}>
+              <PillButton label={UI_MESSAGES.SETTINGS.API_URL_SAVE} onPress={saveApiUrl} style={styles.flexButton} />
+              <PillButton
+                label={UI_MESSAGES.SETTINGS.API_URL_RESET}
+                variant="ghost"
+                onPress={resetApiUrl}
+                style={styles.flexButton}
+              />
+            </View>
+          </SectionCard>
+
+          {/* Diagnostics */}
+          <SectionCard icon="pulse-outline" title={UI_MESSAGES.SETTINGS.DIAGNOSTICS} delay={180}>
+            <Pressable
+              onPress={() => router.push('/logs')}
+              style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.7 }]}
+            >
+              <View style={styles.toggleLabel}>
+                <IconTile name="document-text-outline" tint={theme.textSecondary} bg={theme.backgroundElement} />
+                <View>
+                  <ThemedText type="smallBold">{UI_MESSAGES.SETTINGS.VIEW_LOGS}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
+                    {UI_MESSAGES.SETTINGS.LOGS_HINT}
+                  </ThemedText>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+            </Pressable>
+          </SectionCard>
+
           {/* About */}
-          <SectionCard icon="information-circle-outline" title="About" delay={180}>
+          <SectionCard icon="information-circle-outline" title="About" delay={210}>
             {[
               { label: 'Privacy Policy', icon: 'lock-closed-outline' as const, href: '/legal/privacy' as const },
               { label: 'Terms & Conditions', icon: 'document-text-outline' as const, href: '/legal/terms' as const },
@@ -483,6 +588,8 @@ const styles = StyleSheet.create({
   },
   disabled: { opacity: 0.5 },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
+  buttonRow: { flexDirection: 'row', gap: Spacing.two },
+  flexButton: { flex: 1 },
 
   rowLabel: { marginBottom: -Spacing.one, letterSpacing: 0.3 },
   chipRow: {

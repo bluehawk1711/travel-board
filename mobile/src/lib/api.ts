@@ -19,13 +19,8 @@ import type {
   UserBoardsResult,
 } from './types';
 import type { UserSettings } from '@travel-board/shared';
-
-/**
- * NestJS API base URL. Set `EXPO_PUBLIC_API_URL` in `mobile/.env` (see
- * `.env.example`); defaults to the local backend for simulators/web.
- */
-export const API_URL =
-  process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
+import { apiUrlReady, getApiUrl } from './api-url-store';
+import { logger } from './logger';
 
 const ACCESS_TOKEN_KEY = 'auth.accessToken';
 const REFRESH_TOKEN_KEY = 'auth.refreshToken';
@@ -103,12 +98,13 @@ export async function refreshAccessToken(): Promise<string | null> {
     if (!refreshToken) return null;
 
     try {
-      const res = await fetch(`${API_URL}/auth/refresh`, {
+      const res = await fetch(`${getApiUrl()}/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
       });
       if (!res.ok) {
+        logger.error('api', `POST /auth/refresh -> HTTP ${res.status} - session refresh rejected`);
         await clearTokens();
         return null;
       }
@@ -118,7 +114,8 @@ export async function refreshAccessToken(): Promise<string | null> {
       };
       await saveTokens(data.accessToken, data.refreshToken);
       return data.accessToken;
-    } catch {
+    } catch (err) {
+      logger.error('api', 'POST /auth/refresh - network or parse failure', err);
       await clearTokens();
       return null;
     }
@@ -135,6 +132,8 @@ async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  // First call after a cold start may race the persisted URL override load.
+  await apiUrlReady;
   const token = await getAccessToken();
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -147,19 +146,33 @@ async function apiFetch<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  let response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const url = `${getApiUrl()}${path}`;
+  const method = init.method ?? 'GET';
 
-  // If 401 and we have a refresh token, try refreshing and retry once.
-  if (response.status === 401 && token) {
-    const newToken = await refreshAccessToken();
-    if (newToken) {
-      headers.Authorization = `Bearer ${newToken}`;
-      response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, headers });
+
+    // If 401 and we have a refresh token, try refreshing and retry once.
+    if (response.status === 401 && token) {
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        headers.Authorization = `Bearer ${newToken}`;
+        response = await fetch(url, { ...init, headers });
+      }
     }
+  } catch (err) {
+    logger.error('api', `${method} ${path} - network failure (${url})`, err);
+    throw err;
   }
 
   if (!response.ok) {
-    throw new ApiError(await extractErrorMessage(response), response.status);
+    const message = await extractErrorMessage(response);
+    logger.error(
+      'api',
+      `${method} ${path} -> HTTP ${response.status} - ${message} (${url})`,
+    );
+    throw new ApiError(message, response.status);
   }
   return response.json() as Promise<T>;
 }
@@ -582,23 +595,29 @@ export const api = {
     }
 
     // Note: Don't set Content-Type — let the runtime set it for multipart.
-    const response = await fetch(`${API_URL}/uploads/image`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    });
+    const uploadUrl = `${getApiUrl()}/uploads/image`;
+    let response: Response;
+    try {
+      response = await fetch(uploadUrl, {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+    } catch (err) {
+      logger.error('api', `POST /uploads/image - network failure (${uploadUrl})`, err);
+      throw err;
+    }
 
     if (!response.ok) {
-      throw new ApiError(
-        await extractErrorMessage(response),
-        response.status,
-      );
+      const message = await extractErrorMessage(response);
+      logger.error('api', `POST /uploads/image -> HTTP ${response.status} - ${message}`);
+      throw new ApiError(message, response.status);
     }
     const data = (await response.json()) as { url: string };
     // The API returns root-relative URLs (/uploads/<file>) — make them
     // absolute so <Image>/avatars/covers resolve against the backend host.
     return {
-      url: data.url.startsWith('/') ? `${API_URL}${data.url}` : data.url,
+      url: data.url.startsWith('/') ? `${getApiUrl()}${data.url}` : data.url,
     };
   },
 

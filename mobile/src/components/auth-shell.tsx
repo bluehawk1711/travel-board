@@ -2,12 +2,13 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Image } from 'expo-image';
 import { MaterialIcons } from '@expo/vector-icons';
-import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import type { TextInputProps } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { APP } from '@travel-board/shared';
+import { APP, UI_MESSAGES } from '@travel-board/shared';
 
 /**
  * Shared building blocks for the (auth) screens (sign-in / sign-up).
@@ -91,17 +92,38 @@ export interface AuthFieldProps extends TextInputProps {
   rightSlot?: ReactNode;
 }
 
-/** Labeled text input with a terracotta focus ring. */
+type FieldFocusEvent = Parameters<NonNullable<TextInputProps['onFocus']>>[0];
+type FieldBlurEvent = Parameters<NonNullable<TextInputProps['onBlur']>>[0];
+
+/** Labeled text input with a terracotta focus ring.
+ * Password fields (`secureTextEntry`) render an inline eye toggle that
+ * reveals/hides the value. */
 export function AuthField({
   label,
   rightSlot,
   style,
   onFocus,
   onBlur,
+  secureTextEntry,
   ...rest
 }: AuthFieldProps) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+
+  const handleFocus = (e: FieldFocusEvent) => {
+    setFocused(true);
+    onFocus?.(e);
+  };
+  const handleBlur = (e: FieldBlurEvent) => {
+    setFocused(false);
+    onBlur?.(e);
+  };
+
+  const shell = {
+    backgroundColor: theme.backgroundElement,
+    borderColor: focused ? theme.primary : theme.borderSubtle,
+  };
 
   return (
     <View style={styles.field}>
@@ -111,28 +133,48 @@ export function AuthField({
         </ThemedText>
         {rightSlot}
       </View>
-      <TextInput
-        placeholderTextColor={theme.textSecondary}
-        selectionColor={theme.primary}
-        {...rest}
-        onFocus={(e) => {
-          setFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
-        style={[
-          styles.input,
-          {
-            backgroundColor: theme.backgroundElement,
-            borderColor: focused ? theme.primary : theme.borderSubtle,
-            color: theme.text,
-          },
-          style,
-        ]}
-      />
+      {secureTextEntry ? (
+        <View style={[styles.input, styles.passwordRow, shell]}>
+          <TextInput
+            placeholderTextColor={theme.textSecondary}
+            selectionColor={theme.primary}
+            {...rest}
+            secureTextEntry={!revealed}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
+            style={[styles.passwordInput, { color: theme.text }, style]}
+          />
+          <Pressable
+            onPress={() => setRevealed((value) => !value)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={
+              revealed ? UI_MESSAGES.AUTH.HIDE_PASSWORD : UI_MESSAGES.AUTH.SHOW_PASSWORD
+            }
+            style={styles.eye}
+          >
+            <MaterialIcons
+              name={revealed ? 'visibility-off' : 'visibility'}
+              size={20}
+              color={theme.textSecondary}
+            />
+          </Pressable>
+        </View>
+      ) : (
+        <TextInput
+          placeholderTextColor={theme.textSecondary}
+          selectionColor={theme.primary}
+          {...rest}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+          style={[
+            styles.input,
+            shell,
+            { color: theme.text },
+            style,
+          ]}
+        />
+      )}
     </View>
   );
 }
@@ -243,6 +285,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two + Spacing.half,
     fontSize: 16,
+  },
+  passwordRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.half,
+  },
+  passwordInput: {
+    flex: 1,
+    padding: 0,
+    fontSize: 16,
+  },
+  eye: {
+    paddingHorizontal: Spacing.half,
+    justifyContent: 'center',
   },
   error: {
     flexDirection: 'row',

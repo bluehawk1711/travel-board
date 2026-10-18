@@ -123,22 +123,18 @@ export default function SignInScreen() {
               textContentType="password"
               returnKeyType="go"
               onSubmitEditing={() => void submit()}
-              rightSlot={
-                <Pressable
-                  onPress={() => router.push('/(auth)/forgot-password')}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={UI_MESSAGES.AUTH.FORGOT_PASSWORD}
-                >
-                  <ThemedText
-                    type="small"
-                    style={[styles.link, { color: theme.primary }]}
-                  >
-                    {UI_MESSAGES.AUTH.FORGOT_PASSWORD}
-                  </ThemedText>
-                </Pressable>
-              }
             />
+            <Pressable
+              onPress={() => router.push('/(auth)/forgot-password')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={UI_MESSAGES.AUTH.FORGOT_PASSWORD}
+              style={styles.forgotRow}
+            >
+              <ThemedText type="small" style={[styles.link, { color: theme.primary }]}>
+                {UI_MESSAGES.AUTH.FORGOT_PASSWORD}
+              </ThemedText>
+            </Pressable>
 
             {error ? <AuthError message={error} /> : null}
 
@@ -179,6 +175,10 @@ const styles = StyleSheet.create({
   },
   link: {
     textDecorationLine: 'underline',
+  },
+  forgotRow: {
+    alignSelf: 'flex-end',
+    paddingVertical: Spacing.half,
   },
   footerRow: {
     flexDirection: 'row',

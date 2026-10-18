@@ -27,7 +27,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Chip } from '@/components/ui/pill-button';
 import { BottomTabInset, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { API_URL, api, ApiError } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { getApiUrl, useApiUrl } from '@/lib/api-url-store';
 import { useToastStore } from '@/lib/toast-store';
 import type { MyBoard, PlaceResult } from '@/lib/types';
 import { UI_MESSAGES } from '@travel-board/shared';
@@ -84,7 +85,7 @@ function placeKind(p: PlaceResult): {
 }
 
 function placePhotoUrl(photoName: string): string {
-  return `${API_URL}/places/photo?name=${encodeURIComponent(photoName)}&w=900`;
+  return `${getApiUrl()}/places/photo?name=${encodeURIComponent(photoName)}&w=900`;
 }
 
 // ── Save-to-board picker ─────────────────────────────────────────────────────
@@ -211,6 +212,8 @@ function AddToBoardModal({
 export default function ExploreScreen() {
   const theme = useTheme();
   const { height: winH } = useWindowDimensions();
+  // Re-render photo URLs when the runtime API URL override changes.
+  useApiUrl();
 
   // Search / category
   const [input, setInput] = useState('');

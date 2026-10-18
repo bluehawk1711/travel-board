@@ -1,9 +1,12 @@
 import { io, type Socket } from 'socket.io-client';
-import { API_URL, getAccessToken } from './api';
+import { getAccessToken } from './api';
+import { apiUrlReady, getApiUrl } from './api-url-store';
 
 let socket: Socket | null = null;
 
 export async function getBoardSocket(): Promise<Socket> {
+  // Resolve the persisted URL override before choosing the host.
+  await apiUrlReady;
   const token = await getAccessToken();
   if (!token) {
     throw new Error('Not signed in — live updates unavailable');
@@ -21,7 +24,7 @@ export async function getBoardSocket(): Promise<Socket> {
     return socket;
   }
 
-  socket = io(API_URL, {
+  socket = io(getApiUrl(), {
     auth: { token },
     reconnection: true,
     reconnectionDelay: 750,

@@ -235,6 +235,9 @@ export const UI_MESSAGES = {
     NAME_LABEL: 'Name',
     CONFIRM_PASSWORD_LABEL: 'Confirm password',
     FORGOT_PASSWORD: 'Forgot password?',
+    /** Accessibility labels for the password reveal toggle. */
+    SHOW_PASSWORD: 'Show password',
+    HIDE_PASSWORD: 'Hide password',
     /** Divider label between the password form and the Google button. */
     OR: 'or',
     GOOGLE_CONTINUE: 'Continue with Google',
@@ -267,6 +270,31 @@ export const UI_MESSAGES = {
     NAME_REQUIRED: 'Name is required',
     SAVED: 'Saved!',
     AVATAR_UPLOAD_FAILED: 'Avatar upload failed',
+    /** Connection section — runtime API base URL override (dev + release). */
+    CONNECTION: 'Connection',
+    API_URL_LABEL: 'API URL',
+    API_URL_HINT:
+      'Base URL of the NestJS API. Leave empty to use the value the app was built with.',
+    API_URL_INVALID: 'Enter a full URL starting with http:// or https://',
+    API_URL_SAVED: 'API URL saved - new requests use it now',
+    API_URL_SAVE: 'Save URL',
+    API_URL_RESET: 'Use build default',
+    /** Diagnostics section — on-device error/API-failure log viewer. */
+    DIAGNOSTICS: 'Diagnostics',
+    VIEW_LOGS: 'View logs',
+    LOGS_HINT: 'Failed API requests and app errors, kept on this device',
+  },
+  /** On-device diagnostics log viewer (mobile). */
+  LOGS: {
+    TITLE: 'Logs',
+    DESCRIPTION:
+      'Newest first. Failed API requests and app errors captured on this device.',
+    EMPTY: 'No log entries yet',
+    EXPORT: 'Save to device',
+    EXPORT_FAILED: 'Could not save the log file',
+    CLEAR: 'Clear logs',
+    COUNT_LABEL: (count: number): string =>
+      `${count} ${count === 1 ? 'entry' : 'entries'}`,
   },
   EXPLORE: {
     TITLE: 'Explore - Travel Boards',
