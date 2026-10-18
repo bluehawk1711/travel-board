@@ -49,7 +49,7 @@ export function LegalDocument({
             <View style={styles.heroControls}>
               <GlassButton onPress={() => router.back()} accessibilityLabel="Go back">
                 <Ionicons
-                  name={Platform.OS === 'android' ? 'arrow-forward' : 'chevron-back'}
+                  name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'}
                   size={22}
                   color={theme.text}
                 />

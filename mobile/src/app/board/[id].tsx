@@ -878,7 +878,7 @@ export default function BoardDetailScreen() {
               {/* Top controls */}
               <View style={styles.heroControls}>
                 <GlassButton onPress={() => router.back()} accessibilityLabel="Go back">
-                  <Ionicons name={Platform.OS === 'android' ? 'arrow-forward' : 'chevron-back'} size={22} color={theme.text} />
+                  <Ionicons name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'} size={22} color={theme.text} />
                 </GlassButton>
                 <View style={styles.heroRightControls}>
                   <Pressable onPress={() => (canEdit ? setShowMembers(true) : void handleShare())}>

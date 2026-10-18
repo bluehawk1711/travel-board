@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
@@ -45,6 +46,10 @@ export function FloatingActionMenu({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const open = useSharedValue(0);
+  // React mirror of `open` — shared values don't trigger re-renders, so
+  // pointerEvents/accessibility below must read this state or the menu rows
+  // stay untappable after the spring opens them.
+  const [isOpen, setIsOpen] = useState(false);
   const hasActions = actions.length > 0;
 
   // `open` is intentionally only touched in event handlers (never inside an
@@ -52,11 +57,13 @@ export function FloatingActionMenu({
   // reveal there is nothing to open, so the trigger becomes a no-op.
   const toggle = () => {
     if (!hasActions) return;
-    open.value = withSpring(open.value === 1 ? 0 : 1, {
+    const next = open.value === 1 ? 0 : 1;
+    open.value = withSpring(next, {
       damping: 18,
       stiffness: 220,
       mass: 0.7,
     });
+    setIsOpen(next === 1);
   };
 
   const triggerStyle = useAnimatedStyle(() => ({
@@ -76,7 +83,7 @@ export function FloatingActionMenu({
     <>
       {/* Dim backdrop that swallows taps to dismiss. */}
       <Animated.View
-        pointerEvents={open.value === 1 ? 'auto' : 'none'}
+        pointerEvents={isOpen ? 'auto' : 'none'}
         style={[styles.backdrop, { backgroundColor: '#000' }, backdropStyle]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={toggle} />
@@ -84,7 +91,7 @@ export function FloatingActionMenu({
 
       <View style={[styles.wrap, { bottom: resolvedBottom }]} pointerEvents="box-none">
         {/* Action stack */}
-        <View style={styles.stack} pointerEvents={open.value === 1 ? 'auto' : 'none'}>
+        <View style={styles.stack} pointerEvents={isOpen ? 'auto' : 'none'}>
           {actions.map((action, index) => (
             <ActionRow
               key={action.key}
@@ -107,7 +114,7 @@ export function FloatingActionMenu({
             onPress={toggle}
             accessibilityRole="button"
             accessibilityLabel={accessibilityLabel}
-            accessibilityState={{ expanded: open.value === 1 }}
+            accessibilityState={{ expanded: isOpen }}
           >
             <GlassSurface
               radius={30}
