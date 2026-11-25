@@ -21,6 +21,7 @@ import { sectionDate } from '@/lib/board-display';
 import type { BoardItem } from '@/lib/board-types';
 import type { PlaceResult } from '@/lib/types';
 import { UI_MESSAGES } from '@travel-board/shared';
+import { queryKeys } from '@/lib/query-keys';
 
 interface MappedItem extends BoardItem {
   lat: number;
@@ -58,7 +59,7 @@ export default function BoardMapScreen() {
   const showToast = useToastStore((s) => s.showToast);
 
   const query = useQuery({
-    queryKey: ['board', id],
+    queryKey: queryKeys.board(id),
     queryFn: () => api.getBoard(id ?? ''),
     enabled: Boolean(id),
   });
@@ -129,7 +130,7 @@ export default function BoardMapScreen() {
         lat: picked.location?.lat,
         lng: picked.location?.lng,
       });
-      await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
       clearSearch();
       showToast(UI_MESSAGES.BOARDS.MAP_PLACE_ADDED, 'success');
     } catch (err) {

@@ -29,6 +29,7 @@ import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import type { FeedItem, MyBoard } from '@/lib/types';
+import { queryKeys } from '@/lib/query-keys';
 
 const PAGE_SIZE = 20;
 
@@ -96,9 +97,9 @@ export default function HomeScreen() {
   /** Optimistic save state per card, so the bookmark flips before the round-trip. */
   const [saveOverrides, setSaveOverrides] = useState<Record<string, boolean>>({});
 
-  const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
   const savedQuery = useQuery({
-    queryKey: ['savedBoards'],
+    queryKey: queryKeys.savedBoards(),
     queryFn: api.getSavedBoards,
   });
   const savedIds = useMemo(
@@ -117,8 +118,8 @@ export default function HomeScreen() {
       setSaveOverrides((current) => ({ ...current, [id]: next }));
       api.toggleBoardSave(id).then(
         () => {
-          void queryClient.invalidateQueries({ queryKey: ['savedBoards'] });
-          void queryClient.invalidateQueries({ queryKey: ['home'] });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.savedBoards() });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.homeAll() });
         },
         () =>
           setSaveOverrides((current) => ({ ...current, [id]: !next })),
@@ -127,7 +128,7 @@ export default function HomeScreen() {
     [isSaved, queryClient],
   );
   const unreadQuery = useQuery({
-    queryKey: ['unreadNotifications'],
+    queryKey: queryKeys.unreadNotifications(),
     queryFn: api.getUnreadNotificationCount,
     refetchInterval: 60_000,
   });
@@ -135,7 +136,7 @@ export default function HomeScreen() {
   const firstName = (meQuery.data?.user.name ?? '').split(' ')[0] || 'traveler';
 
   const feedQuery = useInfiniteQuery({
-    queryKey: ['home', scope, search],
+    queryKey: queryKeys.home(scope, search),
     queryFn: ({ pageParam }): Promise<{ items: FeedItem[]; hasMore: boolean }> => {
       const offset = (pageParam as number) ?? 0;
       if (scope === 'mine') {

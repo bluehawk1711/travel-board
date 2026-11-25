@@ -32,6 +32,7 @@ import { useApiUrl } from '@/lib/api-url-store';
 import { useToastStore } from '@/lib/toast-store';
 import type { MyBoard, PlaceResult } from '@/lib/types';
 import { UI_MESSAGES } from '@travel-board/shared';
+import { queryKeys } from '@/lib/query-keys';
 
 /** Query text per category chip — the backend proxies Google Text Search. */
 const CATEGORY_Q = {
@@ -109,7 +110,7 @@ function AddToBoardModal({
   const [newBoardTitle, setNewBoardTitle] = useState('');
 
   const boardsQuery = useQuery({
-    queryKey: ['boards', 'mine'],
+    queryKey: queryKeys.boards.mine(),
     queryFn: api.getMyBoards,
     enabled: visible,
   });
@@ -174,7 +175,7 @@ function AddToBoardModal({
         lat: place.location?.lat,
         lng: place.location?.lng,
       });
-      await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
       showToast(UI_MESSAGES.BOARDS.SAVED_TO_BOARD(board.title), 'success');
       onClose();
     } catch (err) {
@@ -211,8 +212,8 @@ function AddToBoardModal({
         lat: place.location?.lat,
         lng: place.location?.lng,
       });
-      await queryClient.invalidateQueries({ queryKey: ['boards', 'mine'] });
-      await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
       setCreatingBoard(false);
       setNewBoardTitle('');
       showToast(UI_MESSAGES.BOARDS.SAVED_TO_BOARD(board.title), 'success');
@@ -463,7 +464,7 @@ export default function ExploreScreen() {
   // Places search — keyed by query + rounded region so map nudges inside the
   // same area reuse the cache (every miss bills Google Places).
   const placesQuery = useQuery({
-    queryKey: ['places', q, regionKey],
+    queryKey: queryKeys.placeSearch(q, regionKey),
     queryFn: () => api.searchPlaces(q, region?.latitude, region?.longitude, SEARCH_RADIUS_M),
     enabled: Boolean(region),
     staleTime: 5 * 60_000,

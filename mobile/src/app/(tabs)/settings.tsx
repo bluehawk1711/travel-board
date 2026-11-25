@@ -29,6 +29,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { disconnectSocket } from '@/lib/socket';
 import { useThemeStore } from '@/lib/theme-store';
 import { UI_MESSAGES } from '@travel-board/shared';
+import { queryKeys } from '@/lib/query-keys';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -82,7 +83,7 @@ export default function SettingsScreen() {
   const signOut = useAuthStore((state) => state.signOut);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout>>(null);
 
-  const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
   const user = meQuery.data?.user;
 
   const [name, setName] = useState(user?.name ?? '');
@@ -108,7 +109,7 @@ export default function SettingsScreen() {
     mutationFn: (patch: { name: string; bio?: string }) => api.updateMyProfile(patch),
     onSuccess: async () => {
       setSaved(true);
-      await queryClient.invalidateQueries({ queryKey: ['me'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.me() });
       savedTimerRef.current = setTimeout(() => setSaved(false), 2000);
     },
     onError: (err: Error) => {
@@ -139,7 +140,7 @@ export default function SettingsScreen() {
     { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle, color: theme.text },
   ];
 
-  const settingsQuery = useQuery({ queryKey: ['me', 'settings'], queryFn: api.getSettings });
+  const settingsQuery = useQuery({ queryKey: queryKeys.settings(), queryFn: api.getSettings });
   const settings = settingsQuery.data;
   const [settingsSaved, setSettingsSaved] = useState(false);
 
@@ -164,7 +165,7 @@ export default function SettingsScreen() {
   const settingsMutation = useMutation({
     mutationFn: (patch: NonNullable<Parameters<typeof api.updateSettings>[0]>) => api.updateSettings(patch),
     onSuccess: (updated) => {
-      queryClient.setQueryData(['me', 'settings'], updated);
+      queryClient.setQueryData(queryKeys.settings(), updated);
       setSettingsSaved(true);
       savedTimerRef.current = setTimeout(() => setSettingsSaved(false), 2000);
     },

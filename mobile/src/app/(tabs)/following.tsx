@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { queryKeys } from '@/lib/query-keys';
 import type { FeedItem } from '@/lib/types';
 
 const PAGE_SIZE = 20;
@@ -31,7 +32,7 @@ export default function FollowingScreen() {
   const router = useRouter();
 
   const query = useInfiniteQuery({
-    queryKey: ['followingFeed'],
+    queryKey: queryKeys.followingFeed(),
     queryFn: ({ pageParam }) =>
       api.getFollowingFeed(PAGE_SIZE, (pageParam as number) ?? 0),
     initialPageParam: 0,

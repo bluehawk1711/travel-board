@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { queryKeys } from '@/lib/query-keys';
 
 import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
@@ -78,7 +79,7 @@ export function BoardComments({ boardId }: { boardId: string }) {
   const [error, setError] = useState<string | null>(null);
 
   const query = useQuery({
-    queryKey: ['comments', boardId],
+    queryKey: queryKeys.comments(boardId),
     queryFn: () => api.listComments(boardId),
   });
 
@@ -86,7 +87,7 @@ export function BoardComments({ boardId }: { boardId: string }) {
     mutationFn: (body: string) => api.addComment(boardId, body),
     onSuccess: () => {
       setDraft('');
-      void queryClient.invalidateQueries({ queryKey: ['comments', boardId] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.comments(boardId) });
     },
     onError: (err: unknown) => {
       setError(err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.COMMENT_FAILED);
@@ -96,7 +97,7 @@ export function BoardComments({ boardId }: { boardId: string }) {
   const deleteMutation = useMutation({
     mutationFn: (commentId: string) => api.deleteComment(boardId, commentId),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ['comments', boardId] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.comments(boardId) }),
   });
 
   const submit = useCallback(() => {

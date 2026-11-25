@@ -10,6 +10,7 @@ import {
 import { queryClient } from './query-client';
 import { disconnectSocket } from './socket';
 import type { AuthUser, TokensResponse } from './types';
+import { queryKeys } from '@/lib/query-keys';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -20,14 +21,14 @@ export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
  * background so the tabs render from cache instead of showing a spinner.
  */
 async function prefetchHomeData(user: AuthUser): Promise<void> {
-  queryClient.setQueryData(['me'], { user });
+  queryClient.setQueryData(queryKeys.me(), { user });
   await Promise.allSettled([
     queryClient.prefetchQuery({
-      queryKey: ['unreadNotifications'],
+      queryKey: queryKeys.unreadNotifications(),
       queryFn: api.getUnreadNotificationCount,
     }),
     queryClient.prefetchInfiniteQuery({
-      queryKey: ['home', 'foryou', ''],
+      queryKey: queryKeys.home('foryou'),
       queryFn: ({ pageParam }) =>
         api.getExplore('newest', 20, (pageParam as number) ?? 0),
       initialPageParam: 0,

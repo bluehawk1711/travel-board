@@ -23,6 +23,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { getBoardSocket } from '@/lib/socket';
 import type { ReactionSummary } from '@/lib/types';
+import { queryKeys } from '@/lib/query-keys';
 
 interface Message {
   /** Message ids are numeric in the API but arrive as strings over JSON. */
@@ -67,7 +68,7 @@ export default function ChatViewScreen() {
 
   // Get current user — cache via query client to avoid redundant calls.
   const meQuery = useQuery({
-    queryKey: ['me'],
+    queryKey: queryKeys.me(),
     queryFn: api.me,
   });
   const myId = meQuery.data?.user.id ?? null;
@@ -77,13 +78,13 @@ export default function ChatViewScreen() {
 
   // Fetch conversation details + messages
   const convQuery = useQuery({
-    queryKey: ['conversation', id],
+    queryKey: queryKeys.conversation(id),
     queryFn: () => api.getConversation(id ?? ''),
     enabled: Boolean(id),
   });
 
   const messagesQuery = useInfiniteQuery({
-    queryKey: ['messages', id],
+    queryKey: queryKeys.messages(id),
     queryFn: ({ pageParam }) => api.getMessages(id ?? '', pageParam),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -158,7 +159,7 @@ export default function ChatViewScreen() {
               conversationId: id,
               lastMessageId: Number(msg.id),
             });
-            queryClient.invalidateQueries({ queryKey: ['conversations'] });
+            queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
           }
         };
         socket.on('message:new', onMessage);
@@ -186,7 +187,7 @@ export default function ChatViewScreen() {
         }) => {
           if (payload.targetType !== 'MESSAGE') return;
           queryClient.setQueriesData<Record<string, ReactionSummary>>(
-            { queryKey: ['reactions'] },
+            { queryKey: queryKeys.reactions() },
             (current) =>
               current && current[payload.targetId]
                 ? {

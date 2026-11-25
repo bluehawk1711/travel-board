@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { api } from '@/lib/api';
+import { queryKeys } from '@/lib/query-keys';
 import type { ReactionSummary, ReactionTarget } from '@/lib/types';
 
 export const EMPTY_REACTIONS: ReactionSummary = { counts: [], mine: [] };
@@ -27,7 +28,7 @@ export function useReactionsMap(
     [targetIds],
   );
   return useQuery({
-    queryKey: ['reactions', reactionKey(targetType, ids)],
+    queryKey: queryKeys.reactions(reactionKey(targetType, ids)),
     queryFn: async () => (await api.getReactions(targetType, ids)).reactions,
     enabled: ids.length > 0,
     staleTime: 60_000,
@@ -65,12 +66,12 @@ export function useToggleReaction(targetType: ReactionTarget) {
     mutationFn: ({ targetId, emoji }: { targetId: string; emoji: string }) =>
       api.toggleReaction(targetType, targetId, emoji),
     onMutate: async ({ targetId, emoji }) => {
-      await queryClient.cancelQueries({ queryKey: ['reactions'] });
+      await queryClient.cancelQueries({ queryKey: queryKeys.reactions() });
       const snapshots = queryClient.getQueriesData<ReactionMap>({
-        queryKey: ['reactions'],
+        queryKey: queryKeys.reactions(),
       });
       queryClient.setQueriesData<ReactionMap>(
-        { queryKey: ['reactions'] },
+        { queryKey: queryKeys.reactions() },
         (current) =>
           current && current[targetId]
             ? {
@@ -88,7 +89,7 @@ export function useToggleReaction(targetType: ReactionTarget) {
     },
     onSuccess: (summary, { targetId }) => {
       queryClient.setQueriesData<ReactionMap>(
-        { queryKey: ['reactions'] },
+        { queryKey: queryKeys.reactions() },
         (current) =>
           current && current[targetId]
             ? { ...current, [targetId]: summary }

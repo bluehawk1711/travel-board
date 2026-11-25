@@ -19,6 +19,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { UI_MESSAGES } from '@travel-board/shared';
+import { queryKeys } from '@/lib/query-keys';
 
 /** API dates are ISO-8601; the form edits plain YYYY-MM-DD. */
 function toDateInput(value: string | null): string {
@@ -34,7 +35,7 @@ export default function EditBoardScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const query = useQuery({
-    queryKey: ['board', id],
+    queryKey: queryKeys.board(id),
     queryFn: () => api.getBoard(id),
     enabled: !!id,
   });
@@ -44,8 +45,8 @@ export default function EditBoardScreen() {
   const updateMutation = useMutation({
     mutationFn: (values: BoardFormValues) => api.updateBoard(id, values),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['board', id] });
-      await queryClient.invalidateQueries({ queryKey: ['boards', 'mine'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.board(id) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
       router.back();
     },
     onError: (err: Error) => {
@@ -56,7 +57,7 @@ export default function EditBoardScreen() {
   const deleteMutation = useMutation({
     mutationFn: () => api.deleteBoard(id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['boards', 'mine'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
       router.replace('/(tabs)');
     },
     onError: (err: Error) => {

@@ -14,6 +14,7 @@ import { useLiveConversations } from '@/hooks/use-live-conversations';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import type { ConversationSummary } from '@/lib/types';
+import { queryKeys } from '@/lib/query-keys';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -60,10 +61,10 @@ export default function ChatListScreen() {
   const router = useRouter();
 
   const query = useQuery({
-    queryKey: ['conversations'],
+    queryKey: queryKeys.conversations(),
     queryFn: api.getConversations,
   });
-  const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
   const myId = meQuery.data?.user.id;
 
   // Badges update from `message:new` without a refetch, and clear when any
@@ -86,7 +87,7 @@ export default function ChatListScreen() {
   }, [conversations, myId]);
 
   const presenceQuery = useQuery({
-    queryKey: ['presence', otherUserIds.sort().join(',')],
+    queryKey: queryKeys.presence(otherUserIds.sort().join(',')),
     queryFn: () => api.getPresence(otherUserIds),
     enabled: otherUserIds.length > 0,
     refetchInterval: 30_000,

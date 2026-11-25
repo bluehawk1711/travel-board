@@ -15,6 +15,7 @@ import { BottomTabInset, MaxContentWidth, Radius, Shadows, Spacing } from '@/con
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import type { PublicProfile, SearchUser, UserBoardFeedItem } from '@/lib/types';
+import { queryKeys } from '@/lib/query-keys';
 
 function toCardModel(board: UserBoardFeedItem): BoardCardModel {
   return {
@@ -190,25 +191,25 @@ export default function UserProfileScreen() {
   const [tab, setTab] = useState<Tab>('boards');
 
   const profileQuery = useQuery({
-    queryKey: ['profile', id],
+    queryKey: queryKeys.profile(id),
     queryFn: () => api.getProfile(id ?? ''),
     enabled: Boolean(id),
   });
 
   const boardsQuery = useQuery({
-    queryKey: ['userBoards', id],
+    queryKey: queryKeys.userBoards(id),
     queryFn: () => api.getUserBoards(id ?? '', 50, 0),
     enabled: Boolean(id) && tab === 'boards',
   });
 
   const followersQuery = useQuery({
-    queryKey: ['followers', id],
+    queryKey: queryKeys.followers(id),
     queryFn: () => api.getUserFollowers(id ?? ''),
     enabled: Boolean(id) && tab === 'followers',
   });
 
   const followingQuery = useQuery({
-    queryKey: ['following', id],
+    queryKey: queryKeys.following(id),
     queryFn: () => api.getUserFollowing(id ?? ''),
     enabled: Boolean(id) && tab === 'following',
   });

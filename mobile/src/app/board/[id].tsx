@@ -74,6 +74,7 @@ import {
   type BoardSectionFrame,
   type CanvasNodePatch,
 } from '@/lib/board-types';
+import { queryKeys } from '@/lib/query-keys';
 import type { ConversationSummary, ReactionSummary } from '@/lib/types';
 import { getBoardSocket } from '@/lib/socket';
 import { useToastStore } from '@/lib/toast-store';
@@ -220,7 +221,7 @@ function MembersModal({
   const [email, setEmail] = useState('');
 
   const membersQuery = useQuery({
-    queryKey: ['board', boardId, 'members'],
+    queryKey: queryKeys.boardMembers(boardId),
     queryFn: () => api.getBoardMembers(boardId),
     enabled: visible,
   });
@@ -228,7 +229,7 @@ function MembersModal({
   const loading = membersQuery.isPending;
 
   const invalidateMembers = () =>
-    queryClient.invalidateQueries({ queryKey: ['board', boardId, 'members'] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.boardMembers(boardId) });
 
   const addMutation = useMutation({
     mutationFn: (value: string) => api.addBoardMember(boardId, value),
@@ -398,14 +399,14 @@ export default function BoardDetailScreen() {
   }>();
 
   const query = useQuery({
-    queryKey: ['board', id],
+    queryKey: queryKeys.board(id),
     queryFn: () => api.getBoard(id ?? ''),
     enabled: Boolean(id),
   });
 
   /** Boards the viewer can save a stop into (features.md §4). */
   const myBoardsQuery = useQuery({
-    queryKey: ['boards', 'mine'],
+    queryKey: queryKeys.boards.mine(),
     queryFn: api.getMyBoards,
   });
 
@@ -448,7 +449,7 @@ export default function BoardDetailScreen() {
   // The query cache is the only client copy of the board (no shadow `live`
   // state): optimistic edits and socket events patch the same object.
   const board = query.data;
-  const boardKey = useMemo(() => ['board', id] as const, [id]);
+  const boardKey = useMemo(() => queryKeys.board(id), [id]);
 
   const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
 
@@ -466,7 +467,7 @@ export default function BoardDetailScreen() {
 
   // Members feed both the hero avatar stack and the members modal (shared key).
   const membersQuery = useQuery({
-    queryKey: ['board', id, 'members'],
+    queryKey: queryKeys.boardMembers(id),
     queryFn: () => api.getBoardMembers(id ?? ''),
     enabled: Boolean(id),
   });
@@ -483,10 +484,10 @@ export default function BoardDetailScreen() {
 
   // Trip room unread: the board conversation lives in the shared conversation
   // list, which the live hook keeps current while this screen is open.
-  const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
   useLiveConversations(meQuery.data?.user.id);
   const conversationsQuery = useQuery({
-    queryKey: ['conversations'],
+    queryKey: queryKeys.conversations(),
     queryFn: api.getConversations,
     enabled: Boolean(id),
   });
@@ -523,7 +524,7 @@ export default function BoardDetailScreen() {
     mutationFn: (boardId: string) => api.toggleBoardLike(boardId),
     onSettled: async () => {
       setLikeOverride(null);
-      await queryClient.invalidateQueries({ queryKey: ['board', id] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.board(id) });
     },
   });
   const likePending = likeMutation.isPending;
@@ -532,7 +533,7 @@ export default function BoardDetailScreen() {
     mutationFn: (boardId: string) => api.toggleBoardSave(boardId),
     onSettled: async () => {
       setSaveOverride(null);
-      await queryClient.invalidateQueries({ queryKey: ['board', id] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.board(id) });
     },
   });
   const savePending = saveMutation.isPending;
@@ -540,7 +541,7 @@ export default function BoardDetailScreen() {
   const copyMutation = useMutation({
     mutationFn: (boardId: string) => api.copyBoard(boardId),
     onSuccess: (copy) => {
-      void queryClient.invalidateQueries({ queryKey: ['boards'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.boards.all() });
       router.push(`/board/${copy.id}`);
     },
     onError: (err) => {
@@ -717,7 +718,7 @@ export default function BoardDetailScreen() {
       // Reading here clears the badge immediately; the chat screen confirms it
       // server-side and broadcasts the read to the other members.
       queryClient.setQueryData<ConversationSummary[]>(
-        ['conversations'],
+        queryKeys.conversations(),
         (current) =>
           current ? markConversationRead(current, conv.id) : current,
       );
@@ -763,7 +764,7 @@ export default function BoardDetailScreen() {
     if (!board) return;
     try {
       await api.duplicateSection(board.id, sectionId);
-      await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
       showToast(UI_MESSAGES.BOARDS.DAY_DUPLICATED, 'success');
     } catch (err) {
       rollback(
@@ -1011,8 +1012,8 @@ export default function BoardDetailScreen() {
     async (item: BoardItem, boardId: string) => {
       try {
         await api.saveItemToBoard(item.id, boardId);
-        await queryClient.invalidateQueries({ queryKey: ['boards', 'mine'] });
-        await queryClient.invalidateQueries({ queryKey: ['board', boardId] });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.board(boardId) });
         const target = (myBoardsQuery.data ?? []).find((b) => b.id === boardId);
         showToast(
           UI_MESSAGES.BOARDS.STOP_SAVED(target?.title ?? ''),
@@ -1062,7 +1063,7 @@ export default function BoardDetailScreen() {
       const entries = ids.map((itemId) => ({ itemId, sectionId }));
       try {
         await api.batchMoveItems(board.id, mode === 'move' ? { moves: entries } : { copies: entries });
-        await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
         exitSelectMode();
       } catch {
         showToast(UI_MESSAGES.BOARDS.BATCH_MOVE_FAILED, 'error');
@@ -1085,7 +1086,7 @@ export default function BoardDetailScreen() {
         return sectionId ? api.deleteItem(board.id, sectionId, itemId) : Promise.resolve();
       }),
     );
-    await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
     exitSelectMode();
   }, [board, selectedIds, queryClient, exitSelectMode]);
 
@@ -1109,17 +1110,17 @@ export default function BoardDetailScreen() {
             return;
           }
           if (event.type === 'board:updated') {
-            void queryClient.invalidateQueries({ queryKey: ['board', event.boardId] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.board(event.boardId) });
             return;
           }
           if (event.type === 'items:moved') {
             // A bulk move/copy touches many rows at once — one refetch keeps
             // every day gapless instead of patching rows one by one.
-            void queryClient.invalidateQueries({ queryKey: ['board', event.boardId] });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.board(event.boardId) });
             return;
           }
           queryClient.setQueryData<BoardDetail>(
-            ['board', event.boardId],
+            queryKeys.board(event.boardId),
             (current) => (current ? applyBoardChange(current, event) : current),
           );
         };
@@ -1159,7 +1160,7 @@ export default function BoardDetailScreen() {
         }) => {
           if (payload.targetType === 'MESSAGE') return;
           queryClient.setQueriesData<Record<string, ReactionSummary>>(
-            { queryKey: ['reactions'] },
+            { queryKey: queryKeys.reactions() },
             (current) =>
               current && current[payload.targetId]
                 ? {

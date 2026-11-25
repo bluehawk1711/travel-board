@@ -21,6 +21,7 @@ import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, placePhotoUrl } from '@/lib/api';
 import { prepareImageForUpload } from '@/lib/image-upload';
+import { queryKeys } from '@/lib/query-keys';
 import type {
   BoardItem,
   BoardItemType,
@@ -168,14 +169,14 @@ export function ItemFormModal({
   // Places search goes through React Query: identical searches are deduped and
   // reused for a day (Places calls are billed — AGENTS.md §6).
   const placesQuery = useQuery({
-    queryKey: ['places', 'search', submittedPlaceQuery],
+    queryKey: queryKeys.placeSearch(submittedPlaceQuery),
     queryFn: () => api.searchPlaces(submittedPlaceQuery),
     enabled: submittedPlaceQuery.length > 0,
     staleTime: 24 * 60 * 60 * 1000,
   });
   // One cached GET /places/details call powers the selected place's card.
   const detailsQuery = useQuery({
-    queryKey: ['place', 'details', selectedPlace?.placeId ?? null],
+    queryKey: queryKeys.placeDetails(selectedPlace?.placeId ?? null),
     queryFn: () => api.getPlaceDetails(selectedPlace!.placeId),
     enabled: selectedPlace != null,
     staleTime: 24 * 60 * 60 * 1000,

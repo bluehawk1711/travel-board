@@ -13,6 +13,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { UI_MESSAGES } from '@travel-board/shared';
 import type { NotificationItem } from '@/lib/types';
+import { queryKeys } from '@/lib/query-keys';
 
 const PAGE_SIZE = 30;
 
@@ -92,23 +93,23 @@ export default function NotificationsScreen() {
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ['notifications'],
+    queryKey: queryKeys.notifications(),
     queryFn: () => api.getNotifications(PAGE_SIZE, 0),
   });
 
   const markReadMutation = useMutation({
     mutationFn: (ids: string[]) => api.markNotificationsRead(ids),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
-      void queryClient.invalidateQueries({ queryKey: ['unreadNotifications'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.unreadNotifications() });
     },
   });
 
   const markAllReadMutation = useMutation({
     mutationFn: () => api.markAllNotificationsRead(),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
-      void queryClient.invalidateQueries({ queryKey: ['unreadNotifications'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.unreadNotifications() });
     },
   });
 

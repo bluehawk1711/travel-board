@@ -19,6 +19,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { UI_MESSAGES } from '@travel-board/shared';
+import { queryKeys } from '@/lib/query-keys';
 
 export default function CreateBoardScreen() {
   const theme = useTheme();
@@ -31,8 +32,8 @@ export default function CreateBoardScreen() {
   const createMutation = useMutation({
     mutationFn: (values: BoardFormValues) => api.createBoard(values),
     onSuccess: async (board) => {
-      await queryClient.invalidateQueries({ queryKey: ['boards', 'mine'] });
-      await queryClient.invalidateQueries({ queryKey: ['home'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.homeAll() });
       router.replace(`/board/${board.id}`);
     },
     onError: (err: Error) => {

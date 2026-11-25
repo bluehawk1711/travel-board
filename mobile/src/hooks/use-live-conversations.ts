@@ -4,6 +4,7 @@ import type { Socket } from 'socket.io-client';
 
 import { getBoardSocket } from '@/lib/socket';
 import type { ConversationSummary } from '@/lib/types';
+import { queryKeys } from '@/lib/query-keys';
 
 /** `message:new` payload as broadcast by the ChatGateway. */
 interface LiveMessage {
@@ -78,11 +79,11 @@ export function useLiveConversations(myId: string | undefined): void {
       ]);
       if (!cached) return;
       if (!cached.some((conv) => conv.id === event.conversationId)) {
-        void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
         return;
       }
       queryClient.setQueryData<ConversationSummary[]>(
-        ['conversations'],
+        queryKeys.conversations(),
         (current) =>
           current ? applyLiveMessage(current, event, myId) : current,
       );
@@ -92,7 +93,7 @@ export function useLiveConversations(myId: string | undefined): void {
       if (payload.userId === myId) {
         // Our other device read it — the badge is stale here.
         queryClient.setQueryData<ConversationSummary[]>(
-          ['conversations'],
+          queryKeys.conversations(),
           (current) =>
             current ? markConversationRead(current, payload.conversationId) : current,
         );

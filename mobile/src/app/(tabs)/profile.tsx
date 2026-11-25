@@ -25,6 +25,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAvatarUpload } from '@/hooks/use-avatar-upload';
 import { api } from '@/lib/api';
 import type { MyBoard } from '@/lib/types';
+import { queryKeys } from '@/lib/query-keys';
 
 /** Vary tile heights to produce the staggered masonry look. */
 const TILE_RATIOS = [0.8, 1.0, 0.72, 0.85, 1.0, 0.78];
@@ -90,23 +91,23 @@ export default function ProfileScreen() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>('boards');
 
-  const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
   const user = meQuery.data?.user;
 
   const profileQuery = useQuery({
-    queryKey: ['profile', user?.id],
+    queryKey: queryKeys.profile(user?.id ?? ''),
     queryFn: () => api.getProfile(user!.id),
     enabled: Boolean(user),
   });
 
   const myBoardsQuery = useQuery({
-    queryKey: ['boards', 'mine'],
+    queryKey: queryKeys.boards.mine(),
     queryFn: api.getMyBoards,
     enabled: Boolean(user),
   });
 
   const savedQuery = useQuery({
-    queryKey: ['boards', 'saved'],
+    queryKey: queryKeys.boards.saved(),
     queryFn: api.getSavedBoards,
     enabled: Boolean(user),
   });
@@ -122,7 +123,7 @@ export default function ProfileScreen() {
 
   const { pickAvatar, error: avatarError } = useAvatarUpload(async () => {
     if (user) {
-      await queryClient.invalidateQueries({ queryKey: ['profile', user.id] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
     }
   });
 

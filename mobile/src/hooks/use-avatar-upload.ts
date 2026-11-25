@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { api, ApiError } from '@/lib/api';
 import { UI_MESSAGES } from '@travel-board/shared';
+import { queryKeys } from '@/lib/query-keys';
 
 /**
  * Avatar pick → upload → `PATCH /users/me`, shared by Settings and Profile
@@ -20,7 +21,7 @@ export function useAvatarUpload(onUploaded?: () => Promise<void> | void) {
     },
     onSuccess: async () => {
       setError(null);
-      await queryClient.invalidateQueries({ queryKey: ['me'] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.me() });
       if (onUploaded) await onUploaded();
     },
     onError: (err: Error) => {

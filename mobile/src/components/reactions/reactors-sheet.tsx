@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { queryKeys } from '@/lib/query-keys';
 import type { ReactionTarget } from '@/lib/types';
 
 /**
@@ -28,7 +29,7 @@ export function ReactorsSheet({
   const theme = useTheme();
 
   const query = useQuery({
-    queryKey: ['reaction-reactors', targetType, targetId],
+    queryKey: queryKeys.reactionReactors(targetType, targetId ?? ''),
     queryFn: () => api.getReactionReactors(targetType, String(targetId)),
     enabled: visible && Boolean(targetId),
   });

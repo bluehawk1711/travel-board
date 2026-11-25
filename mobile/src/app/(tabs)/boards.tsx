@@ -18,6 +18,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { UI_MESSAGES } from '@travel-board/shared';
+import { queryKeys } from '@/lib/query-keys';
 
 type Scope = 'mine' | 'saved';
 
@@ -31,11 +32,11 @@ export default function BoardsScreen() {
   const [scope, setScope] = useState<Scope>('mine');
 
   const mineQuery = useQuery({
-    queryKey: ['boards', 'mine'],
+    queryKey: queryKeys.boards.mine(),
     queryFn: api.getMyBoards,
   });
   const savedQuery = useQuery({
-    queryKey: ['savedBoards'],
+    queryKey: queryKeys.savedBoards(),
     queryFn: api.getSavedBoards,
   });
 
