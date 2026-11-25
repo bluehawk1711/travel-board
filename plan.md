@@ -4,6 +4,8 @@
 
 **Status:** Draft · **Target:** `mobile/` only (backend dependencies called out explicitly).
 
+> **Editor v2:** the board editor's next iteration (Itinerary cards + freeform Canvas, trip-room chat/reactions, Wanderlog block parity) is planned in [`EDITOR_V2_PLAN.md`](EDITOR_V2_PLAN.md) and supersedes §4 of this document.
+
 ---
 
 ## 0. Current State (verified by code reading)
@@ -16,12 +18,19 @@ Chat: conversation list + 1:1 DM view with realtime via Socket.IO.
 Places: none client-side yet (backend `GET /places/search` exists).
 
 ### Key mismatches / bugs to fix
-1. `mobile/src/lib/socket.ts` uses `chat:join`/`chat:leave`/`chat:message`, but the backend `ChatGateway` (`backend/src/chat/chat.gateway.ts:92,110,127`) emits `conversation:join`, `message:new` and listens `message:send`. Realtime chat is currently broken.
-2. `api.createItem` posts to `/boards/:boardId/sections/:sectionId/items` **without `sectionId`** in the body, but the backend `CreateItemDto` (`backend/src/boards/dto/item.dto.ts:29`) requires `sectionId`. Item type is also not sent. This will fail validation.
-3. `following.tsx` calls `api.getExplore('newest')` instead of a dedicated following feed.
-4. No "create board" entry point on the home screen (placeholder text only).
-5. `Settings` sign-out clears tokens locally but never calls `POST /auth/logout`.
-6. `api.getConversations` type ignores `unreadCount` returned by the backend `ConversationSummary` (`backend/src/chat/chat.service.ts:48`).
+
+> **Status 2026-10-22: all six below are already resolved** in `HEAD` (fixed by `3f87846`, `cd02df6`,
+> `185f234`, `3ff6252`, which landed after this section was written). Re-verified by code reading +
+> quality gates (`mobile` `tsc --noEmit`, backend `pnpm lint`/`build`/`test` — all green).
+> The state paragraphs above also predate those commits (auth store + route guards, Google button,
+> board edit screen, client-side place search all exist now).
+
+1. ✅ `chat:join`/`chat:leave`/`chat:message` — no longer present; `mobile/src/app/chat/[id].tsx` emits `conversation:join`, `message:read`, `message:typing` and listens `message:new`/`user:typing`, matching `backend/src/chat/chat.gateway.ts`; sends go through `POST /chat/conversations/:id/messages`, whose controller calls `chatGateway.broadcastMessage()`.
+2. ✅ `api.createItem` now posts `/boards/:boardId/items` with `{ type, sectionId, … }` (`mobile/src/lib/api.ts:417`); both callers (`item-form-modal.tsx`, `explore.tsx:127`) pass `type`. `updateItem` path matches `@Patch('items/:itemId')`.
+3. ✅ `following.tsx` uses `api.getFollowingFeed()` → `GET /explore/following` (`mobile/src/lib/api.ts:268`), matching `discovery` `@Get('following')`.
+4. ✅ Create-board entry points exist: center `CreateItem` FAB in `components/bottom-tab-bar.tsx:213`, the `SharedBoardsPromo` tile on home (`(tabs)/index.tsx:74`), and the "New Board" tile on profile.
+5. ✅ Settings sign-out → `useAuthStore.signOut()` → `api.logout()` → `POST /auth/logout` with `{ refreshToken }` (`mobile/src/lib/auth-store.ts:73`, `api.ts:246`); backend `AuthController.logout` accepts the body token (or cookie).
+6. ✅ `ConversationSummary.unreadCount?: number` is typed in `mobile/src/lib/types.ts:142` and consumed in `(tabs)/chat/index.tsx:134`.
 
 ---
 

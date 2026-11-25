@@ -212,6 +212,7 @@ export const UI_MESSAGES = {
     PAGE_ERROR_HINT:
       'Make sure the NestJS API is running and reachable at the URL in API_URL.',
     RETRY: 'Try again',
+    CANCEL: 'Cancel',
   },
   /** Bottom navigation destinations. */
   NAV: {
@@ -265,6 +266,11 @@ export const UI_MESSAGES = {
     NEW_TAGLINE: 'Start a travel board - you can edit it live with collaborators.',
     /** Failure copy for POST /boards/:id/copy. */
     COPY_FAILED: 'Could not copy this board',
+    /** Typed blocks (EDITOR_V2_PLAN.md Phase 4.1). */
+    INVALID_TIME: 'Use a 24-hour time like 09:30',
+    INVALID_AMOUNT: 'Enter an amount like 42.50',
+    CHECKLIST_ITEM_PLACEHOLDER: 'Checklist item (e.g. book airport transfer)',
+    ADD_CHECKLIST_ITEM: 'Add item',
     /** Label under the owner name when the viewer has no role on the board. */
     PUBLIC_BOARD_LABEL: 'Public board',
     /** All-boards screen (bottom tab destination). */
@@ -275,6 +281,24 @@ export const UI_MESSAGES = {
     EMPTY_SAVED: 'Nothing saved yet - tap the bookmark on a board to save it.',
     CREATE_FIRST: 'Create a board',
     LOAD_FAILED: "Couldn't load your boards.",
+    /** Manual place entry — a stop Google Places does not know about. */
+    MANUAL_PLACE: 'Add manually',
+    MANUAL_PLACE_ACTION: (name: string) => `Can't find it? Add "${name}" manually`,
+    MANUAL_PLACE_ACTIVE: 'Manual place — not linked to Google Places',
+    /** Canvas add menu (EDITOR_V2_PLAN.md Phase 2). */
+    CANVAS_ADD: 'Add to canvas',
+    CANVAS_ADD_STOP: 'Add stop',
+    CANVAS_ADD_DAY: 'Add day',
+    /** Places search came back empty — offer manual entry instead. */
+    PLACES_NO_MATCH: 'No places matched that search',
+    /** Multi-select of stops (EDITOR_V2_PLAN.md Phase 4.4). */
+    SELECT_STOPS: 'Select stops',
+    SELECTION_COUNT: (count: number) => `${count} selected`,
+    MOVE_TO_DAY: 'Move to day',
+    COPY_TO_DAY: 'Copy to day',
+    DELETE_SELECTED: 'Delete',
+    SELECT_DAY_TITLE: 'Choose a day',
+    BATCH_MOVE_FAILED: 'Could not move the selected stops',
     /** Grammatical role label ("You are the owner" / "an editor" / "a viewer"). */
     yourRole: (role: string): string =>
       role === 'OWNER'

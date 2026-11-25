@@ -80,6 +80,7 @@ Prioritized using MoSCoW: **Must** (MVP, can't launch without), **Should** (impo
 | Realtime broadcast of changes (items/sections/positions) to collaborators | Must |
 | Conflict handling (last-write-wins for MVP, escalate to CRDT/OT later) | Should |
 | Real-time or near-real-time sync of edits | Must |
+| Emoji reactions on boards, stops, comments and messages (live) | Should |
 | Activity log (who added/changed what) | Could |
 | @mentions / comments on specific items | Could |
 

@@ -14,10 +14,10 @@ The suite registers a throwaway account, walks every route, then deletes what it
 
 | | |
 |---|---|
-| Base URL | `http://localhost:4100` |
-| Ran at | 2026-10-14T10:43:13.832Z |
+| Base URL | `http://localhost:4000` |
+| Ran at | 2026-10-30T11:47:19.615Z |
 | Node | v24.21.0 |
-| **Result** | **75/75 passed** |
+| **Result** | **82/82 passed** |
 
 | Group | Checks | Passed |
 |---|---|---|
@@ -25,6 +25,8 @@ The suite registers a throwaway account, walks every route, then deletes what it
 | Auth | 11 | 11 |
 | Users | 6 | 6 |
 | Boards | 26 | 26 |
+| Canvas | 4 | 4 |
+| Reactions | 3 | 3 |
 | Comments | 4 | 4 |
 | Chat | 8 | 8 |
 | Discovery | 4 | 4 |
@@ -66,8 +68,8 @@ The suite registers a throwaway account, walks every route, then deletes what it
 | PASS | PATCH | `/users/me` | 200 | Updates the own profile |
 | PASS | GET | `/users/me/settings` | 200 | Reads own settings |
 | PASS | PATCH | `/users/me/settings` | 200 | Updates own settings |
-| PASS | GET | `/users/11111111-1111-4111-8111-111111111111` | 200 | Reads a public profile |
-| PASS | GET | `/users/11111111-1111-4111-8111-111111111111/boards` | 200 | Lists the public board grid of a user |
+| PASS | GET | `/users/83eb4770-a100-4ba1-a843-22e9289ea5ff` | 200 | Reads a public profile |
+| PASS | GET | `/users/83eb4770-a100-4ba1-a843-22e9289ea5ff/boards` | 200 | Lists the public board grid of a user |
 
 ### Boards
 
@@ -77,47 +79,64 @@ The suite registers a throwaway account, walks every route, then deletes what it
 | PASS | POST | `/boards` | 400 | Rejects a board with no title |
 | PASS | GET | `/boards/mine` | 200 | Lists my boards (bare array) |
 | PASS | GET | `/boards/saved` | 200 | Lists saved boards (bare array) |
-| PASS | GET | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af` | 200 | Reads one board |
-| PASS | PATCH | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af` | 200 | Updates the board |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/sections` | 201 | Adds a section |
-| PASS | PATCH | `/boards/sections/209ddfbd-947a-4c4e-8e3d-53bdf469c9f8` | 200 | Renames the section |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/items` | 201 | Adds a place item to the section |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/items` | 400 | Rejects an item without sectionId |
-| PASS | PATCH | `/boards/items/d74f5325-a3ac-41fd-8e34-4ea7816e74bc` | 200 | Updates the item |
-| PASS | PATCH | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/items/reorder` | 200 | Reorders items within a section |
-| PASS | DELETE | `/boards/items/d74f5325-a3ac-41fd-8e34-4ea7816e74bc` | 200 | Deletes the item |
-| PASS | PATCH | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/sections/reorder` | 200 | Reorders sections |
-| PASS | GET | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/members` | 200 | Lists members |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/members` | 201 | Adds a collaborator by email |
-| PASS | PATCH | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/members/11111111-1111-4111-8111-111111111111` | 200 | Changes the collaborator role |
-| PASS | DELETE | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/members/11111111-1111-4111-8111-111111111111` | 200 | Removes the collaborator |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/like` | 201 | Likes the board |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/like` | 201 | Un-likes the board |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/save` | 201 | Saves the board |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/save` | 201 | Un-saves the board |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/copy` | 201 | Copies a public board into my boards (starts private) |
-| PASS | PATCH | `/boards/6578fddb-23ae-4dec-939c-8892503dc360` | 200 | Edits the copied board (owner can modify their copy) |
-| PASS | DELETE | `/boards/6578fddb-23ae-4dec-939c-8892503dc360` | 200 | Deletes the copied board (cleanup) |
-| PASS | DELETE | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af` | 200 | Deletes the board |
+| PASS | GET | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f` | 200 | Reads one board |
+| PASS | PATCH | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f` | 200 | Updates the board |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/sections` | 201 | Adds a section |
+| PASS | PATCH | `/boards/sections/d2a5ec19-604d-4e8c-8a10-aafa57862ad0` | 200 | Renames the section |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/items` | 201 | Adds a place item to the section |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/items` | 400 | Rejects an item without sectionId |
+| PASS | PATCH | `/boards/items/86b2c7e0-7124-49aa-be33-766ad560e4db` | 200 | Updates the item |
+| PASS | PATCH | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/items/reorder` | 200 | Reorders items within a section |
+| PASS | DELETE | `/boards/items/86b2c7e0-7124-49aa-be33-766ad560e4db` | 200 | Deletes the item |
+| PASS | PATCH | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/sections/reorder` | 200 | Reorders sections |
+| PASS | GET | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/members` | 200 | Lists members |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/members` | 201 | Adds a collaborator by email |
+| PASS | PATCH | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/members/83eb4770-a100-4ba1-a843-22e9289ea5ff` | 200 | Changes the collaborator role |
+| PASS | DELETE | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/members/83eb4770-a100-4ba1-a843-22e9289ea5ff` | 200 | Removes the collaborator |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/like` | 201 | Likes the board |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/like` | 201 | Un-likes the board |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/save` | 201 | Saves the board |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/save` | 201 | Un-saves the board |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/copy` | 201 | Copies a public board into my boards (starts private) |
+| PASS | PATCH | `/boards/6167bde7-9dd0-4d92-9015-31857bf8b5ab` | 200 | Edits the copied board (owner can modify their copy) |
+| PASS | DELETE | `/boards/6167bde7-9dd0-4d92-9015-31857bf8b5ab` | 200 | Deletes the copied board (cleanup) |
+| PASS | DELETE | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f` | 200 | Deletes the board |
+
+### Canvas
+
+| Result | Method | Path | Status | Checks |
+|---|---|---|---|---|
+| PASS | PATCH | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/canvas/nodes` | 200 | Batch writes node geometry |
+| PASS | PATCH | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/canvas/nodes` | 400 | Rejects a batch containing a foreign node |
+| PASS | PATCH | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/sections/d2a5ec19-604d-4e8c-8a10-aafa57862ad0/frame` | 200 | Places the day frame on the canvas |
+| PASS | PATCH | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/sections/d2a5ec19-604d-4e8c-8a10-aafa57862ad0/frame` | 400 | Rejects an empty frame body |
+
+### Reactions
+
+| Result | Method | Path | Status | Checks |
+|---|---|---|---|---|
+| PASS | POST | `/reactions` | 201 | Toggles an emoji reaction on the item |
+| PASS | GET | `/reactions/reactors?targetType=ITEM&targetId=86b2c7e0-7124-49aa-be33-766ad560e4db` | 200 | Lists who reacted, grouped by emoji |
+| PASS | GET | `/reactions/reactors?targetType=ITEM&targetId=00000000-0000-4000-8000-000000000000` | 404 | Rejects reactors for a missing target |
 
 ### Comments
 
 | Result | Method | Path | Status | Checks |
 |---|---|---|---|---|
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/comments` | 201 | Adds a comment |
-| PASS | GET | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/comments` | 200 | Lists comments on a board |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/comments` | 400 | Rejects an empty comment |
-| PASS | DELETE | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/comments/f324ae98-73c4-4b2a-b892-0a670cfc9f18` | 200 | Deletes the comment |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/comments` | 201 | Adds a comment |
+| PASS | GET | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/comments` | 200 | Lists comments on a board |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/comments` | 400 | Rejects an empty comment |
+| PASS | DELETE | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/comments/4d344a92-ff3a-4f6c-8f4b-ac7d17590b8d` | 200 | Deletes the comment |
 
 ### Chat
 
 | Result | Method | Path | Status | Checks |
 |---|---|---|---|---|
-| PASS | GET | `/chat/boards/1febfb4f-583a-4860-a3f9-4362679f62af` | 200 | Opens (or creates) the board chat room |
-| PASS | GET | `/chat/conversations/c099d116-147b-4eea-8902-38f74f8ffd3c` | 200 | Reads the conversation detail |
-| PASS | GET | `/chat/conversations/c099d116-147b-4eea-8902-38f74f8ffd3c/messages` | 200 | Lists messages (first cursor page) |
-| PASS | POST | `/chat/conversations/c099d116-147b-4eea-8902-38f74f8ffd3c/messages` | 201 | Sends a message |
-| PASS | POST | `/chat/conversations/c099d116-147b-4eea-8902-38f74f8ffd3c/read` | 201 | Marks the room read |
+| PASS | GET | `/chat/boards/9837752f-aa56-43a1-989d-6c606f643c6f` | 200 | Opens (or creates) the board chat room |
+| PASS | GET | `/chat/conversations/18bfb8a2-92de-42d0-b3cf-0ac76c989adf` | 200 | Reads the conversation detail |
+| PASS | GET | `/chat/conversations/18bfb8a2-92de-42d0-b3cf-0ac76c989adf/messages` | 200 | Lists messages (first cursor page) |
+| PASS | POST | `/chat/conversations/18bfb8a2-92de-42d0-b3cf-0ac76c989adf/messages` | 201 | Sends a message |
+| PASS | POST | `/chat/conversations/18bfb8a2-92de-42d0-b3cf-0ac76c989adf/read` | 201 | Marks the room read |
 | PASS | GET | `/chat/presence` | 200 | Reads the presence map |
 | PASS | GET | `/chat/conversations` | 200 | Lists conversations |
 | PASS | POST | `/chat/conversations` | 201 | Creates a direct conversation |
@@ -135,13 +154,13 @@ The suite registers a throwaway account, walks every route, then deletes what it
 
 | Result | Method | Path | Status | Checks |
 |---|---|---|---|---|
-| PASS | POST | `/users/11111111-1111-4111-8111-111111111111/follow` | 201 | Follows a user |
-| PASS | GET | `/users/11111111-1111-4111-8111-111111111111/followers` | 200 | Lists the followers of a user |
-| PASS | GET | `/users/11111111-1111-4111-8111-111111111111/following` | 200 | Lists who a user follows |
-| PASS | DELETE | `/users/11111111-1111-4111-8111-111111111111/follow` | 200 | Unfollows the user |
-| PASS | POST | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/follow` | 201 | Follows a board |
-| PASS | GET | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/followers` | 200 | Lists the followers of a board |
-| PASS | DELETE | `/boards/1febfb4f-583a-4860-a3f9-4362679f62af/follow` | 200 | Unfollows the board |
+| PASS | POST | `/users/83eb4770-a100-4ba1-a843-22e9289ea5ff/follow` | 201 | Follows a user |
+| PASS | GET | `/users/83eb4770-a100-4ba1-a843-22e9289ea5ff/followers` | 200 | Lists the followers of a user |
+| PASS | GET | `/users/83eb4770-a100-4ba1-a843-22e9289ea5ff/following` | 200 | Lists who a user follows |
+| PASS | DELETE | `/users/83eb4770-a100-4ba1-a843-22e9289ea5ff/follow` | 200 | Unfollows the user |
+| PASS | POST | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/follow` | 201 | Follows a board |
+| PASS | GET | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/followers` | 200 | Lists the followers of a board |
+| PASS | DELETE | `/boards/9837752f-aa56-43a1-989d-6c606f643c6f/follow` | 200 | Unfollows the board |
 
 ### Notifications
 
@@ -162,7 +181,7 @@ The suite registers a throwaway account, walks every route, then deletes what it
 | Result | Method | Path | Status | Checks |
 |---|---|---|---|---|
 | PASS | POST | `/uploads/image` | 201 | Multipart image upload returns { url } |
-| PASS | GET | `/uploads/e871e453-8fd9-4c74-9374-6ccbdbb476e8.png` | 200 | Uploaded file is served from /uploads |
+| PASS | GET | `/uploads/47ac54c2-c016-4847-a9a0-57a631810b23.png` | 200 | Uploaded file is served from /uploads |
 | PASS | POST | `/uploads/image` | 400 | Rejects a non-image mime type |
 
 ### Places
