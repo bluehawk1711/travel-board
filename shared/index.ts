@@ -314,6 +314,11 @@ export const UI_MESSAGES = {
     STOP_SAVED: (title: string) => `Saved to ${title}`,
     SAVE_STOP_FAILED: 'Could not save the stop',
     NO_MY_BOARDS: 'You have no boards yet',
+    /** Duplicating a day with all of its stops (EDITOR_V2_PLAN.md Phase 4.2). */
+    DAY_DUPLICATED: 'Day duplicated',
+    DUPLICATE_DAY_FAILED: 'Could not duplicate the day',
+    /** Budget roll-up (EDITOR_V2_PLAN.md Phase 4.1) — mixed currencies. */
+    EXPENSE_COUNT: (count: number) => `${count} expenses`,
     /** Grammatical role label ("You are the owner" / "an editor" / "a viewer"). */
     yourRole: (role: string): string =>
       role === 'OWNER'

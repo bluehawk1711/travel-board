@@ -428,6 +428,19 @@ export const api = {
     });
   },
 
+  /**
+   * Duplicates a day with all of its stops (EDITOR_V2_PLAN.md Phase 4.2).
+   * The copy is inserted right after the source.
+   */
+  duplicateSection(
+    boardId: string,
+    sectionId: string,
+  ): Promise<BoardSection & { itemCount: number }> {
+    return apiFetch(`/boards/${boardId}/sections/${sectionId}/duplicate`, {
+      method: 'POST',
+    });
+  },
+
   deleteSection(boardId: string, sectionId: string): Promise<{ deleted: boolean }> {
     return apiFetch(`/boards/sections/${sectionId}`, {
       method: 'DELETE',

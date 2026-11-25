@@ -713,4 +713,117 @@ describe('BoardsService', () => {
       expect(mockDb.insert).not.toHaveBeenCalled();
     });
   });
+
+  describe('duplicateSection (copy a day with its stops)', () => {
+    const owner = {
+      id: 'owner-1',
+      email: 'owner@test.com',
+      name: 'Owner',
+      bio: null,
+      avatarUrl: null,
+    };
+    const viewer = {
+      id: 'user-2',
+      email: 'viewer@test.com',
+      name: 'Viewer',
+      bio: null,
+      avatarUrl: null,
+    };
+
+    it('copies the day and its stops right after the source', async () => {
+      mockDb.query.boards.findFirst.mockResolvedValue({
+        id: 'board-1',
+        ownerId: 'owner-1',
+      });
+      mockDb.query.boardSections.findFirst.mockResolvedValue({
+        id: 'sec-1',
+        boardId: 'board-1',
+        title: 'Day 1',
+        position: 0,
+        color: '#E86A4C',
+      });
+      // The stops of the source day.
+      mockDb.select.mockReturnValue({
+        from: jest.fn().mockReturnValue({
+          where: jest.fn().mockReturnValue({
+            orderBy: jest
+              .fn()
+              .mockResolvedValue([
+                { id: 'item-1', type: 'PLACE', title: 'Stop', position: 0 },
+              ]),
+          }),
+        }),
+      });
+
+      const update = jest.fn().mockReturnValue({
+        set: jest.fn().mockReturnValue({
+          where: jest.fn().mockResolvedValue(undefined),
+        }),
+      });
+      const insertSection = jest.fn().mockReturnValue({
+        returning: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'sec-copy', boardId: 'board-1', title: 'Day 1', position: 1 },
+          ]),
+      });
+      const insertItems = jest.fn().mockReturnValue(undefined);
+      const tx = {
+        update,
+        insert: jest
+          .fn()
+          .mockReturnValueOnce({ values: insertSection })
+          .mockReturnValueOnce({ values: insertItems }),
+      };
+      mockDb.transaction.mockImplementation(
+        (cb: (t: typeof tx) => Promise<unknown>) => cb(tx),
+      );
+
+      const result = await service.duplicateSection('board-1', 'sec-1', owner);
+
+      expect(result).toMatchObject({ id: 'sec-copy', position: 1 });
+      expect(result.itemCount).toBe(1);
+      expect(tx.insert).toHaveBeenCalledTimes(2);
+      // The stops are copied with the new section id.
+      expect(insertItems).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ sectionId: 'sec-copy', title: 'Stop' }),
+        ]),
+      );
+    });
+
+    it('rejects a viewer (permissions live in the service layer)', async () => {
+      mockDb.query.boards.findFirst.mockResolvedValue({
+        id: 'board-1',
+        ownerId: 'someone-else',
+      });
+      mockDb.query.boardMembers.findFirst.mockResolvedValue({
+        userId: 'user-2',
+        role: 'VIEWER',
+      });
+
+      await expect(
+        service.duplicateSection('board-1', 'sec-1', viewer),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockDb.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects a day from another board', async () => {
+      mockDb.query.boards.findFirst.mockResolvedValue({
+        id: 'board-1',
+        ownerId: 'owner-1',
+      });
+      mockDb.query.boardSections.findFirst.mockResolvedValue({
+        id: 'sec-1',
+        boardId: 'other-board',
+        title: 'Day 1',
+        position: 0,
+      });
+
+      await expect(
+        service.duplicateSection('board-1', 'sec-1', owner),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockDb.transaction).not.toHaveBeenCalled();
+    });
+  });
 });

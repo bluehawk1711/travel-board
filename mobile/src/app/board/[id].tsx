@@ -54,7 +54,15 @@ import {
   setSectionFrame,
   upsertItem,
 } from '@/lib/board-cache';
-import { dayLabel, formatRange, mapsUrl, sectionDate, TYPE_META } from '@/lib/board-display';
+import {
+  dayLabel,
+  expenseTotals,
+  formatMoney,
+  formatRange,
+  mapsUrl,
+  sectionDate,
+  TYPE_META,
+} from '@/lib/board-display';
 import {
   itemMetadata,
   type BoardChangeEvent,
@@ -494,6 +502,8 @@ export default function BoardDetailScreen() {
     [board],
   );
   const allItemIds = useMemo(() => allItems.map((item) => item.id), [allItems]);
+  /** Budget roll-up of the whole trip (EDITOR_V2_PLAN.md Phase 4.1). */
+  const tripExpenses = useMemo(() => expenseTotals(allItems), [allItems]);
   const itemReactionsQuery = useReactionsMap('ITEM', allItemIds);
   const itemReactions = itemReactionsQuery.data ?? {};
   const boardReactionsQuery = useReactionsMap('BOARD', board ? [board.id] : []);
@@ -740,6 +750,26 @@ export default function BoardDetailScreen() {
     } catch (err) {
       rollback(
         err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
+    }
+  };
+
+  /**
+   * Duplicates a day with all of its stops (EDITOR_V2_PLAN.md Phase 4.2).
+   * The board is refetched afterwards so the copied stops land in the right
+   * order on every day.
+   */
+  const handleDuplicateSection = async (sectionId: string) => {
+    if (!board) return;
+    try {
+      await api.duplicateSection(board.id, sectionId);
+      await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+      showToast(UI_MESSAGES.BOARDS.DAY_DUPLICATED, 'success');
+    } catch (err) {
+      rollback(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.BOARDS.DUPLICATE_DAY_FAILED,
       );
     }
   };
@@ -1350,6 +1380,16 @@ export default function BoardDetailScreen() {
                 <ThemedText type="smallBold" style={styles.pillTextOn}>Itinerary</ThemedText>
               </View>
             ) : null}
+            {tripExpenses ? (
+              <View style={[styles.pill, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
+                <Ionicons name="cash-outline" size={12} color="#fff" />
+                <ThemedText type="smallBold" style={styles.pillTextOn}>
+                  {tripExpenses.mixed
+                    ? UI_MESSAGES.BOARDS.EXPENSE_COUNT(tripExpenses.count)
+                    : formatMoney(tripExpenses.total, tripExpenses.currency)}
+                </ThemedText>
+              </View>
+            ) : null}
           </View>
 
           <ThemedText style={styles.heroTitle}>{deleted ? 'Board' : board.title}</ThemedText>
@@ -1504,6 +1544,7 @@ export default function BoardDetailScreen() {
                 if (row.kind === 'day') {
                   const date = sectionDate(board.startDate, row.index);
                   const collapsed = collapsedSections.has(row.section.id);
+                  const dayExpenses = expenseTotals(row.section.items);
                   return (
                     <View style={[styles.dayBlock, isActive && { opacity: 0.85 }]}>
                       <View style={styles.dayHeaderRow}>
@@ -1556,6 +1597,19 @@ export default function BoardDetailScreen() {
                             {date ? (
                               <ThemedText type="small" themeColor="textSecondary">{date}</ThemedText>
                             ) : null}
+                            {dayExpenses ? (
+                              <View style={styles.expenseRow}>
+                                <Ionicons name="cash-outline" size={12} color={theme.golden} />
+                                <ThemedText
+                                  type="small"
+                                  style={[styles.expenseText, { color: theme.golden }]}
+                                >
+                                  {dayExpenses.mixed
+                                    ? UI_MESSAGES.BOARDS.EXPENSE_COUNT(dayExpenses.count)
+                                    : formatMoney(dayExpenses.total, dayExpenses.currency)}
+                                </ThemedText>
+                              </View>
+                            ) : null}
                           </View>
                           {collapsed ? (
                             <View style={[styles.stopCount, { backgroundColor: theme.backgroundElement }]}>
@@ -1605,6 +1659,14 @@ export default function BoardDetailScreen() {
                             style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}
                           >
                             <Ionicons name="color-palette-outline" size={14} color={theme.textSecondary} />
+                          </Pressable>
+                          <Pressable
+                            onPress={() => void handleDuplicateSection(row.section.id)}
+                            hitSlop={6}
+                            accessibilityLabel="Duplicate day"
+                            style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}
+                          >
+                            <Ionicons name="copy-outline" size={14} color={theme.textSecondary} />
                           </Pressable>
                           <Pressable
                             onPress={() => handleMoveSection(row.section.id, -1)}
@@ -2045,6 +2107,8 @@ const styles = StyleSheet.create({
   },
   dayChipRow: { gap: Spacing.two, paddingRight: Spacing.two, paddingBottom: Spacing.one },
   dayHeaderText: { flex: 1, gap: 2 },
+  expenseRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
+  expenseText: { fontSize: 12, fontWeight: '700' },
   dayTitle: { fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.4 },
   sectionControls: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingLeft: Spacing.one },
   sectionCtl: {

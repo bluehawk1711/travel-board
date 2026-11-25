@@ -125,6 +125,30 @@ export class BoardsController {
     return section;
   }
 
+  /**
+   * Duplicates a day with all of its stops (EDITOR_V2_PLAN.md Phase 4.2).
+   * The copy is inserted right after the source.
+   */
+  @Post(':id/sections/:sectionId/duplicate')
+  async duplicateSection(
+    @Param('id') id: string,
+    @Param('sectionId') sectionId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    const section = await this.boardsService.duplicateSection(
+      id,
+      sectionId,
+      user,
+    );
+    this.broadcast({
+      type: 'section:created',
+      boardId: id,
+      actorId: user.id,
+      section,
+    });
+    return section;
+  }
+
   @Patch('sections/:sectionId')
   async updateSection(
     @Param('sectionId') sectionId: string,

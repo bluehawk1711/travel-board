@@ -301,10 +301,11 @@ Evidence-led, in this order:
 1. **Typed blocks:** `RESERVATION` (flight/hotel/train/rental with `metadata`), `EXPENSE`
    (`BlockExpenseItem` + budget roll-up per day/trip), `CHECKLIST` (`TripPlanChecklistBlockView`),
    per-item **time** (`TripPlanTimeBadge`) and duration. — ✅ typed blocks + per-item time are built
-   (`metadata` on `board_items`, `item-form-modal.tsx`, `stop-card.tsx`); the budget roll-up per
-   day/trip is still open.
-2. **Section actions:** collapse ✅, color ✅, insert day before/after ✅; move/copy a day to another
-   section 🔲.
+   (`metadata` on `board_items`, `item-form-modal.tsx`, `stop-card.tsx`), and the budget roll-up shows
+   a per-day and a trip total (`expenseTotals` in `board-display.ts`); 🔲 a per-category breakdown.
+2. **Section actions:** collapse ✅, color ✅, insert day before/after ✅, **duplicate a day with all
+   of its stops** ✅ (`POST /boards/:id/sections/:sectionId/duplicate`); 🔲 moving a day between
+   boards.
 3. **Map ↔ day:** ✅ "add to day" from a pin (`explore.tsx` → "Save to day") and "open in map" from a
    card (`stop-action-sheet.tsx` → "Show on board map"); 🔲 adding a *new* place straight from the
    board's own map screen.

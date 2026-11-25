@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Redis } from '@upstash/redis';
 import { PG_CONNECTION } from '../db/dbProvider';
@@ -445,6 +445,81 @@ export class BoardsService {
       })
       .returning();
     return section;
+  }
+
+  /**
+   * Duplicates a day (section) together with all of its stops
+   * (EDITOR_V2_PLAN.md Phase 4.2 — copy a day).
+   *
+   * The copy is inserted right after the source so the plan keeps its shape,
+   * and every following day shifts down by one. Canvas geometry is copied too,
+   * so a duplicated day keeps its layout on the canvas.
+   */
+  async duplicateSection(boardId: string, sectionId: string, user: AuthUser) {
+    const role = await this.getRole(boardId, user.id);
+    this.assertCanEdit(role);
+    const source = await this.requireSection(sectionId);
+    if (source.boardId !== boardId) {
+      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+    }
+
+    const items = await this.db
+      .select()
+      .from(boardItems)
+      .where(eq(boardItems.sectionId, sectionId))
+      .orderBy(asc(boardItems.position));
+
+    return this.db.transaction(async (tx) => {
+      // Shift every day after the source one step down.
+      await tx
+        .update(boardSections)
+        .set({ position: sql`${boardSections.position} + 1` })
+        .where(
+          and(
+            eq(boardSections.boardId, boardId),
+            gt(boardSections.position, source.position),
+          ),
+        );
+
+      const [created] = await tx
+        .insert(boardSections)
+        .values({
+          boardId,
+          title: source.title,
+          position: source.position + 1,
+          color: source.color,
+        })
+        .returning();
+
+      if (items.length > 0) {
+        await tx.insert(boardItems).values(
+          items.map((item) => ({
+            boardId,
+            sectionId: created.id,
+            type: item.type,
+            placeId: item.placeId,
+            title: item.title,
+            description: item.description,
+            imageUrl: item.imageUrl,
+            url: item.url,
+            position: item.position,
+            lat: item.lat,
+            lng: item.lng,
+            date: item.date,
+            startTime: item.startTime,
+            metadata: item.metadata,
+            canvasX: item.canvasX,
+            canvasY: item.canvasY,
+            canvasW: item.canvasW,
+            canvasH: item.canvasH,
+            rotation: item.rotation,
+            zIndex: item.zIndex,
+          })),
+        );
+      }
+
+      return { ...created, itemCount: items.length };
+    });
   }
 
   async updateSection(

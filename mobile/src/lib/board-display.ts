@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import type { BoardItemType } from './board-types';
+import type { BoardItem, BoardItemType } from './board-types';
 import type { useTheme } from '@/hooks/use-theme';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -81,6 +81,41 @@ export function formatMoney(amount: number, currency: string): string {
   } catch {
     return `${amount.toFixed(2)} ${currency}`;
   }
+}
+
+/**
+ * Budget roll-up of the expense blocks in a day or a whole trip
+ * (EDITOR_V2_PLAN.md Phase 4.1 — "budget roll-up per day/trip").
+ *
+ * Stops without an amount do not count. Amounts in mixed currencies are kept
+ * apart — the caller shows the first currency's total and the number of
+ * blocks, so nothing is silently added together.
+ */
+export function expenseTotals(items: BoardItem[]): {
+  total: number;
+  currency: string;
+  count: number;
+  mixed: boolean;
+} | null {
+  let total = 0;
+  let count = 0;
+  let currency: string | null = null;
+  let mixed = false;
+  for (const item of items) {
+    if (item.type !== 'EXPENSE') continue;
+    const meta = item.metadata as
+      | { kind?: string; amount?: number | null; currency?: string }
+      | null;
+    if (!meta || meta.kind !== 'EXPENSE') continue;
+    if (typeof meta.amount !== 'number' || !Number.isFinite(meta.amount)) continue;
+    const code = (meta.currency ?? 'USD').toUpperCase();
+    if (currency === null) currency = code;
+    else if (currency !== code) mixed = true;
+    total += meta.amount;
+    count += 1;
+  }
+  if (count === 0) return null;
+  return { total, currency: currency ?? 'USD', count, mixed };
 }
 
 export function formatTime(iso: string | null): string | null {
