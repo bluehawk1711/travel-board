@@ -21,6 +21,7 @@ import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { TYPE_META } from '@/lib/board-display';
 import type {
+  BoardCursor,
   BoardItem,
   BoardSection,
   BoardSectionFrame,
@@ -44,6 +45,22 @@ import {
   snap,
 } from '@/lib/canvas-geometry';
 import { UI_MESSAGES } from '@travel-board/shared';
+
+/**
+ * Stable colour per collaborator, picked from the theme's accent tokens so
+ * cursors stay readable in light and dark mode.
+ */
+function cursorColor(
+  userId: string,
+  theme: { primary: string; info: string; golden: string; tertiary: string },
+): string {
+  let hash = 0;
+  for (let index = 0; index < userId.length; index += 1) {
+    hash = (hash * 31 + userId.charCodeAt(index)) % 9973;
+  }
+  const palette = [theme.primary, theme.info, theme.golden, theme.tertiary];
+  return palette[hash % palette.length] ?? theme.primary;
+}
 
 /** One undoable gesture: node geometry and/or one day frame. */
 type HistoryEntry =
@@ -73,6 +90,7 @@ function CanvasNode({
   onSelect,
   onCommit,
   onOpen,
+  onCursor,
 }: {
   item: BoardItem;
   index: number;
@@ -88,6 +106,8 @@ function CanvasNode({
   onSelect: (item: BoardItem) => void;
   onCommit: (item: BoardItem, patch: CanvasNodePatch) => void;
   onOpen: (item: BoardItem) => void;
+  /** Publishes the collaborator's pointer while a card is dragged. */
+  onCursor?: (item: BoardItem, x: number, y: number) => void;
 }) {
   const theme = useTheme();
   const meta = TYPE_META[item.type] ?? TYPE_META.PLACE;
@@ -104,6 +124,8 @@ function CanvasNode({
   const startH = useSharedValue(geo.h);
   const startRotation = useSharedValue(geo.rotation);
   const active = useSharedValue(0);
+  /** Cursor broadcast counter — every third frame publishes a pointer. */
+  const cursorTick = useSharedValue(0);
 
   const commitGeometry = (x: number, y: number, w: number, h: number, r: number) => {
     onCommit(item, {
@@ -138,6 +160,12 @@ function CanvasNode({
         0,
         CANVAS_WORLD - height.value,
       );
+      // Publish the pointer so collaborators see where this card is moved.
+      // Every third frame keeps the relay at ~20 Hz without reading a clock.
+      cursorTick.value += 1;
+      if (onCursor && cursorTick.value % 3 === 0) {
+        runOnJS(onCursor)(item, baseX.value, baseY.value);
+      }
     })
     .onFinalize(() => {
       const wasActive = active.value === 1;
@@ -485,6 +513,8 @@ export function BoardCanvas({
   onDeleteItem,
   onAddStop,
   onAddDay,
+  cursors = [],
+  onCursorMove,
 }: {
   items: BoardItem[];
   sections: BoardSection[];
@@ -500,6 +530,10 @@ export function BoardCanvas({
   onAddStop?: () => void;
   /** Opens the day sheet so a frame can be added straight from the canvas. */
   onAddDay?: () => void;
+  /** Collaborators' pointers on the canvas (live cursors). */
+  cursors?: BoardCursor[];
+  /** Publishes this user's pointer while dragging a card. */
+  onCursorMove?: (cursor: { x: number; y: number; nodeId: string | null }) => void;
 }) {
   const theme = useTheme();
   const scale = useSharedValue(1);
@@ -812,7 +846,41 @@ export function BoardCanvas({
             }}
             onCommit={commitNode}
             onOpen={onOpenItem}
+            onCursor={
+              onCursorMove
+                ? (dragged, x, y) =>
+                    onCursorMove({ x, y, nodeId: dragged.id })
+                : undefined
+            }
           />
+        ))}
+
+        {/* Collaborators' pointers — drawn in world space so they follow the
+            same pan/zoom as the cards. */}
+        {cursors.map((cursor) => (
+          <View
+            key={cursor.userId}
+            pointerEvents="none"
+            style={[
+              styles.cursor,
+              { left: cursor.x, top: cursor.y },
+            ]}
+          >
+            <Ionicons
+              name="arrow-forward"
+              size={16}
+              color={cursorColor(cursor.userId, theme)}
+            />
+            {cursor.name ? (
+              <View
+                style={[
+                  styles.cursorLabel,
+                  { backgroundColor: cursorColor(cursor.userId, theme) },
+                ]}
+              >
+                <ThemedText style={styles.cursorName}>{cursor.name}</ThemedText>
+              </View>
+            ) : null}          </View>
         ))}
       </Animated.View>
 
@@ -1138,4 +1206,13 @@ const styles = StyleSheet.create({
     maxWidth: '92%',
   },
   hintText: { fontSize: 11, fontWeight: '600' },
+  cursor: { position: 'absolute', alignItems: 'flex-start' },
+  cursorLabel: {
+    marginTop: 12,
+    marginLeft: 10,
+    paddingHorizontal: Spacing.one + Spacing.half,
+    paddingVertical: 2,
+    borderRadius: Radius.full,
+  },
+  cursorName: { fontSize: 10, fontWeight: '700', color: '#FFFFFF' },
 });

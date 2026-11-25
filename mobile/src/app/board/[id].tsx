@@ -58,6 +58,7 @@ import { dayLabel, formatRange, mapsUrl, sectionDate, TYPE_META } from '@/lib/bo
 import {
   itemMetadata,
   type BoardChangeEvent,
+  type BoardCursor,
   type BoardDetail,
   type BoardItem,
   type BoardPresenceEvent,
@@ -130,6 +131,9 @@ function AddSectionModal({
 // ── Day colour picker ─────────────────────────────────────────────────────
 
 const DAY_COLORS = ['#E86A4C', '#E8B34C', '#4C9A6A', '#4C7FE8', '#8C6AE8', '#D95C8A'];
+
+/** A collaborator's cursor disappears when it has not moved for this long. */
+const CURSOR_TTL_MS = 5000;
 
 function SectionColorModal({
   section,
@@ -399,6 +403,8 @@ export default function BoardDetailScreen() {
 
   const [joined, setJoined] = useState(false);
   const [editors, setEditors] = useState<string[]>([]);
+  /** Live collaborator pointers on the canvas (EDITOR_V2_PLAN.md Phase 3.4). */
+  const [cursors, setCursors] = useState<BoardCursor[]>([]);
   const [deleted, setDeleted] = useState(false);
   const [showAddSection, setShowAddSection] = useState(false);
   /** Where a new day goes: null = append, otherwise insert after this index. */
@@ -456,7 +462,16 @@ export default function BoardDetailScreen() {
     queryFn: () => api.getBoardMembers(id ?? ''),
     enabled: Boolean(id),
   });
-  const members = membersQuery.data ?? [];
+  const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
+
+  /** Display name of a collaborator (for the live cursor label). */
+  const memberName = useCallback(
+    (userId: string): string | null => {
+      const member = members.find((entry) => entry.userId === userId);
+      return member?.user.name ?? null;
+    },
+    [members],
+  );
 
   // Trip room unread: the board conversation lives in the shared conversation
   // list, which the live hook keeps current while this screen is open.
@@ -980,6 +995,24 @@ export default function BoardDetailScreen() {
     [queryClient, myBoardsQuery.data, showToast],
   );
 
+  /**
+   * Publish this user's pointer while dragging a card on the canvas. The
+   * gateway throttles the relay; clients drop stale cursors.
+   */
+  const handleCursorMove = useCallback(
+    (cursor: { x: number; y: number; nodeId: string | null }) => {
+      const socket = liveRef.current?.socket;
+      if (!socket || !id) return;
+      socket.emit('board:cursor', {
+        boardId: id,
+        x: cursor.x,
+        y: cursor.y,
+        nodeId: cursor.nodeId,
+      });
+    },
+    [id],
+  );
+
   /** Leave multi-select and drop the selection. */
   const exitSelectMode = useCallback(() => {
     setSelectMode(false);
@@ -1064,6 +1097,31 @@ export default function BoardDetailScreen() {
           setEditors(payload.activeUserIds);
         };
 
+        const onCursor = (payload: {
+          boardId: string;
+          userId: string;
+          x: number;
+          y: number;
+          nodeId?: string | null;
+        }) => {
+          setCursors((current) => {
+            const next = current.filter(
+              (cursor) =>
+                cursor.userId !== payload.userId &&
+                Date.now() - cursor.at < CURSOR_TTL_MS,
+            );
+            next.push({
+              userId: payload.userId,
+              name: memberName(payload.userId),
+              x: payload.x,
+              y: payload.y,
+              nodeId: payload.nodeId ?? null,
+              at: Date.now(),
+            });
+            return next;
+          });
+        };
+
         const onReaction = (payload: {
           targetType: string;
           targetId: string;
@@ -1088,12 +1146,14 @@ export default function BoardDetailScreen() {
 
         socket.on('board:change', onChange);
         socket.on('board:presence', onPresence);
+        socket.on('board:cursor', onCursor);
         socket.on('reaction:changed', onReaction);
         liveRef.current = {
           socket,
           handlers: [
             { event: 'board:change', remove: () => socket.off('board:change', onChange) },
             { event: 'board:presence', remove: () => socket.off('board:presence', onPresence) },
+            { event: 'board:cursor', remove: () => socket.off('board:cursor', onCursor) },
             { event: 'reaction:changed', remove: () => socket.off('reaction:changed', onReaction) },
           ],
         };
@@ -1661,6 +1721,8 @@ export default function BoardDetailScreen() {
                 onDeleteItem={handleDeleteItem}
                 onAddStop={handleQuickAddItem}
                 onAddDay={() => setShowAddSection(true)}
+                cursors={cursors}
+                onCursorMove={handleCursorMove}
               />
             </View>
           ) : (

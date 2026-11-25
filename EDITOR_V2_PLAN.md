@@ -273,7 +273,7 @@ with 200 nodes; switch mode to Itinerary and see the same places under their day
    `GET /reactions` batch + `POST /reactions` toggle + `GET /reactions/reactors` (grouped by emoji,
    same `canView` / conversation-membership gate), 8 unit tests. `reaction:changed` is relayed to the
    board room or conversation room. No Redis counter mirror yet (Postgres `count(*)` is cheap at this
-   size); `board:cursor` relay still open.
+   size).
 2. ◐ Board chat is reachable from the board FAB and `chat/[id].tsx` already has unread/typing/read.
    The conversation list now updates live from `message:new` (`useLiveConversations`) and the board
    FAB shows the trip-room unread badge; the trip room now opens as a **modal presentation**, so the
@@ -282,7 +282,10 @@ with 200 nodes; switch mode to Itinerary and see the same places under their day
 3. ✅ `reaction-bar` on stop cards, board header, comments and chat messages: count chips, 6-emoji
    picker, optimistic toggle across cached batches, live counts over sockets, and a "who reacted"
    sheet (long-press a count chip).
-4. ◐ Board presence avatars exist in the hero; canvas cursors are not built.
+4. ◐ Board presence avatars exist in the hero; **canvas cursors are built** — a `board:cursor` relay in
+   `BoardsGateway` (throttled to 20 Hz per user, never persisted), published while a card is dragged
+   and drawn in world space with a name label (`board-canvas.tsx`); stale cursors drop after 5 s.
+   Pointer movement while merely panning the canvas is still open.
 **Exit:** two accounts in one board: message < 300 ms locally, typing indicator, unread pill clears,
 reaction appears on the other device in < 500 ms; Redis flush leaves counts correct (rebuild test).
 

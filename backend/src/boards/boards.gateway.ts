@@ -16,6 +16,9 @@ import { BoardsService } from './boards.service';
 
 const activeKey = (boardId: string): string => `board:${boardId}:active`;
 
+/** Minimum gap between two cursor broadcasts from the same user (ms). */
+const CURSOR_THROTTLE_MS = 50;
+
 export type BoardChangeType =
   | 'board:updated'
   | 'board:removed'
@@ -99,6 +102,9 @@ export class BoardsGateway implements OnGatewayDisconnect {
     private readonly configService: ConfigService,
   ) {}
 
+  /** Last cursor broadcast per `board:user` — keeps the relay at ~20 Hz. */
+  private readonly cursorTimes = new Map<string, number>();
+
   static room(boardId: string): string {
     return `board:${boardId}`;
   }
@@ -168,6 +174,47 @@ export class BoardsGateway implements OnGatewayDisconnect {
     } catch {
       return { ok: false };
     }
+  }
+
+  /**
+   * Relay a collaborator's cursor on the canvas (EDITOR_V2_PLAN.md Phase 3.4).
+   *
+   * Cursors are ephemeral: they are never persisted, and a stale pointer is
+   * dropped by the client after a short timeout. The relay is throttled to
+   * ~20 Hz per user so a drag does not flood the room.
+   */
+  @SubscribeMessage('board:cursor')
+  handleCursor(
+    socket: Socket,
+    payload: { boardId?: string; x?: number; y?: number; nodeId?: string },
+  ): void {
+    const userId = this.userId(socket);
+    const data = socket.data as SocketData;
+    if (!userId || !payload?.boardId) return;
+    // Only members of the board may publish a cursor into its room.
+    if (!data.boards?.has(payload.boardId)) return;
+    if (
+      typeof payload.x !== 'number' ||
+      typeof payload.y !== 'number' ||
+      !Number.isFinite(payload.x) ||
+      !Number.isFinite(payload.y)
+    ) {
+      return;
+    }
+
+    const now = Date.now();
+    const last = this.cursorTimes.get(`${payload.boardId}:${userId}`) ?? 0;
+    if (now - last < CURSOR_THROTTLE_MS) return;
+    this.cursorTimes.set(`${payload.boardId}:${userId}`, now);
+
+    socket.to(BoardsGateway.room(payload.boardId)).emit('board:cursor', {
+      boardId: payload.boardId,
+      userId,
+      x: payload.x,
+      y: payload.y,
+      nodeId: payload.nodeId ?? null,
+      at: new Date().toISOString(),
+    });
   }
 
   /** Server → room broadcast after any board mutation (incl. REST writes). */

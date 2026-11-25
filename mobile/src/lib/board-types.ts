@@ -231,6 +231,20 @@ export interface BoardPresenceEvent {
 }
 
 /**
+ * A collaborator's pointer on the canvas (EDITOR_V2_PLAN.md Phase 3.4).
+ * Ephemeral — never persisted, dropped by the client after a short timeout.
+ */
+export interface BoardCursor {
+  userId: string;
+  /** Display name of the collaborator (when known). */
+  name?: string | null;
+  x: number;
+  y: number;
+  nodeId?: string | null;
+  at: number;
+}
+
+/**
  * Last-write-wins patching of the board detail for a `board:change` event
  * (the same event shape the REST write endpoints broadcast).
  */
