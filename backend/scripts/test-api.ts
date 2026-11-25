@@ -423,6 +423,84 @@ async function main() {
             expect: [200, 201, 204],
           },
         );
+        // -- Canvas geometry -------------------------------------------------
+        await call(
+          'Canvas',
+          'PATCH',
+          `/boards/${boardId}/canvas/nodes`,
+          'Batch writes node geometry',
+          {
+            auth: true,
+            body: {
+              nodes: [
+                { id: itemId, x: 120, y: 80, w: 200, h: 160, rotation: 15, zIndex: 3 },
+              ],
+            },
+            expect: [200, 201],
+            check: (json) => {
+              const body = json as { items?: { canvasX?: number }[] };
+              return body.items?.[0]?.canvasX === 120
+                ? ''
+                : 'canvasX was not persisted';
+            },
+          },
+        );
+
+        await call(
+          'Canvas',
+          'PATCH',
+          `/boards/${boardId}/canvas/nodes`,
+          'Rejects a batch containing a foreign node',
+          {
+            auth: true,
+            body: {
+              nodes: [
+                { id: itemId, x: 1, y: 1 },
+                { id: '00000000-0000-4000-8000-000000000000', x: 1, y: 1 },
+              ],
+            },
+            expect: [400],
+          },
+        );
+
+        // -- Reactions --------------------------------------------------------
+        await call(
+          'Reactions',
+          'POST',
+          '/reactions',
+          'Toggles an emoji reaction on the item',
+          {
+            auth: true,
+            body: { targetType: 'ITEM', targetId: itemId, emoji: '🔥' },
+            expect: [200, 201],
+          },
+        );
+
+        await call(
+          'Reactions',
+          'GET',
+          `/reactions/reactors?targetType=ITEM&targetId=${itemId}`,
+          'Lists who reacted, grouped by emoji',
+          {
+            auth: true,
+            check: (json) => {
+              const body = json as { groups?: { emoji: string; users: unknown[] }[] };
+              const fire = body.groups?.find((group) => group.emoji === '🔥');
+              return fire && fire.users.length > 0
+                ? ''
+                : 'expected the 🔥 group with one reactor';
+            },
+          },
+        );
+
+        await call(
+          'Reactions',
+          'GET',
+          '/reactions/reactors?targetType=ITEM&targetId=00000000-0000-4000-8000-000000000000',
+          'Rejects reactors for a missing target',
+          { auth: true, expect: [404] },
+        );
+
         await call(
           'Boards',
           'DELETE',
@@ -431,6 +509,33 @@ async function main() {
           { auth: true, expect: [200, 204] },
         );
       }
+    }
+
+    if (sectionId) {
+      await call(
+        'Canvas',
+        'PATCH',
+        `/boards/${boardId}/sections/${sectionId}/frame`,
+        'Places the day frame on the canvas',
+        {
+          auth: true,
+          body: { canvasX: 40, canvasY: 60 },
+          check: (json) => {
+            const body = json as { canvasX?: number; section?: { canvasX?: number } };
+            return (body.canvasX ?? body.section?.canvasX) === 40
+              ? ''
+              : 'frame canvasX was not persisted';
+          },
+        },
+      );
+
+      await call(
+        'Canvas',
+        'PATCH',
+        `/boards/${boardId}/sections/${sectionId}/frame`,
+        'Rejects an empty frame body',
+        { auth: true, body: {}, expect: [400] },
+      );
     }
 
     await call(

@@ -3,9 +3,10 @@ import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
-import { PlacesService, PlaceResult } from './places.service';
+import { PlacesService, PlaceDetails, PlaceResult } from './places.service';
 import { SearchPlacesDto } from './dto/search-places.dto';
 import { PhotoPlacesDto } from './dto/photo-places.dto';
+import { PlaceDetailsDto } from './dto/place-details.dto';
 
 @ApiTags('places')
 @Controller('places')
@@ -25,6 +26,18 @@ export class PlacesController {
       lng: dto.lng,
       radius: dto.radius,
     });
+  }
+
+  /**
+   * Aggregated place card (address, category, rating, price level, hours,
+   * photo refs, review snippets). Cached 24h server-side — a miss bills the
+   * Places API once per place per day, so keep the same tight limit as search.
+   */
+  @Public()
+  @Get('details')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  details(@Query() dto: PlaceDetailsDto): Promise<PlaceDetails> {
+    return this.placesService.getDetails(dto.placeId);
   }
 
   /**

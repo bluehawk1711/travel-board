@@ -12,6 +12,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -19,7 +20,11 @@ import {
 // Enums
 // ─────────────────────────────────────────────────────────────
 
-/** Item types from plan.md: PLACE | IMAGE | NOTE | LINK | RESTAURANT | HOTEL | ACTIVITY */
+/**
+ * Item types: the original plan.md set plus the Wanderlog-style typed blocks
+ * (`RESERVATION`, `EXPENSE`, `CHECKLIST`) that carry structured `metadata`
+ * (EDITOR_V2_PLAN.md Phase 4.1).
+ */
 export const boardItemTypeEnum = pgEnum('board_item_type', [
   'PLACE',
   'IMAGE',
@@ -28,6 +33,9 @@ export const boardItemTypeEnum = pgEnum('board_item_type', [
   'RESTAURANT',
   'HOTEL',
   'ACTIVITY',
+  'RESERVATION',
+  'EXPENSE',
+  'CHECKLIST',
 ]);
 
 /** Boards are either day-based itineraries or freeform collections. */
@@ -170,6 +178,17 @@ export const boardSections = pgTable(
     title: text('title').notNull(),
     /** 0-based ordering; reordering updates this column. Not unique so reorders don't collide. */
     position: integer('position').notNull().default(0),
+    /** Optional day tint (hex) chosen from the section action sheet. */
+    color: text('color'),
+    /**
+     * Day frame on the canvas (FREEFORM boards). Null until the frame is
+     * placed, so the same section renders as a list header on ITINERARY boards
+     * and as a titled frame on the canvas without a backfill.
+     */
+    canvasX: doublePrecision('canvas_x'),
+    canvasY: doublePrecision('canvas_y'),
+    canvasW: doublePrecision('canvas_w'),
+    canvasH: doublePrecision('canvas_h'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -212,6 +231,27 @@ export const boardItems = pgTable(
     lng: doublePrecision('lng'),
     /** Per-item date for ITINERARY boards (features.md §7). */
     date: date('date'),
+    /**
+     * Trip-local start time as 'HH:MM' (no zone): a 09:30 flight is 09:30 in
+     * every viewer's calendar, which is what an itinerary means.
+     */
+    startTime: text('start_time'),
+    /** Structured payload for typed blocks — see `boards/item-metadata.ts`. */
+    metadata: jsonb('metadata'),
+    /**
+     * Canvas (FREEFORM) position in world coordinates. Null until the stop is
+     * placed, so a FREEFORM board can be opened in the itinerary editor and
+     * later switched to the canvas without a backfill (EDITOR_V2_PLAN.md §3.1).
+     */
+    canvasX: doublePrecision('canvas_x'),
+    canvasY: doublePrecision('canvas_y'),
+    /** Node size; null = the client's default card size. */
+    canvasW: doublePrecision('canvas_w'),
+    canvasH: doublePrecision('canvas_h'),
+    /** Clockwise degrees, 0–360. */
+    rotation: doublePrecision('rotation').notNull().default(0),
+    /** Paint order on the canvas (higher = on top). */
+    zIndex: integer('z_index').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -424,6 +464,49 @@ export const comments = pgTable(
     index('comments_user_id_idx').on(table.userId),
   ],
 );
+
+// ─────────────────────────────────────────────────────────────
+// Reactions (boards, stops, comments, messages)
+// ─────────────────────────────────────────────────────────────
+
+export const reactionTargetEnum = pgEnum('reaction_target', [
+  'BOARD',
+  'ITEM',
+  'COMMENT',
+  'MESSAGE',
+]);
+
+/**
+ * Polymorphic emoji reactions. `targetId` is text because boards/stops/
+ * comments are UUIDs while messages use a bigint identity.
+ */
+export const reactions = pgTable(
+  'reactions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    targetType: reactionTargetEnum('target_type').notNull(),
+    targetId: text('target_id').notNull(),
+    emoji: text('emoji').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('reactions_user_target_emoji_idx').on(
+      table.userId,
+      table.targetType,
+      table.targetId,
+      table.emoji,
+    ),
+    index('reactions_target_idx').on(table.targetType, table.targetId),
+  ],
+);
+
+export type Reaction = typeof reactions.$inferSelect;
+export type NewReaction = typeof reactions.$inferInsert;
 
 // ─────────────────────────────────────────────────────────────
 // Relations

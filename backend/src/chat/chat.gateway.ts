@@ -188,6 +188,20 @@ export class ChatGateway
       .emit('message:new', message);
   }
 
+  /** Relay fresh reaction counts for a message to its conversation room. */
+  broadcastReaction(
+    conversationId: string,
+    payload: {
+      targetType: 'BOARD' | 'ITEM' | 'COMMENT' | 'MESSAGE';
+      targetId: string;
+      counts: { emoji: string; count: number }[];
+    },
+  ): void {
+    this.server
+      .to(ChatService.room(conversationId))
+      .emit('reaction:changed', payload);
+  }
+
   // ── Helpers ───────────────────────────────────────────────
 
   private userId(socket: Socket): string {

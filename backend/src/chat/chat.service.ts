@@ -12,6 +12,7 @@ import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
 import {
   boardMembers,
+  boards,
   conversationMembers,
   conversations,
   messages,
@@ -204,15 +205,26 @@ export class ChatService {
     return this.getConversationDetail(userId, conv.id);
   }
 
-  /** Per-board collaboration room — only board members may access it. */
+  /**
+   * Per-board collaboration room. Board members always have access; viewers of
+   * a PUBLIC board can join its room too, so the chat button on a shared board
+   * works for anyone who can already read the board.
+   */
   async getOrCreateBoardConversation(userId: string, boardId: string) {
+    const board = await this.db.query.boards.findFirst({
+      columns: { id: true, visibility: true },
+      where: eq(boards.id, boardId),
+    });
+    if (!board) {
+      throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
+    }
     const membership = await this.db.query.boardMembers.findFirst({
       where: and(
         eq(boardMembers.boardId, boardId),
         eq(boardMembers.userId, userId),
       ),
     });
-    if (!membership) {
+    if (!membership && board.visibility !== 'PUBLIC') {
       throw new ForbiddenException(MESSAGES.CHAT.NOT_BOARD_MEMBER);
     }
 
@@ -223,7 +235,7 @@ export class ChatService {
       ),
     });
     if (existing) {
-      // Board members added after the room was created can join it.
+      // Anyone newly allowed in (added member, public viewer) joins the room.
       await this.db
         .insert(conversationMembers)
         .values({ conversationId: existing.id, userId })
@@ -240,14 +252,14 @@ export class ChatService {
         .select({ userId: boardMembers.userId })
         .from(boardMembers)
         .where(eq(boardMembers.boardId, boardId));
-      if (members.length > 0) {
-        await tx.insert(conversationMembers).values(
-          members.map((m) => ({
-            conversationId: created.id,
-            userId: m.userId,
-          })),
-        );
-      }
+      const memberIds = new Set(members.map((m) => m.userId));
+      memberIds.add(userId);
+      await tx.insert(conversationMembers).values(
+        [...memberIds].map((id) => ({
+          conversationId: created.id,
+          userId: id,
+        })),
+      );
       return created;
     });
     return this.getConversationDetail(userId, conv.id);

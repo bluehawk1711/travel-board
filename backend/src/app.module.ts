@@ -16,6 +16,7 @@ import { CountersModule } from './counters/counters.module';
 import { DiscoveryModule } from './discovery/discovery.module';
 import { CommentsModule } from './comments/comments.module';
 import { FollowsModule } from './follows/follows.module';
+import { ReactionsModule } from './reactions/reactions.module';
 import { ChatModule } from './chat/chat.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
@@ -86,6 +87,7 @@ const CACHE_L1_LRU_SIZE = 5_000;
     DiscoveryModule,
     CommentsModule,
     FollowsModule,
+    ReactionsModule,
     ChatModule,
     UploadsModule,
     UsersModule,

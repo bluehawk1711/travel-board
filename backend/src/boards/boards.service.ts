@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Redis } from '@upstash/redis';
 import { PG_CONNECTION } from '../db/dbProvider';
@@ -29,8 +29,13 @@ import { UpdateBoardDto } from './dto/update-board.dto';
 import { CreateSectionDto, UpdateSectionDto } from './dto/section.dto';
 import { CreateItemDto, UpdateItemDto } from './dto/item.dto';
 import { ReorderItemsDto } from './dto/reorder-items.dto';
+import { MoveItemDto } from './dto/move-item.dto';
+import { BatchItemsDto } from './dto/batch-items.dto';
 import { ReorderSectionsDto } from './dto/reorder-sections.dto';
 import { AddMemberDto, UpdateMemberRoleDto } from './dto/member.dto';
+import { UpdateCanvasNodesDto } from './dto/canvas.dto';
+import { SectionFrameBodyDto } from './dto/section.dto';
+import { normalizeMetadata } from './item-metadata';
 
 export type BoardRole = 'OWNER' | 'EDITOR' | 'VIEWER';
 const EDITOR_ROLES: BoardRole[] = ['OWNER', 'EDITOR'];
@@ -336,7 +341,12 @@ export class BoardsService {
     this.assertCanEdit(role);
     const [section] = await this.db
       .insert(boardSections)
-      .values({ boardId, title: dto.title, position: dto.position ?? 0 })
+      .values({
+        boardId,
+        title: dto.title,
+        position: dto.position ?? 0,
+        color: dto.color || null,
+      })
       .returning();
     return section;
   }
@@ -351,10 +361,90 @@ export class BoardsService {
     this.assertCanEdit(role);
     const [updated] = await this.db
       .update(boardSections)
+      .set({
+        ...dto,
+        // An empty colour string is the client's "no tint" — store null.
+        ...(dto.color !== undefined ? { color: dto.color || null } : {}),
+      })
+      .where(eq(boardSections.id, sectionId))
+      .returning();
+    return updated;
+  }
+
+  /**
+   * Moves/resizes a day frame on the canvas. The route is board-scoped so a
+   * section id can never be aimed at another board's frame.
+   */
+  async updateSectionFrame(
+    boardId: string,
+    sectionId: string,
+    user: AuthUser,
+    dto: SectionFrameBodyDto,
+  ) {
+    const role = await this.getRole(boardId, user.id);
+    this.assertCanEdit(role);
+    const section = await this.requireSection(sectionId);
+    if (section.boardId !== boardId) {
+      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+    }
+    if (
+      dto.canvasX === undefined &&
+      dto.canvasY === undefined &&
+      dto.canvasW === undefined &&
+      dto.canvasH === undefined
+    ) {
+      throw new BadRequestException(MESSAGES.BOARDS.EMPTY_FRAME);
+    }
+    const [updated] = await this.db
+      .update(boardSections)
       .set(dto)
       .where(eq(boardSections.id, sectionId))
       .returning();
     return updated;
+  }
+
+  /**
+   * Batch canvas geometry (EDITOR_V2_PLAN.md §3.2). One transaction for every
+   * node a gesture touched; foreign ids are rejected before anything is written
+   * so a bad batch cannot half-apply.
+   */
+  async updateCanvasNodes(
+    boardId: string,
+    user: AuthUser,
+    dto: UpdateCanvasNodesDto,
+  ) {
+    const role = await this.getRole(boardId, user.id);
+    this.assertCanEdit(role);
+
+    const ids = dto.nodes.map((node) => node.id);
+    const rows = await this.db.query.boardItems.findMany({
+      columns: { id: true, boardId: true },
+      where: inArray(boardItems.id, ids),
+    });
+    const boardOf = new Map(rows.map((row) => [row.id, row.boardId]));
+    if (ids.some((id) => boardOf.get(id) !== boardId)) {
+      throw new BadRequestException(MESSAGES.BOARDS.ITEM_NOT_IN_BOARD);
+    }
+
+    return this.db.transaction(async (tx) => {
+      const updated: schema.BoardItem[] = [];
+      for (const node of dto.nodes) {
+        const [row] = await tx
+          .update(boardItems)
+          .set({
+            ...(node.x !== undefined ? { canvasX: node.x } : {}),
+            ...(node.y !== undefined ? { canvasY: node.y } : {}),
+            ...(node.w !== undefined ? { canvasW: node.w } : {}),
+            ...(node.h !== undefined ? { canvasH: node.h } : {}),
+            ...(node.rotation !== undefined ? { rotation: node.rotation } : {}),
+            ...(node.zIndex !== undefined ? { zIndex: node.zIndex } : {}),
+          })
+          .where(eq(boardItems.id, node.id))
+          .returning();
+        updated.push(row);
+      }
+      return updated;
+    });
   }
 
   async removeSection(
@@ -396,6 +486,11 @@ export class BoardsService {
         lat: dto.lat ?? null,
         lng: dto.lng ?? null,
         date: dto.date ?? null,
+        canvasX: dto.canvasX ?? null,
+        canvasY: dto.canvasY ?? null,
+        startTime: dto.startTime ?? null,
+        // Only the fields owned by this block type survive normalization.
+        metadata: normalizeMetadata(dto.type, dto.metadata),
       })
       .returning();
     return item;
@@ -407,7 +502,13 @@ export class BoardsService {
     this.assertCanEdit(role);
     const [updated] = await this.db
       .update(boardItems)
-      .set(dto)
+      .set({
+        ...dto,
+        // Metadata is normalized against the row's own type, never the body.
+        ...(dto.metadata !== undefined
+          ? { metadata: normalizeMetadata(item.type, dto.metadata) }
+          : {}),
+      })
       .where(eq(boardItems.id, itemId))
       .returning();
     return updated;
@@ -422,6 +523,249 @@ export class BoardsService {
     this.assertCanEdit(role);
     await this.db.delete(boardItems).where(eq(boardItems.id, itemId));
     return { deleted: true };
+  }
+
+  /**
+   * Moves an item to any position in any section of the same board.
+   *
+   * Cross-day drags land here: both the source and target sections are
+   * renumbered inside one transaction so positions never collide and the
+   * ordered lists are gapless afterwards (features.md §2 "move item between
+   * sections", promoted to Must by EDITOR_V2_PLAN.md).
+   */
+  async moveItem(user: AuthUser, itemId: string, dto: MoveItemDto) {
+    const item = await this.requireItem(itemId);
+    // The route addresses the item directly (`PATCH /boards/items/:itemId/move`),
+    // so the board comes from the row itself — never from a client parameter.
+    const boardId = item.boardId;
+    const role = await this.getRole(boardId, user.id);
+    this.assertCanEdit(role);
+
+    const target = await this.db.query.boardSections.findFirst({
+      where: eq(boardSections.id, dto.sectionId),
+    });
+    if (!target || target.boardId !== boardId) {
+      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+    }
+
+    // Siblings in the target, minus the moved item (a same-section reorder
+    // must not count its own old position).
+    const siblings = await this.db
+      .select({ id: boardItems.id })
+      .from(boardItems)
+      .where(
+        and(
+          eq(boardItems.boardId, boardId),
+          eq(boardItems.sectionId, dto.sectionId),
+        ),
+      )
+      .orderBy(asc(boardItems.position));
+
+    const order = siblings.map((row) => row.id).filter((id) => id !== itemId);
+    const index = Math.max(
+      0,
+      Math.min(dto.position ?? order.length, order.length),
+    );
+    order.splice(index, 0, itemId);
+
+    const moved = await this.db.transaction(async (tx) => {
+      // Position is set here as well so the returned row (and therefore the
+      // broadcast payload) already carries its final slot.
+      const [updated] = await tx
+        .update(boardItems)
+        .set({ sectionId: dto.sectionId, position: index })
+        .where(eq(boardItems.id, itemId))
+        .returning();
+
+      for (const [position, id] of order.entries()) {
+        await tx
+          .update(boardItems)
+          .set({ position })
+          .where(eq(boardItems.id, id));
+      }
+
+      // Close the gap left behind when the item changed sections.
+      if (item.sectionId !== dto.sectionId) {
+        const source = await tx
+          .select({ id: boardItems.id })
+          .from(boardItems)
+          .where(
+            and(
+              eq(boardItems.boardId, boardId),
+              eq(boardItems.sectionId, item.sectionId),
+            ),
+          )
+          .orderBy(asc(boardItems.position));
+        for (const [position, row] of source.entries()) {
+          await tx
+            .update(boardItems)
+            .set({ position })
+            .where(eq(boardItems.id, row.id));
+        }
+      }
+
+      return updated;
+    });
+
+    return moved;
+  }
+
+  /**
+   * Bulk move/copy of stops (EDITOR_V2_PLAN.md Phase 4.4).
+   *
+   * One request relocates many stops at once: every affected day is renumbered
+   * inside a single transaction, so the board never shows duplicated or
+   * colliding positions — and collaborators get one broadcast instead of N.
+   */
+  async batchMoveItems(boardId: string, user: AuthUser, dto: BatchItemsDto) {
+    const role = await this.getRole(boardId, user.id);
+    this.assertCanEdit(role);
+
+    const moves = dto.moves ?? [];
+    const copies = dto.copies ?? [];
+    if (moves.length === 0 && copies.length === 0) {
+      throw new BadRequestException(MESSAGES.BOARDS.BATCH_EMPTY);
+    }
+
+    const itemIds = [...moves, ...copies].map((entry) => entry.itemId);
+    const sectionIds = [...moves, ...copies].map((entry) => entry.sectionId);
+
+    // Everything must belong to this board — validated before any write.
+    const rows = await this.db
+      .select({ id: boardItems.id, sectionId: boardItems.sectionId })
+      .from(boardItems)
+      .where(
+        and(eq(boardItems.boardId, boardId), inArray(boardItems.id, itemIds)),
+      );
+    if (rows.length !== new Set(itemIds).size) {
+      throw new BadRequestException(MESSAGES.BOARDS.ITEM_NOT_IN_BOARD);
+    }
+    const sections = await this.db
+      .select({ id: boardSections.id })
+      .from(boardSections)
+      .where(
+        and(
+          eq(boardSections.boardId, boardId),
+          inArray(boardSections.id, sectionIds),
+        ),
+      );
+    if (sections.length !== new Set(sectionIds).size) {
+      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+    }
+
+    return this.db.transaction(async (tx) => {
+      // Current order of every day on the board.
+      const current = await tx
+        .select({ id: boardItems.id, sectionId: boardItems.sectionId })
+        .from(boardItems)
+        .where(eq(boardItems.boardId, boardId))
+        .orderBy(asc(boardItems.position));
+
+      const lists = new Map<string, string[]>();
+      for (const row of current) {
+        const list = lists.get(row.sectionId) ?? [];
+        list.push(row.id);
+        lists.set(row.sectionId, list);
+      }
+
+      // Detach the moved stops from the days they are leaving.
+      const sourceOf = new Map(rows.map((row) => [row.id, row.sectionId]));
+      const affected = new Set<string>(sectionIds);
+      for (const entry of moves) {
+        const source = sourceOf.get(entry.itemId);
+        if (!source) continue;
+        affected.add(source);
+        const list = lists.get(source);
+        const index = list ? list.indexOf(entry.itemId) : -1;
+        if (list && index >= 0) list.splice(index, 1);
+      }
+
+      // Re-insert them into the destination days.
+      for (const entry of moves) {
+        const list = lists.get(entry.sectionId) ?? [];
+        lists.set(entry.sectionId, list);
+        const index = Math.max(
+          0,
+          Math.min(entry.position ?? list.length, list.length),
+        );
+        list.splice(index, 0, entry.itemId);
+      }
+
+      // Copies: clone the source rows into the destination days.
+      const copiedIds: string[] = [];
+      if (copies.length > 0) {
+        const sources = await tx
+          .select()
+          .from(boardItems)
+          .where(
+            inArray(
+              boardItems.id,
+              copies.map((entry) => entry.itemId),
+            ),
+          );
+        for (const entry of copies) {
+          const source = sources.find((row) => row.id === entry.itemId);
+          if (!source) continue;
+          const [inserted] = await tx
+            .insert(boardItems)
+            .values({
+              boardId: source.boardId,
+              sectionId: entry.sectionId,
+              type: source.type,
+              placeId: source.placeId,
+              title: source.title,
+              description: source.description,
+              imageUrl: source.imageUrl,
+              url: source.url,
+              lat: source.lat,
+              lng: source.lng,
+              date: source.date,
+              startTime: source.startTime,
+              metadata: source.metadata,
+              // A copy gets a fresh canvas slot instead of sitting on top of
+              // the original card.
+              canvasX: null,
+              canvasY: null,
+              canvasW: null,
+              canvasH: null,
+              rotation: source.rotation,
+              zIndex: source.zIndex,
+            })
+            .returning({ id: boardItems.id });
+          copiedIds.push(inserted.id);
+          const list = lists.get(entry.sectionId) ?? [];
+          lists.set(entry.sectionId, list);
+          const index = Math.max(
+            0,
+            Math.min(entry.position ?? list.length, list.length),
+          );
+          list.splice(index, 0, inserted.id);
+        }
+      }
+
+      // Persist the new section and the gapless positions of every touched day.
+      for (const entry of moves) {
+        await tx
+          .update(boardItems)
+          .set({ sectionId: entry.sectionId })
+          .where(eq(boardItems.id, entry.itemId));
+      }
+      for (const sectionId of affected) {
+        const list = lists.get(sectionId);
+        if (!list) continue;
+        for (const [position, itemId] of list.entries()) {
+          await tx
+            .update(boardItems)
+            .set({ position })
+            .where(eq(boardItems.id, itemId));
+        }
+      }
+
+      return {
+        moved: moves.map((entry) => entry.itemId),
+        copied: copiedIds,
+      };
+    });
   }
 
   /** Reorders items within one section by replacing their position values. */

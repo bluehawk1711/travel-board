@@ -20,6 +20,6 @@ import { BoardsService } from './boards.service';
   ],
   controllers: [BoardsController],
   providers: [BoardsService, BoardsGateway],
-  exports: [BoardsService],
+  exports: [BoardsService, BoardsGateway],
 })
 export class BoardsModule {}

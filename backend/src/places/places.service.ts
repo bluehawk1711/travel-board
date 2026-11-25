@@ -30,6 +30,29 @@ const PLACES_FIELD_MASK = [
   'places.photos',
 ].join(',');
 
+/**
+ * Details-card fields: one Place Details call covers everything the place
+ * sheet renders (address, category, rating, price, hours, photos, summary,
+ * review snippets), so a cache miss bills Google exactly once per place/day.
+ */
+const PLACES_DETAILS_FIELD_MASK = [
+  'places.id',
+  'places.displayName',
+  'places.formattedAddress',
+  'places.location',
+  'places.types',
+  'places.primaryTypeDisplayName',
+  'places.rating',
+  'places.userRatingCount',
+  'places.priceLevel',
+  'places.googleMapsUri',
+  'places.websiteUri',
+  'places.editorialSummary',
+  'places.regularOpeningHours',
+  'places.photos',
+  'places.reviews',
+].join(',');
+
 export interface PlaceResult {
   placeId: string;
   name: string;
@@ -39,6 +62,38 @@ export interface PlaceResult {
   rating: number | null;
   userRatingCount: number | null;
   photoName: string | null;
+}
+
+/** A single review snippet surfaced on the place card. */
+export interface PlaceDetailsReview {
+  author: string | null;
+  rating: number | null;
+  text: string;
+  publishedAt: string | null;
+}
+
+/** Aggregated place card — everything the place sheet renders. */
+export interface PlaceDetails {
+  placeId: string;
+  name: string;
+  formattedAddress: string | null;
+  location: { lat: number; lng: number } | null;
+  types: string[];
+  /** Human category label, e.g. "Cafe" (primaryTypeDisplayName). */
+  categoryLabel: string | null;
+  rating: number | null;
+  userRatingCount: number | null;
+  /** Google enum, e.g. `PRICE_LEVEL_MODERATE`. */
+  priceLevel: string | null;
+  summary: string | null;
+  websiteUri: string | null;
+  mapsUri: string | null;
+  /** Weekday descriptions, up to 7 entries. */
+  openingHours: string[];
+  /** Photo resource names — clients proxy them through `GET /places/photo`. */
+  photos: string[];
+  /** Up to 3 snippets, text truncated to 400 chars each. */
+  reviews: PlaceDetailsReview[];
 }
 
 interface SearchOptions {
@@ -56,6 +111,21 @@ interface GooglePlaceRaw {
   rating?: number;
   userRatingCount?: number;
   photos?: Array<{ name?: string }>;
+}
+
+interface GooglePlaceDetailsRaw extends GooglePlaceRaw {
+  primaryTypeDisplayName?: { text?: string };
+  priceLevel?: string;
+  googleMapsUri?: string;
+  websiteUri?: string;
+  editorialSummary?: { text?: string };
+  regularOpeningHours?: { weekdayDescriptions?: string[] };
+  reviews?: Array<{
+    authorAttribution?: { displayName?: string };
+    rating?: number;
+    text?: { text?: string };
+    publishTime?: string;
+  }>;
 }
 
 @Injectable()
@@ -139,6 +209,98 @@ export class PlacesService {
       userRatingCount: place.userRatingCount ?? null,
       photoName: place.photos?.[0]?.name ?? null,
     }));
+  }
+
+  /**
+   * Place Details (New) aggregated into one card and cached for 24h
+   * (cache-aside, same tiered Redis-backed cache as search): repeat views
+   * of a place never reach Google.
+   */
+  async getDetails(placeId: string): Promise<PlaceDetails> {
+    const id = PlacesService.normalizePlaceId(placeId);
+    const cacheKey = `places:details:${id}`;
+
+    const cached = await this.cacheManager.get<PlaceDetails>(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const url = `https://places.googleapis.com/v1/places/${encodeURIComponent(id)}`;
+    const response = await fetch(url, {
+      headers: {
+        'X-Goog-Api-Key': this.apiKey,
+        'X-Goog-FieldMask': PLACES_DETAILS_FIELD_MASK,
+      },
+    });
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      this.logger.error(
+        `Google Place Details error: ${response.status} ${response.statusText} — ${detail.slice(0, 500)}`,
+      );
+      throw new HttpException(
+        MESSAGES.PLACES.DETAILS_FAILED,
+        HttpStatus.BAD_GATEWAY,
+      );
+    }
+
+    const place = (await response.json()) as GooglePlaceDetailsRaw;
+    const details = PlacesService.toDetails(id, place);
+    await this.cacheManager.set(cacheKey, details, PLACES_CACHE_TTL_MS);
+    return details;
+  }
+
+  /** Accepts a bare place id (`ChIJ…`) or a `places/ChIJ…` resource name. */
+  private static normalizePlaceId(placeId: string): string {
+    const id = placeId.startsWith('places/')
+      ? placeId.slice('places/'.length)
+      : placeId;
+    if (!/^[A-Za-z0-9_-]{6,128}$/.test(id)) {
+      throw new HttpException(
+        MESSAGES.PLACES.DETAILS_INVALID,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return id;
+  }
+
+  private static toDetails(
+    id: string,
+    place: GooglePlaceDetailsRaw,
+  ): PlaceDetails {
+    return {
+      placeId: id,
+      name: place.displayName?.text ?? 'Unknown place',
+      formattedAddress: place.formattedAddress ?? null,
+      location:
+        place.location?.latitude != null && place.location.longitude != null
+          ? { lat: place.location.latitude, lng: place.location.longitude }
+          : null,
+      types: place.types ?? [],
+      categoryLabel: place.primaryTypeDisplayName?.text ?? null,
+      rating: place.rating ?? null,
+      userRatingCount: place.userRatingCount ?? null,
+      priceLevel: place.priceLevel ?? null,
+      summary: place.editorialSummary?.text ?? null,
+      websiteUri: place.websiteUri ?? null,
+      mapsUri: place.googleMapsUri ?? null,
+      openingHours: (
+        place.regularOpeningHours?.weekdayDescriptions ?? []
+      ).slice(0, 7),
+      photos: (place.photos ?? [])
+        .map((photo) => photo.name)
+        .filter((name): name is string => !!name)
+        .slice(0, 6),
+      reviews: (place.reviews ?? [])
+        .slice(0, 3)
+        .map((review) => ({
+          author: review.authorAttribution?.displayName ?? null,
+          rating: review.rating ?? null,
+          text: (review.text?.text ?? '').slice(0, 400),
+          publishedAt: review.publishTime ?? null,
+        }))
+        .filter((review) => review.text.length > 0),
+    };
   }
 
   private cacheKey(query: string, options: SearchOptions): string {

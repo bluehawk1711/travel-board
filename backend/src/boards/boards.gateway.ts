@@ -24,9 +24,12 @@ export type BoardChangeType =
   | 'section:removed'
   | 'item:created'
   | 'item:updated'
+  | 'item:moved'
+  | 'items:moved'
   | 'item:removed'
   | 'items:reordered'
-  | 'sections:reordered';
+  | 'sections:reordered'
+  | 'canvas:nodes';
 
 /**
  * Payload broadcast to a board room after any mutation. Carries the changed
@@ -43,13 +46,26 @@ export interface BoardChangeEvent {
   section?: BoardSection;
   /** Present for section:updated / section:removed. */
   sectionId?: string;
-  /** Present for item:created / item:updated. */
+  /** Present for item:created / item:updated / item:moved. */
   item?: BoardItem;
+  /** Present for item:moved — the destination section. */
+  toSectionId?: string;
   /** Present for item:removed. */
   itemId?: string;
+  /** Present for `canvas:nodes` — every row the batch touched. */
+  items?: BoardItem[];
   /** Present for items:reordered / sections:reordered. */
   orderedItemIds?: string[];
   orderedSectionIds?: string[];
+  /** Present for `items:moved` — every stop a bulk move/copy touched. */
+  itemIds?: string[];
+}
+
+/** Emitted after a reaction toggle so open clients update counts live. */
+export interface ReactionChangedPayload {
+  targetType: 'BOARD' | 'ITEM' | 'COMMENT' | 'MESSAGE';
+  targetId: string;
+  counts: { emoji: string; count: number }[];
 }
 
 /**
@@ -159,6 +175,13 @@ export class BoardsGateway implements OnGatewayDisconnect {
     this.server
       .to(BoardsGateway.room(event.boardId))
       .emit('board:change', event);
+  }
+
+  /** Relay fresh reaction counts for a board, stop or comment. */
+  broadcastReaction(boardId: string, payload: ReactionChangedPayload): void {
+    this.server
+      .to(BoardsGateway.room(boardId))
+      .emit('reaction:changed', payload);
   }
 
   private async broadcastPresence(boardId: string): Promise<void> {

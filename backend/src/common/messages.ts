@@ -25,7 +25,11 @@ export const MESSAGES = {
     NEED_EDITOR_ACCESS: 'You need editor access to modify this board',
     OWNER_ONLY: 'Only the board owner can do this',
     SECTION_NOT_IN_BOARD: 'Section does not belong to this board',
+    ITEM_NOT_IN_BOARD: 'Item does not belong to this board',
+    EMPTY_FRAME:
+      'Frame needs at least one of canvasX, canvasY, canvasW or canvasH',
     INVALID_REORDER: 'orderedItemIds must contain exactly the section items',
+    BATCH_EMPTY: 'Provide at least one item to move or copy',
     USER_EMAIL_NOT_FOUND: 'No user with that email',
     ALREADY_OWNER: 'You already own this board',
     ALREADY_MEMBER: 'User is already a member of this board',
@@ -36,6 +40,8 @@ export const MESSAGES = {
   },
   PLACES: {
     SEARCH_FAILED: 'Places search failed',
+    DETAILS_INVALID: 'Invalid place reference',
+    DETAILS_FAILED: 'Could not load place details',
     PHOTO_INVALID: 'Invalid place photo reference',
     PHOTO_FAILED: 'Could not load place photo',
   },
@@ -76,6 +82,12 @@ export const MESSAGES = {
   },
   NOTIFICATIONS: {
     READ: 'Notifications marked as read',
+  },
+  REACTIONS: {
+    TARGET_NOT_FOUND: 'Reaction target not found',
+    INVALID_TARGET_IDS: 'targetIds must contain between 1 and 50 ids',
+    INVALID_EMOJI: 'Reaction must be a single emoji',
+    NO_ACCESS: 'You cannot react to this',
   },
   COMMON: {
     UPDATED: 'Updated successfully',

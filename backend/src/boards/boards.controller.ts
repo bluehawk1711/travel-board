@@ -19,8 +19,12 @@ import { UpdateBoardDto } from './dto/update-board.dto';
 import { CreateSectionDto, UpdateSectionDto } from './dto/section.dto';
 import { CreateItemDto, UpdateItemDto } from './dto/item.dto';
 import { ReorderItemsDto } from './dto/reorder-items.dto';
+import { MoveItemDto } from './dto/move-item.dto';
+import { BatchItemsDto } from './dto/batch-items.dto';
 import { ReorderSectionsDto } from './dto/reorder-sections.dto';
 import { AddMemberDto, UpdateMemberRoleDto } from './dto/member.dto';
+import { UpdateCanvasNodesDto } from './dto/canvas.dto';
+import { SectionFrameBodyDto } from './dto/section.dto';
 
 @ApiTags('boards')
 @ApiBearerAuth('bearer')
@@ -191,6 +195,24 @@ export class BoardsController {
     return item;
   }
 
+  /** Move a stop to another day (or another position inside the same day). */
+  @Patch('items/:itemId/move')
+  async moveItem(
+    @Param('itemId') itemId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: MoveItemDto,
+  ) {
+    const item = await this.boardsService.moveItem(user, itemId, dto);
+    this.broadcast({
+      type: 'item:moved',
+      boardId: item.boardId,
+      actorId: user.id,
+      item,
+      toSectionId: dto.sectionId,
+    });
+    return item;
+  }
+
   @Delete('items/:itemId')
   async removeItem(
     @Param('itemId') itemId: string,
@@ -203,6 +225,26 @@ export class BoardsController {
       boardId: item.boardId,
       actorId: user.id,
       itemId,
+    });
+    return result;
+  }
+
+  /**
+   * Bulk move/copy of stops — "move 5 stops to Day 3" in one request, one
+   * transaction and one broadcast (EDITOR_V2_PLAN.md Phase 4.4).
+   */
+  @Patch(':id/items/batch')
+  async batchMoveItems(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: BatchItemsDto,
+  ) {
+    const result = await this.boardsService.batchMoveItems(id, user, dto);
+    this.broadcast({
+      type: 'items:moved',
+      boardId: id,
+      actorId: user.id,
+      itemIds: [...result.moved, ...result.copied],
     });
     return result;
   }
@@ -238,6 +280,51 @@ export class BoardsController {
       orderedSectionIds: dto.orderedSectionIds,
     });
     return result;
+  }
+
+  /**
+   * Batch canvas geometry for one gesture. Broadcasts one `canvas:nodes` event
+   * carrying every updated row instead of N `item:updated` events.
+   */
+  @Patch(':id/canvas/nodes')
+  async updateCanvasNodes(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateCanvasNodesDto,
+  ) {
+    const items = await this.boardsService.updateCanvasNodes(id, user, dto);
+    this.boardsGateway.broadcastBoardChange({
+      type: 'canvas:nodes',
+      boardId: id,
+      actorId: user.id,
+      at: new Date().toISOString(),
+      items,
+    });
+    return { items };
+  }
+
+  /** Move/resize a day frame on the canvas. */
+  @Patch(':id/sections/:sectionId/frame')
+  async updateSectionFrame(
+    @Param('id') id: string,
+    @Param('sectionId') sectionId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SectionFrameBodyDto,
+  ) {
+    const section = await this.boardsService.updateSectionFrame(
+      id,
+      sectionId,
+      user,
+      dto,
+    );
+    this.broadcast({
+      type: 'section:updated',
+      boardId: id,
+      actorId: user.id,
+      section,
+      sectionId,
+    });
+    return section;
   }
 
   // ── Members ───────────────────────────────────────────────
