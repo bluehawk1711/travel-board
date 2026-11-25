@@ -1,5 +1,10 @@
 import { authFetch } from "./api";
-import type { BoardItem, BoardSection } from "./board-types";
+import type {
+  BoardItem,
+  BoardItemType,
+  BoardSection,
+  ItemMetadata,
+} from "./board-types";
 
 /** Mirrors backend `BoardsService.findMine` rows (board + role/counts). */
 export interface MyBoard {
@@ -75,7 +80,7 @@ export function createSection(boardId: string, title: string): Promise<BoardSect
 
 export function updateSection(
   sectionId: string,
-  payload: { title?: string; position?: number },
+  payload: { title?: string; position?: number; color?: string },
 ): Promise<BoardSection> {
   return authFetch(`/boards/sections/${sectionId}`, {
     method: "PATCH",
@@ -83,19 +88,34 @@ export function updateSection(
   });
 }
 
-export function deleteSection(sectionId: string): Promise<{ success: boolean }> {
-  return authFetch(`/boards/sections/${sectionId}`, { method: "DELETE" });
+/** Duplicates a day with all of its stops (inserted right after the source). */
+export function duplicateSection(
+  boardId: string,
+  sectionId: string,
+): Promise<BoardSection & { itemCount: number }> {
+  return authFetch(`/boards/${boardId}/sections/${sectionId}/duplicate`, {
+    method: "POST",
+  });
+}
+
+/** Body shared by the item create/update calls. */
+export interface ItemWriteBody {
+  type?: BoardItemType;
+  sectionId?: string;
+  title?: string;
+  description?: string;
+  url?: string;
+  placeId?: string;
+  date?: string;
+  startTime?: string;
+  metadata?: ItemMetadata;
+  lat?: number;
+  lng?: number;
 }
 
 export function createItem(
   boardId: string,
-  payload: {
-    type: BoardItem["type"];
-    sectionId: string;
-    title: string;
-    description?: string;
-    url?: string;
-  },
+  payload: ItemWriteBody,
 ): Promise<BoardItem> {
   return authFetch(`/boards/${boardId}/items`, {
     method: "POST",
@@ -105,12 +125,54 @@ export function createItem(
 
 export function updateItem(
   itemId: string,
-  payload: { title?: string; description?: string; url?: string },
+  payload: Omit<ItemWriteBody, "type">,
 ): Promise<BoardItem> {
   return authFetch(`/boards/items/${itemId}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
+}
+
+/** Moves a stop to another day (or another slot inside its own day). */
+export function moveItem(
+  itemId: string,
+  sectionId: string,
+  position?: number,
+): Promise<BoardItem> {
+  return authFetch(`/boards/items/${itemId}/move`, {
+    method: "PATCH",
+    body: JSON.stringify({ sectionId, position }),
+  });
+}
+
+/** Bulk move/copy of stops — one request, one transaction, one broadcast. */
+export function batchMoveItems(
+  boardId: string,
+  payload: {
+    moves?: { itemId: string; sectionId: string; position?: number }[];
+    copies?: { itemId: string; sectionId: string; position?: number }[];
+  },
+): Promise<{ moved: string[]; copied: string[] }> {
+  return authFetch(`/boards/${boardId}/items/batch`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Saves a stop from any board into one of my boards (the original keeps it). */
+export function saveItemToBoard(
+  itemId: string,
+  boardId: string,
+  sectionId?: string,
+): Promise<BoardItem> {
+  return authFetch(`/boards/items/${itemId}/save-to-board`, {
+    method: "POST",
+    body: JSON.stringify({ boardId, sectionId }),
+  });
+}
+
+export function deleteSection(sectionId: string): Promise<{ success: boolean }> {
+  return authFetch(`/boards/sections/${sectionId}`, { method: "DELETE" });
 }
 
 export function deleteItem(itemId: string): Promise<{ success: boolean }> {

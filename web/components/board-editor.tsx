@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import Draggable, { type DraggableData } from "react-draggable";
-import { GripVertical, Layers, Plus, Settings2, Trash2 } from "lucide-react";
+import { GripVertical, Copy, Layers, Plus, Settings2, Trash2 } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import TabsScrollSwitch, {
   type Tabs07Tab,
@@ -26,15 +26,20 @@ import {
 import { cn } from "@/lib/utils";
 import {
   applyBoardChange,
+  itemMetadata,
   type BoardDetail,
   type BoardItem,
   type BoardSection,
+  type ChecklistEntry,
+  type ItemMetadata,
 } from "@/lib/board-types";
 import {
   createItem,
   createSection,
   deleteItem,
   deleteSection,
+  duplicateSection,
+  moveItem,
   reorderBoardItems,
   updateBoard,
   updateItem,
@@ -51,7 +56,47 @@ const ITEM_TYPES: { id: BoardItem["type"]; label: string }[] = [
   { id: "LINK", label: "Link" },
   { id: "NOTE", label: "Note" },
   { id: "IMAGE", label: "Image" },
+  { id: "RESERVATION", label: "Booking" },
+  { id: "EXPENSE", label: "Expense" },
+  { id: "CHECKLIST", label: "Checklist" },
 ];
+
+/** Money of an expense block — falls back to the raw amount + code. */
+function formatMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
+
+/** Per-day and trip totals of the expense blocks (EDITOR_V2_PLAN.md Phase 4.1). */
+function expenseTotal(items: BoardItem[]): {
+  total: number;
+  currency: string;
+  count: number;
+  mixed: boolean;
+} | null {
+  let total = 0;
+  let count = 0;
+  let currency: string | null = null;
+  let mixed = false;
+  for (const item of items) {
+    const meta = itemMetadata(item, "EXPENSE");
+    if (!meta || typeof meta.amount !== "number") continue;
+    const code = (meta.currency || "USD").toUpperCase();
+    if (currency === null) currency = code;
+    else if (currency !== code) mixed = true;
+    total += meta.amount;
+    count += 1;
+  }
+  if (count === 0) return null;
+  return { total, currency: currency ?? "USD", count, mixed };
+}
 
 interface BoardEditorProps {
   board: BoardDetail;
@@ -116,7 +161,21 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
   const [itemDescription, setItemDescription] = useState("");
   const [itemUrl, setItemUrl] = useState("");
   const [itemType, setItemType] = useState<BoardItem["type"]>("NOTE");
+  const [itemDate, setItemDate] = useState("");
+  const [itemStartTime, setItemStartTime] = useState("");
   const [itemSaving, setItemSaving] = useState(false);
+  /** Day an existing stop is moved to (EDITOR_V2_PLAN.md Phase 4.2). */
+  const [moveTargetSection, setMoveTargetSection] = useState("");
+  /** Typed-block fields (reservation / expense / checklist). */
+  const [reservationProvider, setReservationProvider] = useState("");
+  const [reservationConfirmation, setReservationConfirmation] = useState("");
+  const [reservationFrom, setReservationFrom] = useState("");
+  const [reservationTo, setReservationTo] = useState("");
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [expenseCurrency, setExpenseCurrency] = useState("USD");
+  const [expenseCategory, setExpenseCategory] = useState("");
+  const [checklistEntries, setChecklistEntries] = useState<ChecklistEntry[]>([]);
+  const [checklistDraft, setChecklistDraft] = useState("");
 
   // Details form state.
   const [title, setTitle] = useState(board.title);
@@ -141,6 +200,18 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
     setItemDescription("");
     setItemUrl("");
     setItemType("NOTE");
+    setItemDate("");
+    setItemStartTime("");
+    setMoveTargetSection(sectionId);
+    setReservationProvider("");
+    setReservationConfirmation("");
+    setReservationFrom("");
+    setReservationTo("");
+    setExpenseAmount("");
+    setExpenseCurrency("USD");
+    setExpenseCategory("");
+    setChecklistEntries([]);
+    setChecklistDraft("");
   };
 
   const openEditItem = (sectionId: string, item: BoardItem) => {
@@ -149,6 +220,52 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
     setItemDescription(item.description ?? "");
     setItemUrl(item.url ?? "");
     setItemType(item.type);
+    setItemDate(item.date ? item.date.slice(0, 10) : "");
+    setItemStartTime(item.startTime ?? "");
+    setMoveTargetSection(item.sectionId);
+    const reservation = itemMetadata(item, "RESERVATION");
+    setReservationProvider(reservation?.provider ?? "");
+    setReservationConfirmation(reservation?.confirmation ?? "");
+    setReservationFrom(reservation?.from ?? "");
+    setReservationTo(reservation?.to ?? "");
+    const expense = itemMetadata(item, "EXPENSE");
+    setExpenseAmount(
+      typeof expense?.amount === "number" ? String(expense.amount) : "",
+    );
+    setExpenseCurrency(expense?.currency ?? "USD");
+    setExpenseCategory(expense?.category ?? "");
+    const checklist = itemMetadata(item, "CHECKLIST");
+    setChecklistEntries(checklist?.items ?? []);
+    setChecklistDraft("");
+  };
+
+  /** Builds the typed-block payload for the selected item type. */
+  const buildMetadata = (
+    type: BoardItem["type"],
+  ): ItemMetadata | undefined => {
+    if (type === "RESERVATION") {
+      return {
+        kind: "RESERVATION",
+        provider: reservationProvider.trim() || null,
+        confirmation: reservationConfirmation.trim() || null,
+        from: reservationFrom.trim() || null,
+        to: reservationTo.trim() || null,
+      };
+    }
+    if (type === "EXPENSE") {
+      const amount = expenseAmount.trim() === "" ? null : Number(expenseAmount);
+      return {
+        kind: "EXPENSE",
+        amount:
+          typeof amount === "number" && Number.isFinite(amount) ? amount : null,
+        currency: expenseCurrency.trim().toUpperCase() || "USD",
+        category: expenseCategory.trim() || null,
+      };
+    }
+    if (type === "CHECKLIST") {
+      return { kind: "CHECKLIST", items: checklistEntries };
+    }
+    return undefined;
   };
 
   const saveItem = async () => {
@@ -159,6 +276,9 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
         title: itemTitle.trim(),
         description: itemDescription.trim() || undefined,
         url: itemUrl.trim() || undefined,
+        date: itemDate || undefined,
+        startTime: itemStartTime || undefined,
+        metadata: buildMetadata(itemType),
       };
       if (editingItem.item) {
         const updated = await updateItem(editingItem.item.id, payload);
@@ -172,6 +292,21 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
             itemId: updated.id,
           }),
         );
+        // A stop can also be moved to another day in the same save.
+        if (moveTargetSection && moveTargetSection !== updated.sectionId) {
+          const moved = await moveItem(updated.id, moveTargetSection);
+          onChange(
+            applyBoardChange(board, {
+              type: "item:moved",
+              boardId: board.id,
+              actorId: "",
+              at: new Date().toISOString(),
+              item: moved,
+              itemId: moved.id,
+              toSectionId: moveTargetSection,
+            }),
+          );
+        }
       } else {
         const created = await createItem(board.id, {
           type: itemType,
@@ -306,6 +441,18 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
     }
   };
 
+  /** Copies a day with all of its stops (inserted right after the source). */
+  const copySection = async (sectionId: string) => {
+    try {
+      await duplicateSection(board.id, sectionId);
+      const fresh = await fetchBoard(board.id);
+      onChange(fresh);
+      setSections(fresh.sections);
+    } catch {
+      // ignore — the copy simply does not happen
+    }
+  };
+
   // react-draggable: swap the dragged section with whichever block its center
   // lands on, then persist the new positions.
   const handleSectionDragStop = (
@@ -425,6 +572,26 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
                           }}
                           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold outline-none transition-colors hover:border-border focus:border-ring"
                         />
+                        {(() => {
+                          const totals = expenseTotal(section.items);
+                          if (!totals) return null;
+                          return (
+                            <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                              {totals.mixed
+                                ? `${totals.count} expenses`
+                                : formatMoney(totals.total, totals.currency)}
+                            </span>
+                          );
+                        })()}
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          className="cursor-pointer"
+                          aria-label="Duplicate section"
+                          onClick={() => void copySection(section.id)}
+                        >
+                          <Copy className="size-4" />
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon-sm"
@@ -655,6 +822,215 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
                 maxLength={2000}
               />
             </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="item-date">Date</Label>
+                <Input
+                  id="item-date"
+                  type="date"
+                  value={itemDate}
+                  onChange={(e) => setItemDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="item-time">Time</Label>
+                <Input
+                  id="item-time"
+                  type="time"
+                  value={itemStartTime}
+                  onChange={(e) => setItemStartTime(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Move an existing stop to another day (EDITOR_V2_PLAN.md Phase 4.2). */}
+            {editingItem?.item && sections.length > 1 ? (
+              <div className="space-y-2">
+                <Label htmlFor="item-day">Day</Label>
+                <select
+                  id="item-day"
+                  value={moveTargetSection}
+                  onChange={(e) => setMoveTargetSection(e.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  {sections.map((section) => (
+                    <option key={section.id} value={section.id}>
+                      {section.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            {/* Typed blocks (EDITOR_V2_PLAN.md Phase 4.1). */}
+            {itemType === "RESERVATION" ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-border p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Booking details
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="reservation-provider">Provider</Label>
+                    <Input
+                      id="reservation-provider"
+                      value={reservationProvider}
+                      onChange={(e) => setReservationProvider(e.target.value)}
+                      placeholder="TP1234"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="reservation-confirmation">Confirmation</Label>
+                    <Input
+                      id="reservation-confirmation"
+                      value={reservationConfirmation}
+                      onChange={(e) =>
+                        setReservationConfirmation(e.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="reservation-from">From</Label>
+                    <Input
+                      id="reservation-from"
+                      value={reservationFrom}
+                      onChange={(e) => setReservationFrom(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="reservation-to">To</Label>
+                    <Input
+                      id="reservation-to"
+                      value={reservationTo}
+                      onChange={(e) => setReservationTo(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {itemType === "EXPENSE" ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-border p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Expense
+                </p>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="expense-amount">Amount</Label>
+                    <Input
+                      id="expense-amount"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={expenseAmount}
+                      onChange={(e) => setExpenseAmount(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="expense-currency">Currency</Label>
+                    <Input
+                      id="expense-currency"
+                      value={expenseCurrency}
+                      maxLength={3}
+                      onChange={(e) => setExpenseCurrency(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="expense-category">Category</Label>
+                    <Input
+                      id="expense-category"
+                      value={expenseCategory}
+                      onChange={(e) => setExpenseCategory(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {itemType === "CHECKLIST" ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-border p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Checklist
+                </p>
+                <ul className="flex flex-col gap-1">
+                  {checklistEntries.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="flex items-center gap-2 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={entry.done}
+                        onChange={(e) =>
+                          setChecklistEntries((prev) =>
+                            prev.map((row) =>
+                              row.id === entry.id
+                                ? { ...row, done: e.target.checked }
+                                : row,
+                            ),
+                          )
+                        }
+                      />
+                      <span
+                        className={
+                          entry.done ? "line-through text-muted-foreground" : ""
+                        }
+                      >
+                        {entry.text}
+                      </span>
+                      <button
+                        type="button"
+                        className="ml-auto cursor-pointer text-xs text-muted-foreground hover:text-destructive"
+                        onClick={() =>
+                          setChecklistEntries((prev) =>
+                            prev.filter((row) => row.id !== entry.id),
+                          )
+                        }
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex gap-2">
+                  <Input
+                    value={checklistDraft}
+                    placeholder="Add an entry…"
+                    onChange={(e) => setChecklistDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      const text = checklistDraft.trim();
+                      if (!text) return;
+                      setChecklistEntries((prev) => [
+                        ...prev,
+                        {
+                          id: `c${Date.now()}`,
+                          text,
+                          done: false,
+                        },
+                      ]);
+                      setChecklistDraft("");
+                    }}
+                  />
+                  <Button
+                    variant="outline"
+                    className="cursor-pointer"
+                    onClick={() => {
+                      const text = checklistDraft.trim();
+                      if (!text) return;
+                      setChecklistEntries((prev) => [
+                        ...prev,
+                        { id: `c${Date.now()}`, text, done: false },
+                      ]);
+                      setChecklistDraft("");
+                    }}
+                  >
+                    Add
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <SheetFooter className="mt-auto">

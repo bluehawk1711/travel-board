@@ -34,6 +34,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { BoardChat } from "./board-chat";
+import { BoardCanvasViewer } from "./board-canvas-viewer";
 import { BoardEditor } from "./board-editor";
 import { BoardMembers } from "./board-members";
 
@@ -585,6 +586,11 @@ export function BoardDetailView({
         />
       ) : (
         <>
+          {/* Canvas view of a freeform board (EDITOR_V2_PLAN.md Phase 5). */}
+          {board.boardType === "FREEFORM" ? (
+            <BoardCanvasViewer board={board} />
+          ) : null}
+
           {/* Sections + items */}
           {board.sections.length === 0 ? (
             <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-700">

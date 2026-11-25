@@ -322,7 +322,11 @@ both editors; totals match a hand-computed sum; all new strings in `MESSAGES`/`U
 - Reactions/chat/editor empty states and first-run tips (Wanderlog pattern, `REA_FINDINGS.md §4`).
 - Analytics events named after `analytics_events.txt` (`clickRearrangeSections`, `clickMenuMoveBlock`,
   `clickReactionButton`), ~30 events.
-- Web: read-only canvas viewer + itinerary editor parity using `web/components/ui` (AGENTS §4).
+- Web: ✅ read-only canvas viewer (`web/components/board-canvas-viewer.tsx` — pan/zoom, day frames,
+  cards) + ✅ itinerary editor parity: typed blocks (booking / expense / checklist with metadata),
+  per-item date + time, move a stop to another day, duplicate a day, per-day budget roll-up
+  (`web/components/board-editor.tsx`, `web/lib/board-edit.ts`). 🔲 multi-select + batch move UI and
+  the "save stop into one of my boards" picker on web (the API endpoints exist).
 - ✅ Offline read-through cache for the last board — `PersistQueryClientProvider` +
   `lib/query-persister.ts` (AsyncStorage, session queries excluded).
 

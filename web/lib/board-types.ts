@@ -13,7 +13,62 @@ export type BoardItemType =
   | 'LINK'
   | 'RESTAURANT'
   | 'HOTEL'
-  | 'ACTIVITY';
+  | 'ACTIVITY'
+  | 'RESERVATION'
+  | 'EXPENSE'
+  | 'CHECKLIST';
+
+/** Structured payload of a typed block (mirrors backend `ItemMetadata`). */
+export interface ReservationMetadata {
+  kind: 'RESERVATION';
+  provider: string | null;
+  confirmation: string | null;
+  from: string | null;
+  to: string | null;
+}
+
+export interface ExpenseMetadata {
+  kind: 'EXPENSE';
+  amount: number | null;
+  currency: string;
+  category: string | null;
+}
+
+export interface ChecklistEntry {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface ChecklistMetadata {
+  kind: 'CHECKLIST';
+  items: ChecklistEntry[];
+}
+
+export type ItemMetadata =
+  | ReservationMetadata
+  | ExpenseMetadata
+  | ChecklistMetadata;
+
+/** Item types that carry structured metadata instead of a place/link. */
+export const BLOCK_TYPES: BoardItemType[] = [
+  'RESERVATION',
+  'EXPENSE',
+  'CHECKLIST',
+];
+
+/** Narrow an item's opaque JSON payload to the block its type declares. */
+export function itemMetadata<T extends ItemMetadata['kind']>(
+  item: { metadata: unknown },
+  kind: T,
+): Extract<ItemMetadata, { kind: T }> | null {
+  const meta = item.metadata;
+  if (!meta || typeof meta !== 'object') return null;
+  const candidate = meta as ItemMetadata;
+  return candidate.kind === kind
+    ? (candidate as Extract<ItemMetadata, { kind: T }>)
+    : null;
+}
 
 export interface BoardItem {
   id: string;
@@ -27,6 +82,19 @@ export interface BoardItem {
   url: string | null;
   position: number;
   date: string | null;
+  /** Wall-clock time of a stop ("HH:MM"). */
+  startTime: string | null;
+  /** Typed-block payload (reservation / expense / checklist). */
+  metadata: ItemMetadata | null;
+  lat: number | null;
+  lng: number | null;
+  /** Canvas geometry (world units). */
+  canvasX: number | null;
+  canvasY: number | null;
+  canvasW: number | null;
+  canvasH: number | null;
+  rotation: number | null;
+  zIndex: number | null;
   createdAt: string;
 }
 
@@ -35,6 +103,13 @@ export interface BoardSection {
   boardId: string;
   title: string;
   position: number;
+  /** Day tint (hex). */
+  color: string | null;
+  /** Canvas frame geometry (world units). */
+  canvasX: number | null;
+  canvasY: number | null;
+  canvasW: number | null;
+  canvasH: number | null;
   createdAt: string;
   items: BoardItem[];
 }
@@ -71,8 +146,11 @@ export type BoardChangeType =
   | 'section:removed'
   | 'item:created'
   | 'item:updated'
+  | 'item:moved'
   | 'item:removed'
-  | 'items:reordered';
+  | 'items:reordered'
+  | 'items:moved'
+  | 'canvas:nodes';
 
 /** Server → client `board:change` payload (see backend BoardsGateway). */
 export interface BoardChangeEvent {
@@ -84,7 +162,11 @@ export interface BoardChangeEvent {
   sectionId?: string;
   item?: BoardItem;
   itemId?: string;
+  /** Destination section of `item:moved`. */
+  toSectionId?: string;
   orderedItemIds?: string[];
+  /** Every stop a bulk `items:moved` operation touched. */
+  itemIds?: string[];
 }
 
 export interface BoardPresenceEvent {
@@ -149,6 +231,27 @@ export function applyBoardChange(
           ...s,
           items: s.items.filter((i) => i.id !== event.itemId),
         })),
+      };
+    }
+    case 'item:moved': {
+      if (!event.item) return board;
+      const item = event.item;
+      return {
+        ...board,
+        sections: board.sections.map((s) => {
+          if (s.id === item.sectionId) {
+            return {
+              ...s,
+              items: [...s.items.filter((i) => i.id !== item.id), item].sort(
+                (a, b) => a.position - b.position,
+              ),
+            };
+          }
+          return {
+            ...s,
+            items: s.items.filter((i) => i.id !== item.id),
+          };
+        }),
       };
     }
     case 'items:reordered': {
