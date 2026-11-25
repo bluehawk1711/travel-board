@@ -6,6 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { BoardItem, BoardItemType } from '@/lib/board-types';
+import { UI_MESSAGES } from '@travel-board/shared';
 
 interface Day {
   id: string;
@@ -30,6 +31,8 @@ export function StopActionSheet({
   onMoveToDay,
   onDelete,
   onShowOnMap,
+  myBoards = [],
+  onSaveToBoard,
 }: {
   visible: boolean;
   item: BoardItem | null;
@@ -44,9 +47,14 @@ export function StopActionSheet({
   onDelete: (item: BoardItem) => void;
   /** Center the board map on this stop (map ↔ day navigation). */
   onShowOnMap?: (item: BoardItem) => void;
+  /** Boards the viewer can save this stop into. */
+  myBoards?: { id: string; title: string }[];
+  /** Copy this stop into one of my boards (features.md §4). */
+  onSaveToBoard?: (item: BoardItem, boardId: string) => void;
 }) {
   const theme = useTheme();
   const [choosingDay, setChoosingDay] = useState(false);
+  const [choosingBoard, setChoosingBoard] = useState(false);
 
   // Reset the day picker when the sheet opens or targets another stop.
   // Adjusting during render keeps the reset atomic for that open.
@@ -55,6 +63,7 @@ export function StopActionSheet({
   if (openKey !== prevOpenKey) {
     setPrevOpenKey(openKey);
     setChoosingDay(false);
+    setChoosingBoard(false);
   }
 
   if (!item) return null;
@@ -85,7 +94,44 @@ export function StopActionSheet({
             </Pressable>
           </View>
 
-          {choosingDay ? (
+          {choosingBoard ? (
+            <View style={styles.dayList}>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.listLabel}>
+                {UI_MESSAGES.BOARDS.CHOOSE_BOARD}
+              </ThemedText>
+              {myBoards.length === 0 ? (
+                <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+                  {UI_MESSAGES.BOARDS.NO_MY_BOARDS}
+                </ThemedText>
+              ) : (
+                <ScrollView style={styles.dayScroll} keyboardShouldPersistTaps="handled">
+                  {myBoards.map((board) => (
+                    <Pressable
+                      key={board.id}
+                      onPress={() => {
+                        onSaveToBoard?.(item, board.id);
+                        onClose();
+                      }}
+                      style={[styles.dayRow, { borderColor: theme.borderSubtle }]}
+                    >
+                      <View style={[styles.dayIndex, { backgroundColor: theme.primaryContainer }]}>
+                        <Ionicons name="grid-outline" size={14} color={theme.primaryDark} />
+                      </View>
+                      <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
+                        {board.title}
+                      </ThemedText>
+                      <Ionicons name="arrow-forward" size={15} color={theme.textSecondary} />
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              )}
+              <Pressable onPress={() => setChoosingBoard(false)} style={styles.backRow}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {UI_MESSAGES.COMMON.CANCEL}
+                </ThemedText>
+              </Pressable>
+            </View>
+          ) : choosingDay ? (
             <View style={styles.dayList}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.listLabel}>
                 Move to day
@@ -161,6 +207,13 @@ export function StopActionSheet({
                     }}
                   />
                 </>
+              ) : null}
+              {onSaveToBoard ? (
+                <Action
+                  icon="bookmark-outline"
+                  label={UI_MESSAGES.BOARDS.SAVE_STOP_TO_BOARD}
+                  onPress={() => setChoosingBoard(true)}
+                />
               ) : null}
               {item.lat != null && item.lng != null ? (
                 <>

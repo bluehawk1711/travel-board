@@ -16,6 +16,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { prepareImageForUpload } from '@/lib/image-upload';
 import { UI_MESSAGES } from '@travel-board/shared';
 
 export type BoardVisibility = 'PUBLIC' | 'PRIVATE';
@@ -138,8 +139,10 @@ export function BoardForm({
       if (result.canceled || !result.assets?.[0]) return;
 
       const asset = result.assets[0];
+      // Scale huge camera photos down before the upload.
+      const prepared = await prepareImageForUpload(asset);
       coverMutation.mutate({
-        uri: asset.uri,
+        uri: prepared.uri,
         name: asset.fileName ?? 'cover.jpg',
         type: asset.mimeType ?? 'image/jpeg',
       });

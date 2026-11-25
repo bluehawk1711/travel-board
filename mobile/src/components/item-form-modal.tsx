@@ -20,6 +20,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, placePhotoUrl } from '@/lib/api';
+import { prepareImageForUpload } from '@/lib/image-upload';
 import type {
   BoardItem,
   BoardItemType,
@@ -369,8 +370,10 @@ export function ItemFormModal({
       });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
+      // Scale huge camera photos down before the upload.
+      const prepared = await prepareImageForUpload(asset);
       uploadMutation.mutate({
-        uri: asset.uri,
+        uri: prepared.uri,
         name: asset.fileName ?? 'item.jpg',
         type: asset.mimeType ?? 'image/jpeg',
       });

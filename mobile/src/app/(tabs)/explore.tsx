@@ -104,6 +104,9 @@ function AddToBoardModal({
     boardId: string;
     days: { id: string; title: string }[];
   } | null>(null);
+  /** Inline "new board" creation inside the picker (features.md §4). */
+  const [creatingBoard, setCreatingBoard] = useState(false);
+  const [newBoardTitle, setNewBoardTitle] = useState('');
 
   const boardsQuery = useQuery({
     queryKey: ['boards', 'mine'],
@@ -172,11 +175,53 @@ function AddToBoardModal({
         lng: place.location?.lng,
       });
       await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
-      showToast(`Saved to ${board.title}`, 'success');
+      showToast(UI_MESSAGES.BOARDS.SAVED_TO_BOARD(board.title), 'success');
       onClose();
     } catch (err) {
       showToast(
         err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
+        'error',
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /**
+   * Create a board on the spot and drop the place into it — the picker must
+   * never dead-end on "you have no boards yet" (features.md §4).
+   */
+  const createBoardAndSave = async () => {
+    if (!place || busyId) return;
+    const title = newBoardTitle.trim();
+    if (!title) return;
+    setBusyId('new');
+    try {
+      const board = await api.createBoard({
+        title,
+        boardType: 'FREEFORM',
+        visibility: 'PUBLIC',
+      });
+      const section = await api.createSection(board.id, 'Saved');
+      await api.createItem(board.id, section.id, {
+        type: 'PLACE',
+        title: place.name,
+        description: place.formattedAddress ?? undefined,
+        placeId: place.placeId,
+        lat: place.location?.lat,
+        lng: place.location?.lng,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['boards', 'mine'] });
+      await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+      setCreatingBoard(false);
+      setNewBoardTitle('');
+      showToast(UI_MESSAGES.BOARDS.SAVED_TO_BOARD(board.title), 'success');
+      onClose();
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.BOARDS.BOARD_CREATE_FAILED,
         'error',
       );
     } finally {
@@ -192,17 +237,76 @@ function AddToBoardModal({
           onPress={(e) => e.stopPropagation()}
         >
           <View style={styles.modalHead}>
-            <ThemedText type="subtitle">Save to board</ThemedText>
+            <ThemedText type="subtitle">{UI_MESSAGES.BOARDS.SAVE_TO_BOARD}</ThemedText>
             <Pressable onPress={onClose} hitSlop={8}>
               <Ionicons name="close" size={20} color={theme.textSecondary} />
             </Pressable>
           </View>
 
+          {/* Inline create-new-board (features.md §4 — "Save to..." picker with
+              create-new-board inline). */}
+          {creatingBoard ? (
+            <View style={styles.newBoardRow}>
+              <TextInput
+                style={[
+                  styles.newBoardInput,
+                  {
+                    backgroundColor: theme.backgroundElement,
+                    borderColor: theme.borderSubtle,
+                    color: theme.text,
+                  },
+                ]}
+                placeholder={UI_MESSAGES.BOARDS.BOARD_TITLE_PLACEHOLDER}
+                placeholderTextColor={theme.textSecondary}
+                value={newBoardTitle}
+                onChangeText={setNewBoardTitle}
+                autoFocus
+                onSubmitEditing={() => void createBoardAndSave()}
+                returnKeyType="done"
+              />
+              <Pressable
+                onPress={() => void createBoardAndSave()}
+                disabled={busyId !== null || newBoardTitle.trim() === ''}
+                style={({ pressed }) => [
+                  styles.newBoardBtn,
+                  { backgroundColor: theme.primary },
+                  pressed && { opacity: 0.8 },
+                ]}
+              >
+                {busyId === 'new' ? (
+                  <ActivityIndicator size="small" color={theme.onPrimary} />
+                ) : (
+                  <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
+                    {UI_MESSAGES.BOARDS.CREATE_AND_SAVE}
+                  </ThemedText>
+                )}
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => setCreatingBoard(true)}
+              style={({ pressed }) => [
+                styles.newBoardTrigger,
+                {
+                  backgroundColor: pressed
+                    ? theme.backgroundElement
+                    : theme.surfaceCard,
+                  borderColor: theme.borderSubtle,
+                },
+              ]}
+            >
+              <Ionicons name="add-circle-outline" size={18} color={theme.primary} />
+              <ThemedText type="smallBold" style={{ color: theme.primary }}>
+                {UI_MESSAGES.BOARDS.NEW_BOARD_INLINE}
+              </ThemedText>
+            </Pressable>
+          )}
+
           {boardsQuery.isPending ? (
             <ActivityIndicator color={theme.textSecondary} style={{ paddingVertical: Spacing.four }} />
           ) : (boardsQuery.data ?? []).length === 0 ? (
             <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-              No boards yet — tap + to create your first one.
+              {UI_MESSAGES.BOARDS.NO_BOARDS_YET}
             </ThemedText>
           ) : (
             <ScrollView style={styles.modalList} showsVerticalScrollIndicator={false}>
@@ -244,7 +348,7 @@ function AddToBoardModal({
                 {dayChoice?.boardId === board.id ? (
                   <View style={styles.dayChoiceRow}>
                     <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
-                      Save to day
+                      {UI_MESSAGES.BOARDS.SAVE_TO_DAY}
                     </ThemedText>
                     {dayChoice.days.map((day) => (
                       <Pressable
@@ -1045,6 +1149,30 @@ const styles = StyleSheet.create({
     maxHeight: '70%',
   },
   modalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  newBoardTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderWidth: 1,
+    borderRadius: Radius.lg,
+    paddingHorizontal: Spacing.two + Spacing.half,
+    paddingVertical: Spacing.two,
+  },
+  newBoardRow: { gap: Spacing.two, marginBottom: Spacing.two },
+  newBoardInput: {
+    borderWidth: 1,
+    borderRadius: Radius.lg,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    fontSize: 15,
+  },
+  newBoardBtn: {
+    borderRadius: Radius.lg,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two + Spacing.half,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   modalList: { gap: Spacing.two },
   boardGroup: { gap: 0 },
   dayChoiceRow: {

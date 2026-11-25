@@ -299,6 +299,21 @@ export const UI_MESSAGES = {
     DELETE_SELECTED: 'Delete',
     SELECT_DAY_TITLE: 'Choose a day',
     BATCH_MOVE_FAILED: 'Could not move the selected stops',
+    /** Save-to-board picker (features.md §4 — inline create-new-board). */
+    SAVE_TO_BOARD: 'Save to board',
+    SAVE_TO_DAY: 'Save to day',
+    NEW_BOARD_INLINE: 'New board',
+    BOARD_TITLE_PLACEHOLDER: 'Board title',
+    CREATE_AND_SAVE: 'Create and save',
+    NO_BOARDS_YET: 'No boards yet — create one below.',
+    SAVED_TO_BOARD: (title: string) => `Saved to ${title}`,
+    BOARD_CREATE_FAILED: 'Could not create the board',
+    /** Saving a single stop into one of my boards (features.md §4). */
+    SAVE_STOP_TO_BOARD: 'Save to my board',
+    CHOOSE_BOARD: 'Choose a board',
+    STOP_SAVED: (title: string) => `Saved to ${title}`,
+    SAVE_STOP_FAILED: 'Could not save the stop',
+    NO_MY_BOARDS: 'You have no boards yet',
     /** Grammatical role label ("You are the owner" / "an editor" / "a viewer"). */
     yourRole: (role: string): string =>
       role === 'OWNER'

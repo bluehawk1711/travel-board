@@ -624,4 +624,93 @@ describe('BoardsService', () => {
       ).rejects.toThrow(BadRequestException);
     });
   });
+
+  describe('saveItemToBoard (save a stop into my board)', () => {
+    const owner = {
+      id: 'owner-1',
+      email: 'owner@test.com',
+      name: 'Owner',
+      bio: null,
+      avatarUrl: null,
+    };
+
+    it('copies a stop from a public board into my board', async () => {
+      // Source board: public, the viewer is not a member.
+      mockDb.query.boardItems.findFirst.mockResolvedValue({
+        id: 'item-1',
+        boardId: 'source-board',
+        sectionId: 'src-sec',
+        type: 'PLACE',
+        placeId: 'place-1',
+        title: 'Ichiran Ramen',
+        description: null,
+        imageUrl: null,
+        url: null,
+        lat: 35.6,
+        lng: 139.7,
+        date: null,
+        startTime: null,
+        metadata: null,
+      });
+      // Calls: source board (role), source board (visibility), target board (role).
+      mockDb.query.boards.findFirst
+        .mockResolvedValueOnce({ id: 'source-board', ownerId: 'someone-else' })
+        .mockResolvedValueOnce({
+          id: 'source-board',
+          ownerId: 'someone-else',
+          visibility: 'PUBLIC',
+        })
+        .mockResolvedValueOnce({ id: 'board-1', ownerId: 'owner-1' });
+      mockDb.query.boardMembers.findFirst.mockResolvedValue(null);
+      mockDb.query.boardSections.findFirst.mockResolvedValue({
+        id: 'sec-1',
+        boardId: 'board-1',
+      });
+      mockDb.select.mockReturnValue({
+        from: jest.fn().mockReturnValue({
+          where: jest.fn().mockResolvedValue([{ id: 'item-0' }]),
+        }),
+      });
+      mockDb.insert.mockReturnValue({
+        values: jest.fn().mockReturnValue({
+          returning: jest
+            .fn()
+            .mockResolvedValue([
+              { id: 'copy-1', boardId: 'board-1', sectionId: 'sec-1' },
+            ]),
+        }),
+      });
+
+      const saved = await service.saveItemToBoard('item-1', owner, {
+        boardId: 'board-1',
+      });
+
+      expect(saved).toMatchObject({ id: 'copy-1', boardId: 'board-1' });
+      expect(mockDb.insert).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a viewer of the destination board', async () => {
+      mockDb.query.boardItems.findFirst.mockResolvedValue({
+        id: 'item-1',
+        boardId: 'source-board',
+      });
+      mockDb.query.boards.findFirst
+        .mockResolvedValueOnce({ id: 'source-board', ownerId: 'someone-else' })
+        .mockResolvedValueOnce({
+          id: 'source-board',
+          ownerId: 'someone-else',
+          visibility: 'PUBLIC',
+        })
+        .mockResolvedValueOnce({ id: 'board-1', ownerId: 'someone-else' });
+      // Source: not a member. Destination: viewer.
+      mockDb.query.boardMembers.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue({ userId: 'owner-1', role: 'VIEWER' });
+
+      await expect(
+        service.saveItemToBoard('item-1', owner, { boardId: 'board-1' }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockDb.insert).not.toHaveBeenCalled();
+    });
+  });
 });

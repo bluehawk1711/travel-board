@@ -391,6 +391,12 @@ export default function BoardDetailScreen() {
     enabled: Boolean(id),
   });
 
+  /** Boards the viewer can save a stop into (features.md §4). */
+  const myBoardsQuery = useQuery({
+    queryKey: ['boards', 'mine'],
+    queryFn: api.getMyBoards,
+  });
+
   const [joined, setJoined] = useState(false);
   const [editors, setEditors] = useState<string[]>([]);
   const [deleted, setDeleted] = useState(false);
@@ -951,6 +957,28 @@ export default function BoardDetailScreen() {
       return next;
     });
   }, []);
+
+  /**
+   * Copy a stop into one of my boards (features.md §4 — "Save an individual
+   * item into one of my boards"). The original board keeps the stop.
+   */
+  const handleSaveStopToBoard = useCallback(
+    async (item: BoardItem, boardId: string) => {
+      try {
+        await api.saveItemToBoard(item.id, boardId);
+        await queryClient.invalidateQueries({ queryKey: ['boards', 'mine'] });
+        await queryClient.invalidateQueries({ queryKey: ['board', boardId] });
+        const target = (myBoardsQuery.data ?? []).find((b) => b.id === boardId);
+        showToast(
+          UI_MESSAGES.BOARDS.STOP_SAVED(target?.title ?? ''),
+          'success',
+        );
+      } catch {
+        showToast(UI_MESSAGES.BOARDS.SAVE_STOP_FAILED, 'error');
+      }
+    },
+    [queryClient, myBoardsQuery.data, showToast],
+  );
 
   /** Leave multi-select and drop the selection. */
   const exitSelectMode = useCallback(() => {
@@ -1774,6 +1802,8 @@ export default function BoardDetailScreen() {
           onMove={(direction) => handleMoveItem(actionItem.sectionId, actionItem.id, direction)}
           onMoveToDay={(toSectionId) => void handleMoveItemToDay(actionItem, toSectionId)}
           onDelete={handleDeleteItem}
+          myBoards={(myBoardsQuery.data ?? []).map((b) => ({ id: b.id, title: b.title }))}
+          onSaveToBoard={(item, boardId) => void handleSaveStopToBoard(item, boardId)}
           onShowOnMap={(item) =>
             router.push({
               pathname: '/board/[id]/map',

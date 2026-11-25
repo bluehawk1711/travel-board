@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
@@ -15,6 +15,10 @@ import { installLogger } from '@/lib/logger';
 import { useOnboardingStore } from '@/lib/onboarding-store';
 import { useThemeStore } from '@/lib/theme-store';
 import { queryClient } from '@/lib/query-client';
+import {
+  asyncStoragePersister,
+  shouldDehydrateQuery,
+} from '@/lib/query-persister';
 
 // Persist + surface failed API requests and uncaught JS errors in both
 // debug and release builds (Settings → Diagnostics → Logs).
@@ -42,7 +46,19 @@ export default function RootLayout() {
   usePushRegistration();
 
   return (
-    <QueryClientProvider client={queryClient}>
+    // The persisted cache keeps the last board readable offline; Postgres is
+    // still the source of truth and every write goes through the API.
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{
+        persister: asyncStoragePersister,
+        maxAge: 24 * 60 * 60 * 1000,
+        buster: 'v1',
+        dehydrateOptions: {
+          shouldDehydrateQuery,
+        },
+      }}
+    >
       <GestureHandlerRootView style={styles.root}>
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <AnimatedSplashOverlay />
@@ -60,12 +76,14 @@ export default function RootLayout() {
             <Stack.Screen name="board/edit" />
             <Stack.Screen name="board/[id]/map" />
             <Stack.Screen name="user/[id]" />
-            <Stack.Screen name="chat/[id]" />
+            {/* The trip room opens as a modal so the board stays mounted
+                underneath — editing never loses your place. */}
+            <Stack.Screen name="chat/[id]" options={{ presentation: 'modal' }} />
             <Stack.Screen name="notifications" />
           </Stack>
         </ThemeProvider>
       </GestureHandlerRootView>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   );
 }
 

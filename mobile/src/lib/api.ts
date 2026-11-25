@@ -500,6 +500,21 @@ export const api = {
     });
   },
 
+  /**
+   * Save a stop into one of my boards (features.md §4 — "Save an individual
+   * item into one of my boards"). The original board keeps the stop.
+   */
+  saveItemToBoard(
+    itemId: string,
+    boardId: string,
+    sectionId?: string,
+  ): Promise<BoardItem> {
+    return apiFetch(`/boards/items/${itemId}/save-to-board`, {
+      method: 'POST',
+      body: JSON.stringify({ boardId, sectionId }),
+    });
+  },
+
   deleteItem(
     boardId: string,
     sectionId: string,

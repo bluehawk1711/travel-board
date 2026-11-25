@@ -237,7 +237,7 @@ No claim of improvement ships without these numbers recorded in the PR descripti
    move endpoint; remove `NestableScrollContainer` usage from the editor (B3/B8). Day headers drag
    too (order of headers reorders sections; stops follow their header) and stay in the same list.
 4. ✅ Remove `Reveal` from rows and `Dissolve` from the hero/map panel (B4/B5).
-5. ◐ Add-stop sheet: day picker ✅ / "Add another" still open (B2).
+5. ✅ Add-stop sheet: day picker ✅ / "Add another" ✅ ("Save & add another" keeps the sheet open with the type/day/date preserved).
 6. ✅ Card `⋯` action sheet (edit / move / copy / maps / share / delete) — `stop-action-sheet.tsx`.
 
 Not yet measured: the 8-day/40-stop drag p95 and two-device propagation checks below need a seeded
@@ -257,10 +257,10 @@ see each other's changes in < 1 s; no `GET /boards/:id` after a mutation; `tsc`,
 2. ✅ `components/board/board-canvas.tsx`: viewport transform, single-finger pan, pinch zoom,
    zoom buttons, reset view and zoom-to-fit (bounds of nodes + frames); draggable node cards with
    image/icon; day frames rendered as titled, dashed containers with live stop counts.
-3. ◐ Stops are added from the existing sheet (FAB / timeline); canvas radial add menu open.
+3. ✅ Stops are added from the existing sheet (FAB / timeline) **and from the canvas** — a canvas add menu ("Add stop" / "Add day") sits top-left, mirrored from the itinerary editor.
 4. ✅ Resize (corner handle), rotate (two-finger), z-order (front/back), duplicate, 8 px snapping,
    local undo/redo (nodes, z-order and frame moves) and drop-inside-a-frame → `moveItem`.
-5. 🔲 Image editing (crop/rotate before upload).
+5. ◐ Image editing: uploads are downscaled to ≤1600 px before they leave the device (`lib/image-upload.ts`) and the system picker crops/rotates; an in-app crop/rotate step is still open.
 6. ✅ Persist on gesture end: optimistic cache patch (`setItemGeometry` / `setSectionFrame`) then one
    batch `PATCH`; socket `canvas:nodes` / `item:updated` apply through `applyBoardChange`.
    Dragging a day header moves its stops with it in the same gesture (frame + node batch).
@@ -276,8 +276,9 @@ with 200 nodes; switch mode to Itinerary and see the same places under their day
    size); `board:cursor` relay still open.
 2. ◐ Board chat is reachable from the board FAB and `chat/[id].tsx` already has unread/typing/read.
    The conversation list now updates live from `message:new` (`useLiveConversations`) and the board
-   FAB shows the trip-room unread badge; the dedicated trip-room sheet is not built. Access rule:
-   board members always, plus any viewer of a `PUBLIC` board.
+   FAB shows the trip-room unread badge; the trip room now opens as a **modal presentation**, so the
+   board stays mounted underneath instead of being replaced by the chat route (a dedicated in-editor
+   sheet is still open). Access rule: board members always, plus any viewer of a `PUBLIC` board.
 3. ✅ `reaction-bar` on stop cards, board header, comments and chat messages: count chips, 6-emoji
    picker, optimistic toggle across cached batches, live counts over sockets, and a "who reacted"
    sheet (long-press a count chip).
@@ -296,12 +297,17 @@ Evidence-led, in this order:
 
 1. **Typed blocks:** `RESERVATION` (flight/hotel/train/rental with `metadata`), `EXPENSE`
    (`BlockExpenseItem` + budget roll-up per day/trip), `CHECKLIST` (`TripPlanChecklistBlockView`),
-   per-item **time** (`TripPlanTimeBadge`) and duration.
-2. **Section actions:** collapse, color, move/copy to section, insert day before/after
-   (`openSectionSelectionModal`, `TripPlanSectionsActionList`).
-3. **Map ↔ day:** "add to day" from the map pin sheet (`clickAddToSectionOnMap`) and "open in map"
-   from a card.
-4. **Multi-select + batch move/copy** (`Moving {{count}} item…`).
+   per-item **time** (`TripPlanTimeBadge`) and duration. — ✅ typed blocks + per-item time are built
+   (`metadata` on `board_items`, `item-form-modal.tsx`, `stop-card.tsx`); the budget roll-up per
+   day/trip is still open.
+2. **Section actions:** collapse ✅, color ✅, insert day before/after ✅; move/copy a day to another
+   section 🔲.
+3. **Map ↔ day:** ✅ "add to day" from a pin (`explore.tsx` → "Save to day") and "open in map" from a
+   card (`stop-action-sheet.tsx` → "Show on board map"); 🔲 adding a *new* place straight from the
+   board's own map screen.
+4. **Multi-select + batch move/copy** ✅ — `PATCH /boards/:id/items/batch` (one transaction, one
+   `items:moved` broadcast) with a select mode in the itinerary editor: move N stops to a day, copy
+   N stops to a day, delete N stops.
 5. **Autofill day / route optimize** — later; needs direction matrix caching (P6 in
    `WANDERLOG_BUILD_PLAN.md`).
 **Exit:** an itinerary with a flight, a hotel, two expenses and a checklist per day renders and edits in
@@ -313,7 +319,8 @@ both editors; totals match a hand-computed sum; all new strings in `MESSAGES`/`U
 - Analytics events named after `analytics_events.txt` (`clickRearrangeSections`, `clickMenuMoveBlock`,
   `clickReactionButton`), ~30 events.
 - Web: read-only canvas viewer + itinerary editor parity using `web/components/ui` (AGENTS §4).
-- Offline read-through cache for the last board (TanStack persist is already installed).
+- ✅ Offline read-through cache for the last board — `PersistQueryClientProvider` +
+  `lib/query-persister.ts` (AsyncStorage, session queries excluded).
 
 ---
 

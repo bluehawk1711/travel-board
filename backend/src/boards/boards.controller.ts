@@ -21,6 +21,7 @@ import { CreateItemDto, UpdateItemDto } from './dto/item.dto';
 import { ReorderItemsDto } from './dto/reorder-items.dto';
 import { MoveItemDto } from './dto/move-item.dto';
 import { BatchItemsDto } from './dto/batch-items.dto';
+import { SaveItemToBoardDto } from './dto/save-item.dto';
 import { ReorderSectionsDto } from './dto/reorder-sections.dto';
 import { AddMemberDto, UpdateMemberRoleDto } from './dto/member.dto';
 import { UpdateCanvasNodesDto } from './dto/canvas.dto';
@@ -172,6 +173,26 @@ export class BoardsController {
     this.broadcast({
       type: 'item:created',
       boardId: id,
+      actorId: user.id,
+      item,
+    });
+    return item;
+  }
+
+  /**
+   * Save a stop into one of my boards (features.md §4 — "Save an individual
+   * item into one of my boards"). The original board keeps the stop.
+   */
+  @Post('items/:itemId/save-to-board')
+  async saveItemToBoard(
+    @Param('itemId') itemId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SaveItemToBoardDto,
+  ) {
+    const item = await this.boardsService.saveItemToBoard(itemId, user, dto);
+    this.broadcast({
+      type: 'item:created',
+      boardId: item.boardId,
       actorId: user.id,
       item,
     });

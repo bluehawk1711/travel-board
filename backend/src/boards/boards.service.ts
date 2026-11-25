@@ -31,6 +31,7 @@ import { CreateItemDto, UpdateItemDto } from './dto/item.dto';
 import { ReorderItemsDto } from './dto/reorder-items.dto';
 import { MoveItemDto } from './dto/move-item.dto';
 import { BatchItemsDto } from './dto/batch-items.dto';
+import { SaveItemToBoardDto } from './dto/save-item.dto';
 import { ReorderSectionsDto } from './dto/reorder-sections.dto';
 import { AddMemberDto, UpdateMemberRoleDto } from './dto/member.dto';
 import { UpdateCanvasNodesDto } from './dto/canvas.dto';
@@ -332,6 +333,101 @@ export class BoardsService {
     });
 
     return this.findOne(copy.id, user);
+  }
+
+  /**
+   * Saves a stop from any board the viewer can see into one of their own
+   * boards (features.md §4 — "Save an individual item into one of my boards").
+   *
+   * The stop is copied, not moved: the original board keeps it. The viewer
+   * needs edit access to the destination board.
+   */
+  async saveItemToBoard(
+    itemId: string,
+    user: AuthUser,
+    dto: SaveItemToBoardDto,
+  ) {
+    const source = await this.requireItem(itemId);
+
+    // The source board must be visible to the viewer (public, or one they
+    // are a member of) — a private board's stops never leak.
+    const sourceRole = await this.getRole(source.boardId, user.id);
+    if (!sourceRole) {
+      const sourceBoard = await this.db.query.boards.findFirst({
+        where: eq(boards.id, source.boardId),
+      });
+      if (!sourceBoard || sourceBoard.visibility !== 'PUBLIC') {
+        throw new ForbiddenException(MESSAGES.BOARDS.COPY_SOURCE_NOT_PUBLIC);
+      }
+    }
+
+    // The destination board must be editable by the viewer.
+    const targetRole = await this.getRole(dto.boardId, user.id);
+    this.assertCanEdit(targetRole);
+
+    // Destination section: the requested one, else the board's first.
+    let sectionId = dto.sectionId;
+    if (sectionId) {
+      const section = await this.db.query.boardSections.findFirst({
+        where: eq(boardSections.id, sectionId),
+      });
+      if (!section || section.boardId !== dto.boardId) {
+        throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+      }
+    } else {
+      const section = await this.db.query.boardSections.findFirst({
+        where: eq(boardSections.boardId, dto.boardId),
+      });
+      if (!section) {
+        const target = await this.db.query.boards.findFirst({
+          where: eq(boards.id, dto.boardId),
+        });
+        const [created] = await this.db
+          .insert(boardSections)
+          .values({
+            boardId: dto.boardId,
+            title: target?.boardType === 'ITINERARY' ? 'Day 1' : 'Saved',
+            position: 0,
+          })
+          .returning();
+        sectionId = created.id;
+      } else {
+        sectionId = section.id;
+      }
+    }
+
+    // Append after the existing stops of the destination day.
+    const siblings = await this.db
+      .select({ id: boardItems.id })
+      .from(boardItems)
+      .where(
+        and(
+          eq(boardItems.boardId, dto.boardId),
+          eq(boardItems.sectionId, sectionId),
+        ),
+      );
+
+    const [created] = await this.db
+      .insert(boardItems)
+      .values({
+        boardId: dto.boardId,
+        sectionId,
+        type: source.type,
+        placeId: source.placeId,
+        title: source.title,
+        description: source.description,
+        imageUrl: source.imageUrl,
+        url: source.url,
+        position: siblings.length,
+        lat: source.lat,
+        lng: source.lng,
+        date: source.date,
+        startTime: source.startTime,
+        metadata: source.metadata,
+      })
+      .returning();
+
+    return created;
   }
 
   // ── Sections ──────────────────────────────────────────────

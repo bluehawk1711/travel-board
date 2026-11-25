@@ -122,7 +122,7 @@ Files: `src/app/board/[id].tsx`, `src/lib/board-types.ts`.
 - **Edit item:** small modal reusing `AddItemModal` inputs pre-filled, calling `api.updateItem`.
 - **Delete item:** already present (silent) — surface errors via toast.
 - **Drag reorder items within a section:** `react-native-draggable-flatlist`, on end → `api.reorderItems({ sectionId, orderedItemIds })`; optimistic via `applyBoardChange` local.
-- **Move item between sections:** optional ("Could"); if implemented, drag to section header. Defer.
+- **Move item between sections:** done — cross-day drag (`PATCH /boards/items/:itemId/move`) and bulk move/copy of many stops (`PATCH /boards/:id/items/batch`) with a select mode in the itinerary editor.
 
 Files: `src/app/board/[id].tsx`, `src/lib/api.ts`, new `src/components/place-search.tsx`, `src/components/item-form.tsx`, `src/components/section-edit.tsx`.
 
