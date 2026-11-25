@@ -213,6 +213,8 @@ export const UI_MESSAGES = {
       'Make sure the NestJS API is running and reachable at the URL in API_URL.',
     RETRY: 'Try again',
     CANCEL: 'Cancel',
+    BACK: '← Back',
+    CLOSE: 'Close',
   },
   /** Bottom navigation destinations. */
   NAV: {
@@ -319,6 +321,18 @@ export const UI_MESSAGES = {
     DUPLICATE_DAY_FAILED: 'Could not duplicate the day',
     /** Budget roll-up (EDITOR_V2_PLAN.md Phase 4.1) — mixed currencies. */
     EXPENSE_COUNT: (count: number) => `${count} expenses`,
+    /** Board map (EDITOR_V2_PLAN.md Phase 4.3 — add a place from the map). */
+    MAP_SEARCH: 'Find',
+    MAP_SEARCH_PLACEHOLDER: 'Search a place to add',
+    MAP_PLACE_COUNT: (count: number) =>
+      `${count} ${count === 1 ? 'place' : 'places'}`,
+    MAP_EMPTY: 'No located places on this board yet.',
+    MAP_NO_DAYS: 'This board has no days yet — add one first.',
+    MAP_ADD_TO_DAY: (title: string, index: number) =>
+      `Add to Day ${index} · ${title}`,
+    MAP_OPEN_DAY: (title: string) => `Open ${title}`,
+    MAP_PLACE_ADDED: 'Place added to the board',
+    MAP_ADD_FAILED: 'Could not add the place',
     /** Grammatical role label ("You are the owner" / "an editor" / "a viewer"). */
     yourRole: (role: string): string =>
       role === 'OWNER'
