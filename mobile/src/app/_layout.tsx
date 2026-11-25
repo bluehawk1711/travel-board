@@ -3,6 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { ToastViewport } from '@/components/toast';
@@ -42,31 +43,34 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <AnimatedSplashOverlay />
-        {status === 'loading' ? (
-          <View style={[styles.loading, { backgroundColor: theme.background }]}>
-            <ActivityIndicator />
-          </View>
-        ) : null}
-        <ToastViewport />
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="board/[id]" />
-          <Stack.Screen name="board/create" />
-          <Stack.Screen name="board/edit" />
-          <Stack.Screen name="board/[id]/map" />
-          <Stack.Screen name="user/[id]" />
-          <Stack.Screen name="chat/[id]" />
-          <Stack.Screen name="notifications" />
-        </Stack>
-      </ThemeProvider>
+      <GestureHandlerRootView style={styles.root}>
+        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+          <AnimatedSplashOverlay />
+          {status === 'loading' ? (
+            <View style={[styles.loading, { backgroundColor: theme.background }]}>
+              <ActivityIndicator />
+            </View>
+          ) : null}
+          <ToastViewport />
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="board/[id]" />
+            <Stack.Screen name="board/create" />
+            <Stack.Screen name="board/edit" />
+            <Stack.Screen name="board/[id]/map" />
+            <Stack.Screen name="user/[id]" />
+            <Stack.Screen name="chat/[id]" />
+            <Stack.Screen name="notifications" />
+          </Stack>
+        </ThemeProvider>
+      </GestureHandlerRootView>
     </QueryClientProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   loading: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

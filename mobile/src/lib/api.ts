@@ -1,6 +1,14 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import type { BoardDetail } from './board-types';
+import type {
+  BoardDetail,
+  BoardItem,
+  BoardSection,
+  BoardSectionFrame,
+  CanvasNodePatch,
+  ItemPatchPayload,
+  ItemWritePayload,
+} from './board-types';
 import type {
   AuthUser,
   BoardMember,
@@ -12,8 +20,12 @@ import type {
   FollowListResult,
   MyBoard,
   NotificationListResult,
+  PlaceDetails,
   PlaceResult,
   PublicProfile,
+  ReactionGroup,
+  ReactionSummary,
+  ReactionTarget,
   SearchUser,
   TokensResponse,
   UserBoardsResult,
@@ -285,6 +297,13 @@ export const api = {
     return apiFetch<PlaceResult[]>(url);
   },
 
+  /** Aggregated place card — one cached call behind GET /places/details. */
+  getPlaceDetails(placeId: string): Promise<PlaceDetails> {
+    return apiFetch<PlaceDetails>(
+      `/places/details?placeId=${encodeURIComponent(placeId)}`,
+    );
+  },
+
   // ── Boards ─────────────────────────────────────────────────
 
   getMyBoards(): Promise<MyBoard[]> {
@@ -377,21 +396,32 @@ export const api = {
 
   // ── Board sections & items ─────────────────────────────────
 
+  /** Returns the created section row (the API does not wrap it). */
   createSection(
     boardId: string,
     title: string,
-  ): Promise<{ section: { id: string; title: string; position: number } }> {
+    position?: number,
+    color?: string,
+  ): Promise<BoardSection> {
     return apiFetch(`/boards/${boardId}/sections`, {
       method: 'POST',
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({ title, position, color }),
     });
   },
 
   updateSection(
     boardId: string,
     sectionId: string,
-    payload: { title?: string; position?: number },
-  ): Promise<{ section: { id: string; title: string; position: number } }> {
+    payload: {
+      title?: string;
+      position?: number;
+      color?: string;
+      canvasX?: number;
+      canvasY?: number;
+      canvasW?: number;
+      canvasH?: number;
+    },
+  ): Promise<BoardSection> {
     return apiFetch(`/boards/sections/${sectionId}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -417,19 +447,8 @@ export const api = {
   createItem(
     boardId: string,
     sectionId: string,
-    payload: {
-      type: 'PLACE' | 'IMAGE' | 'NOTE' | 'LINK' | 'RESTAURANT' | 'HOTEL' | 'ACTIVITY';
-      title: string;
-      description?: string;
-      imageUrl?: string;
-      url?: string;
-      placeId?: string;
-      date?: string;
-      position?: number;
-      lat?: number;
-      lng?: number;
-    },
-  ): Promise<{ item: { id: string; title: string } }> {
+    payload: ItemWritePayload,
+  ): Promise<BoardItem> {
     return apiFetch(`/boards/${boardId}/items`, {
       method: 'POST',
       body: JSON.stringify({ ...payload, sectionId }),
@@ -440,19 +459,42 @@ export const api = {
     boardId: string,
     sectionId: string,
     itemId: string,
-    payload: {
-      title?: string;
-      description?: string;
-      imageUrl?: string;
-      url?: string;
-      placeId?: string;
-      date?: string;
-      position?: number;
-      lat?: number;
-      lng?: number;
-    },
-  ): Promise<{ item: { id: string; title: string } }> {
+    payload: ItemPatchPayload,
+  ): Promise<BoardItem> {
     return apiFetch(`/boards/items/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * Move a stop to another day (or another slot inside its own day). The route
+   * addresses the item directly; the API derives the board from the row.
+   */
+  moveItem(
+    _boardId: string,
+    itemId: string,
+    sectionId: string,
+    position?: number,
+  ): Promise<BoardItem> {
+    return apiFetch(`/boards/items/${itemId}/move`, {
+      method: 'PATCH',
+      body: JSON.stringify({ sectionId, position }),
+    });
+  },
+
+  /**
+   * Bulk move/copy of stops — "move 5 stops to Day 3" in one request, one
+   * transaction and one broadcast (EDITOR_V2_PLAN.md Phase 4.4).
+   */
+  batchMoveItems(
+    boardId: string,
+    payload: {
+      moves?: { itemId: string; sectionId: string; position?: number }[];
+      copies?: { itemId: string; sectionId: string; position?: number }[];
+    },
+  ): Promise<{ moved: string[]; copied: string[] }> {
+    return apiFetch(`/boards/${boardId}/items/batch`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
@@ -464,6 +506,32 @@ export const api = {
     itemId: string,
   ): Promise<{ deleted: boolean }> {
     return apiFetch(`/boards/items/${itemId}`, { method: 'DELETE' });
+  },
+
+  /**
+   * Batch canvas geometry for one gesture (server coalesces the broadcast).
+   * Returns the updated rows so the caller can reconcile its optimistic patch.
+   */
+  updateCanvasNodes(
+    boardId: string,
+    nodes: CanvasNodePatch[],
+  ): Promise<{ items: BoardItem[] }> {
+    return apiFetch(`/boards/${boardId}/canvas/nodes`, {
+      method: 'PATCH',
+      body: JSON.stringify({ nodes }),
+    });
+  },
+
+  /** Day-frame geometry on the canvas — board-scoped so a section id can't cross boards. */
+  updateSectionFrame(
+    boardId: string,
+    sectionId: string,
+    frame: BoardSectionFrame,
+  ): Promise<BoardSection> {
+    return apiFetch(`/boards/${boardId}/sections/${sectionId}/frame`, {
+      method: 'PATCH',
+      body: JSON.stringify(frame),
+    });
   },
 
   reorderItems(
@@ -721,6 +789,39 @@ export const api = {
     );
   },
 
+  // ── Reactions ──────────────────────────────────────────────
+
+  /** Batch summaries for up to 50 targets of one type. */
+  getReactions(
+    targetType: ReactionTarget,
+    targetIds: string[],
+  ): Promise<{ reactions: Record<string, ReactionSummary> }> {
+    return apiFetch<{ reactions: Record<string, ReactionSummary> }>(
+      `/reactions?targetType=${targetType}&targetIds=${encodeURIComponent(targetIds.join(','))}`,
+    );
+  },
+
+  /** Who reacted to one target, grouped by emoji ("who reacted" sheet). */
+  getReactionReactors(
+    targetType: ReactionTarget,
+    targetId: string,
+  ): Promise<{ groups: ReactionGroup[] }> {
+    const query = `targetType=${targetType}&targetId=${encodeURIComponent(targetId)}`;
+    return apiFetch(`/reactions/reactors?${query}`);
+  },
+
+  /** Toggle one emoji for the signed-in user and get fresh counts back. */
+  toggleReaction(
+    targetType: ReactionTarget,
+    targetId: string,
+    emoji: string,
+  ): Promise<ReactionSummary> {
+    return apiFetch<ReactionSummary>('/reactions', {
+      method: 'POST',
+      body: JSON.stringify({ targetType, targetId, emoji }),
+    });
+  },
+
   // ── Notifications ──────────────────────────────────────────
 
   getNotifications(limit: number, offset: number): Promise<NotificationListResult> {
@@ -765,3 +866,11 @@ export const api = {
     });
   },
 };
+
+/**
+ * URL for a server-streamed place photo — the Google key stays server-side.
+ * Every surface that renders a place image goes through this one helper.
+ */
+export function placePhotoUrl(photoName: string, width = 900): string {
+  return `${getApiUrl()}/places/photo?name=${encodeURIComponent(photoName)}&w=${width}`;
+}

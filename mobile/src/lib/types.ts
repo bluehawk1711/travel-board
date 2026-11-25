@@ -114,6 +114,35 @@ export interface PlaceResult {
   photoName: string | null;
 }
 
+/** A review snippet shown on the place card. */
+export interface PlaceDetailsReview {
+  author: string | null;
+  rating: number | null;
+  text: string;
+  publishedAt: string | null;
+}
+
+/** Aggregated card returned by GET /places/details. */
+export interface PlaceDetails {
+  placeId: string;
+  name: string;
+  formattedAddress: string | null;
+  location: { lat: number; lng: number } | null;
+  types: string[];
+  categoryLabel: string | null;
+  rating: number | null;
+  userRatingCount: number | null;
+  /** Google enum, e.g. `PRICE_LEVEL_MODERATE`. */
+  priceLevel: string | null;
+  summary: string | null;
+  websiteUri: string | null;
+  mapsUri: string | null;
+  openingHours: string[];
+  /** Photo resource names — render via `placePhotoUrl()`. */
+  photos: string[];
+  reviews: PlaceDetailsReview[];
+}
+
 export interface CommentItem {
   id: string;
   boardId: string;
@@ -137,7 +166,14 @@ export interface ConversationSummary {
   id: string;
   type: 'DIRECT' | 'GROUP' | 'BOARD';
   name: string | null;
-  lastMessage?: { body: string; createdAt: string } | null;
+  /** Set for BOARD conversations — lets a board screen find its own room. */
+  boardId?: string | null;
+  lastMessage?: {
+    id?: number;
+    senderId?: string;
+    body: string;
+    createdAt: string;
+  } | null;
   members: ConversationMember[];
   unreadCount?: number;
 }
@@ -167,4 +203,21 @@ export interface NotificationItem {
 export interface NotificationListResult {
   items: NotificationItem[];
   total: number;
+}
+
+// ── Reactions ─────────────────────────────────────────────────
+
+/** Polymorphic reaction target — mirrors the API enum. */
+export type ReactionTarget = 'BOARD' | 'ITEM' | 'COMMENT' | 'MESSAGE';
+
+export interface ReactionSummary {
+  counts: { emoji: string; count: number }[];
+  /** Emojis the signed-in user reacted with (per-viewer). */
+  mine: string[];
+}
+
+/** One emoji and the people behind it — the "who reacted" sheet. */
+export interface ReactionGroup {
+  emoji: string;
+  users: { id: string; name: string; avatarUrl: string | null }[];
 }

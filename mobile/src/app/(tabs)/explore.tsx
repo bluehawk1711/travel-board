@@ -27,8 +27,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Chip } from '@/components/ui/pill-button';
 import { BottomTabInset, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ApiError } from '@/lib/api';
-import { getApiUrl, useApiUrl } from '@/lib/api-url-store';
+import { api, ApiError, placePhotoUrl } from '@/lib/api';
+import { useApiUrl } from '@/lib/api-url-store';
 import { useToastStore } from '@/lib/toast-store';
 import type { MyBoard, PlaceResult } from '@/lib/types';
 import { UI_MESSAGES } from '@travel-board/shared';
@@ -84,10 +84,6 @@ function placeKind(p: PlaceResult): {
   return { icon: 'location-outline', label: 'Place' };
 }
 
-function placePhotoUrl(photoName: string): string {
-  return `${getApiUrl()}/places/photo?name=${encodeURIComponent(photoName)}&w=900`;
-}
-
 // ── Save-to-board picker ─────────────────────────────────────────────────────
 
 function AddToBoardModal({
@@ -103,6 +99,11 @@ function AddToBoardModal({
   const queryClient = useQueryClient();
   const showToast = useToastStore((s) => s.showToast);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** A board whose days are being chosen (itineraries with 2+ days). */
+  const [dayChoice, setDayChoice] = useState<{
+    boardId: string;
+    days: { id: string; title: string }[];
+  } | null>(null);
 
   const boardsQuery = useQuery({
     queryKey: ['boards', 'mine'],
@@ -110,19 +111,57 @@ function AddToBoardModal({
     enabled: visible,
   });
 
-  const addToBoard = async (board: MyBoard) => {
+  /**
+   * Save the pin. Itineraries with more than one day ask which day first
+   * ("add to day from the map pin sheet"); everything else lands in the first
+   * section, creating one on demand.
+   */
+  const pickBoard = async (board: MyBoard) => {
+    if (!place || busyId) return;
+    if (dayChoice?.boardId === board.id) {
+      setDayChoice(null);
+      return;
+    }
+    setBusyId(board.id);
+    try {
+      const detail = await api.getBoard(board.id);
+      if (detail.boardType === 'ITINERARY' && detail.sections.length > 1) {
+        setDayChoice({
+          boardId: board.id,
+          days: detail.sections.map((section) => ({
+            id: section.id,
+            title: section.title,
+          })),
+        });
+        return;
+      }
+      await addToBoard(board, detail.sections[0]?.id);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
+        'error',
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const addToBoard = async (board: MyBoard, chosenSectionId?: string) => {
     if (!place || busyId) return;
     setBusyId(board.id);
     try {
       // Boards may not have a section yet — create the first one on demand.
-      const detail = await api.getBoard(board.id);
-      let sectionId = detail.sections[0]?.id;
+      let sectionId = chosenSectionId;
+      if (!sectionId) {
+        const detail = await api.getBoard(board.id);
+        sectionId = detail.sections[0]?.id;
+      }
       if (!sectionId) {
         const created = await api.createSection(
           board.id,
           board.boardType === 'ITINERARY' ? 'Day 1' : 'Saved',
         );
-        sectionId = created.section.id;
+        sectionId = created.id;
       }
       await api.createItem(board.id, sectionId, {
         type: 'PLACE',
@@ -168,9 +207,9 @@ function AddToBoardModal({
           ) : (
             <ScrollView style={styles.modalList} showsVerticalScrollIndicator={false}>
               {(boardsQuery.data ?? []).map((board) => (
+                <View key={board.id} style={styles.boardGroup}>
                 <Pressable
-                  key={board.id}
-                  onPress={() => void addToBoard(board)}
+                  onPress={() => void pickBoard(board)}
                   disabled={busyId !== null}
                   style={({ pressed }) => [
                     styles.boardRow,
@@ -195,9 +234,39 @@ function AddToBoardModal({
                   {busyId === board.id ? (
                     <ActivityIndicator size="small" color={theme.primary} />
                   ) : (
-                    <Ionicons name="add-circle-outline" size={20} color={theme.primary} />
+                    <Ionicons
+                      name={dayChoice?.boardId === board.id ? 'chevron-up' : 'add-circle-outline'}
+                      size={20}
+                      color={theme.primary}
+                    />
                   )}
                 </Pressable>
+                {dayChoice?.boardId === board.id ? (
+                  <View style={styles.dayChoiceRow}>
+                    <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
+                      Save to day
+                    </ThemedText>
+                    {dayChoice.days.map((day) => (
+                      <Pressable
+                        key={day.id}
+                        onPress={() => void addToBoard(board, day.id)}
+                        disabled={busyId !== null}
+                        style={[
+                          styles.dayChip,
+                          { backgroundColor: theme.primaryContainer },
+                        ]}
+                      >
+                        <ThemedText
+                          type="smallBold"
+                          style={{ color: theme.primaryDark, fontSize: 12 }}
+                        >
+                          {day.title}
+                        </ThemedText>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+                </View>
               ))}
             </ScrollView>
           )}
@@ -977,6 +1046,20 @@ const styles = StyleSheet.create({
   },
   modalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   modalList: { gap: Spacing.two },
+  boardGroup: { gap: 0 },
+  dayChoiceRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.one + Spacing.half,
+    paddingLeft: Spacing.two,
+    paddingBottom: Spacing.two,
+  },
+  dayChip: {
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.two + Spacing.half,
+    paddingVertical: Spacing.one,
+  },
   boardRow: {
     flexDirection: 'row',
     alignItems: 'center',

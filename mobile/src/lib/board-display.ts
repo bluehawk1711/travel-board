@@ -1,0 +1,129 @@
+import { Platform } from 'react-native';
+
+import type { BoardItemType } from './board-types';
+import type { useTheme } from '@/hooks/use-theme';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export const TYPE_META: Record<
+  BoardItemType,
+  {
+    icon:
+      | 'location-outline'
+      | 'restaurant-outline'
+      | 'bed-outline'
+      | 'sparkles-outline'
+      | 'document-text-outline'
+      | 'link-outline'
+      | 'image-outline'
+      | 'airplane-outline'
+      | 'cash-outline'
+      | 'checkbox-outline';
+    label: string;
+  }
+> = {
+  PLACE: { icon: 'location-outline', label: 'Place' },
+  RESTAURANT: { icon: 'restaurant-outline', label: 'Dining' },
+  HOTEL: { icon: 'bed-outline', label: 'Stay' },
+  ACTIVITY: { icon: 'sparkles-outline', label: 'Activity' },
+  NOTE: { icon: 'document-text-outline', label: 'Note' },
+  LINK: { icon: 'link-outline', label: 'Link' },
+  IMAGE: { icon: 'image-outline', label: 'Photo' },
+  RESERVATION: { icon: 'airplane-outline', label: 'Booking' },
+  EXPENSE: { icon: 'cash-outline', label: 'Expense' },
+  CHECKLIST: { icon: 'checkbox-outline', label: 'Checklist' },
+};
+
+/** Per-type badge tints — every stop type reads at a glance. */
+export function typeTone(
+  type: BoardItemType,
+  theme: ReturnType<typeof useTheme>,
+): { bg: string; fg: string } {
+  switch (type) {
+    case 'PLACE':
+      return { bg: `${theme.info}1F`, fg: theme.info };
+    case 'RESTAURANT':
+      return { bg: `${theme.golden}1F`, fg: theme.golden };
+    case 'HOTEL':
+      return { bg: theme.primaryContainer, fg: theme.primaryDark };
+    case 'ACTIVITY':
+      return { bg: theme.tertiaryLight, fg: theme.tertiary };
+    case 'RESERVATION':
+      return { bg: `${theme.info}1F`, fg: theme.info };
+    case 'EXPENSE':
+      return { bg: `${theme.golden}1F`, fg: theme.golden };
+    case 'CHECKLIST':
+      return { bg: theme.primaryContainer, fg: theme.primaryDark };
+    default:
+      return { bg: theme.backgroundElement, fg: theme.textSecondary };
+  }
+}
+
+/** 'HH:MM' (trip-local) → '9:30 AM'; the API stores wall-clock times. */
+export function formatClock(value: string | null): string | null {
+  if (!value) return null;
+  const [h, m] = value.split(':').map(Number);
+  if (h == null || m == null || Number.isNaN(h) || Number.isNaN(m)) return null;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
+/** Money for an expense block — falls back to the raw amount + code. */
+export function formatMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
+
+export function formatTime(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const h = d.getHours();
+  const m = d.getMinutes();
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
+export function dayLabel(index: number): string {
+  return `DAY ${String(index + 1).padStart(2, '0')}`;
+}
+
+/** "8 Days · Oct 5–12" from the board's start/end dates. */
+export function formatRange(startISO: string | null, endISO: string | null): string | null {
+  if (!startISO || !endISO) return null;
+  const start = new Date(startISO);
+  const end = new Date(endISO);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+  if (days <= 0) return null;
+  const sameMonth = start.getMonth() === end.getMonth();
+  const range = sameMonth
+    ? `${MONTHS[start.getMonth()]} ${start.getDate()}–${end.getDate()}`
+    : `${MONTHS[start.getMonth()]} ${start.getDate()} – ${MONTHS[end.getMonth()]} ${end.getDate()}`;
+  return `${days} Days · ${range}`;
+}
+
+export function sectionDate(startDateISO: string | null, index: number): string | null {
+  if (!startDateISO) return null;
+  const start = new Date(startDateISO);
+  if (Number.isNaN(start.getTime())) return null;
+  const d = new Date(start.getTime() + index * 86_400_000);
+  return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+}
+
+export function mapsUrl(lat: number, lng: number): string {
+  return Platform.select({
+    ios: `http://maps.apple.com/?daddr=${lat},${lng}`,
+    default: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+  }) as string;
+}

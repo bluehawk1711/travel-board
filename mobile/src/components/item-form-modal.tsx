@@ -1,9 +1,13 @@
+import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,8 +19,13 @@ import { FadeInScale } from '@/components/premium/motion';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ApiError } from '@/lib/api';
-import type { BoardItem, BoardItemType } from '@/lib/board-types';
+import { api, ApiError, placePhotoUrl } from '@/lib/api';
+import type {
+  BoardItem,
+  BoardItemType,
+  ChecklistEntry,
+  ItemMetadata,
+} from '@/lib/board-types';
 import type { PlaceResult } from '@/lib/types';
 import { UI_MESSAGES } from '@travel-board/shared';
 
@@ -36,7 +45,44 @@ const TYPE_LABELS: Record<BoardItemType, string> = {
   RESTAURANT: 'Food',
   HOTEL: 'Stay',
   ACTIVITY: 'Activity',
+  RESERVATION: 'Booking',
+  EXPENSE: 'Expense',
+  CHECKLIST: 'Checklist',
 };
+
+const CLOCK_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Title placeholder copy per block so the field reads naturally. */
+const TITLE_HINTS: Partial<Record<BoardItemType, string>> = {
+  RESERVATION: 'Flight, hotel or rental — e.g. TP1234 LIS → CDG',
+  EXPENSE: 'What was it for? e.g. Tram tickets',
+  CHECKLIST: 'Checklist title — e.g. Before we fly',
+};
+
+const PRICE_LABELS: Record<string, string> = {
+  PRICE_LEVEL_INEXPENSIVE: '$',
+  PRICE_LEVEL_MODERATE: '$$',
+  PRICE_LEVEL_EXPENSIVE: '$$$',
+  PRICE_LEVEL_VERY_EXPENSIVE: '$$$$',
+};
+
+/** `$`-level label for a Google price enum, or null when unknown. */
+function priceLabel(priceLevel: string | null | undefined): string | null {
+  return priceLevel ? (PRICE_LABELS[priceLevel] ?? null) : null;
+}
+
+/** 'YYYY-MM-DD' → local Date for the native picker (no UTC day-shift). */
+function parseDateInput(value: string): Date {
+  const [y, m, d] = value.split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d) : new Date();
+}
+
+/** Local Date → 'YYYY-MM-DD', the format the API accepts. */
+function toInputDate(value: Date): string {
+  const mm = String(value.getMonth() + 1).padStart(2, '0');
+  const dd = String(value.getDate()).padStart(2, '0');
+  return `${value.getFullYear()}-${mm}-${dd}`;
+}
 
 export interface ItemFormPayload {
   type: BoardItemType;
@@ -48,6 +94,8 @@ export interface ItemFormPayload {
   lat?: number;
   lng?: number;
   date?: string;
+  startTime?: string;
+  metadata?: ItemMetadata;
 }
 
 /**
@@ -63,25 +111,45 @@ export function ItemFormModal({
   sectionId,
   item,
   showDate = false,
+  days,
 }: {
   visible: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** Receives the created/updated row so the caller can patch its cache. */
+  onSaved: (saved: BoardItem) => void;
   boardId: string;
   sectionId: string;
   /** Present → edit mode. */
   item?: BoardItem | null;
   /** Show the per-item date field (ITINERARY boards only). */
   showDate?: boolean;
+  /** Days of an itinerary board — lets a new stop target any day directly. */
+  days?: { id: string; title: string }[];
 }) {
   const theme = useTheme();
   const isEdit = !!item;
+  const [targetSectionId, setTargetSectionId] = useState(sectionId);
 
   const [type, setType] = useState<BoardItemType>('PLACE');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [url, setUrl] = useState('');
   const [date, setDate] = useState('');
+  const [startTime, setStartTime] = useState('');
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  // Reservation block
+  const [provider, setProvider] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [fromPlace, setFromPlace] = useState('');
+  const [toPlace, setToPlace] = useState('');
+  // Expense block
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState('USD');
+  const [category, setCategory] = useState('');
+  // Checklist block
+  const [checklist, setChecklist] = useState<ChecklistEntry[]>([]);
+  const [checklistDraft, setChecklistDraft] = useState('');
+  const checklistSeq = useRef(0);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [placeId, setPlaceId] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
@@ -89,7 +157,12 @@ export function ItemFormModal({
   );
   const [query, setQuery] = useState('');
   const [submittedPlaceQuery, setSubmittedPlaceQuery] = useState('');
+  const [selectedPlace, setSelectedPlace] = useState<PlaceResult | null>(null);
+  /** A stop added without a Google Places match (features.md: manual entry). */
+  const [manualPlace, setManualPlace] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [addedCount, setAddedCount] = useState(0);
+  const titleRef = useRef<TextInput>(null);
 
   // Places search goes through React Query: identical searches are deduped and
   // reused for a day (Places calls are billed — AGENTS.md §6).
@@ -99,24 +172,72 @@ export function ItemFormModal({
     enabled: submittedPlaceQuery.length > 0,
     staleTime: 24 * 60 * 60 * 1000,
   });
+  // One cached GET /places/details call powers the selected place's card.
+  const detailsQuery = useQuery({
+    queryKey: ['place', 'details', selectedPlace?.placeId ?? null],
+    queryFn: () => api.getPlaceDetails(selectedPlace!.placeId),
+    enabled: selectedPlace != null,
+    staleTime: 24 * 60 * 60 * 1000,
+  });
+  const details = detailsQuery.data;
+  const cardPhoto = selectedPlace?.photoName ?? details?.photos[0] ?? null;
+
   const results = placesQuery.data ?? [];
   const searching = placesQuery.isFetching;
   const placesMessage =
     !searching && submittedPlaceQuery.length > 0 && results.length === 0
-      ? 'No places matched that search'
+      ? UI_MESSAGES.BOARDS.PLACES_NO_MATCH
       : null;
+
+  /**
+   * Clear the fields for the next stop after "Save & add another". The type,
+   * day and date survive because a run of stops is usually one kind of thing
+   * on one day.
+   */
+  const resetForNextStop = () => {
+    setTitle('');
+    setDescription('');
+    setUrl('');
+    setImageUrl(null);
+    setPlaceId(null);
+    setCoords(null);
+    setSelectedPlace(null);
+    setManualPlace(false);
+    setQuery('');
+    setSubmittedPlaceQuery('');
+    setError(null);
+    setShowDatePicker(false);
+    // Block fields reset too; type/day/date/time survive an "add another" run
+    // because a day's bookings and expenses are usually entered together.
+    setProvider('');
+    setConfirmation('');
+    setFromPlace('');
+    setToPlace('');
+    setAmount('');
+    setCategory('');
+    setChecklist([]);
+    setChecklistDraft('');
+    titleRef.current?.focus();
+  };
 
   // Writes run through React Query mutations.
   const saveMutation = useMutation({
     mutationFn: (args: {
       itemId: string | null;
+      sectionId: string;
       body: Parameters<typeof api.createItem>[2];
+      addAnother?: boolean;
     }) =>
       args.itemId
-        ? api.updateItem(boardId, sectionId, args.itemId, args.body)
-        : api.createItem(boardId, sectionId, args.body),
-    onSuccess: () => {
-      onSaved();
+        ? api.updateItem(boardId, args.sectionId, args.itemId, args.body)
+        : api.createItem(boardId, args.sectionId, args.body),
+    onSuccess: (saved, variables) => {
+      onSaved(saved);
+      if (variables.addAnother && !variables.itemId) {
+        setAddedCount((count) => count + 1);
+        resetForNextStop();
+        return;
+      }
       onClose();
     },
     onError: (err: Error) => {
@@ -151,14 +272,19 @@ export function ItemFormModal({
     setPrevOpenKey(openKey);
     if (visible) {
       setError(null);
+      setAddedCount(0);
+      setShowDatePicker(false);
+      setSelectedPlace(null);
       setQuery('');
       setSubmittedPlaceQuery('');
+      setTargetSectionId(item?.sectionId ?? sectionId);
       if (item) {
         setType(item.type);
         setTitle(item.title);
         setDescription(item.description ?? '');
         setUrl(item.url ?? '');
         setDate(item.date ? item.date.slice(0, 10) : '');
+        setStartTime(item.startTime ?? '');
         setImageUrl(item.imageUrl);
         setPlaceId(item.placeId);
         setCoords(
@@ -166,15 +292,63 @@ export function ItemFormModal({
             ? { lat: item.lat, lng: item.lng }
             : null,
         );
+        setProvider(
+          item.metadata?.kind === 'RESERVATION'
+            ? (item.metadata.provider ?? '')
+            : '',
+        );
+        setConfirmation(
+          item.metadata?.kind === 'RESERVATION'
+            ? (item.metadata.confirmation ?? '')
+            : '',
+        );
+        setFromPlace(
+          item.metadata?.kind === 'RESERVATION'
+            ? (item.metadata.from ?? '')
+            : '',
+        );
+        setToPlace(
+          item.metadata?.kind === 'RESERVATION'
+            ? (item.metadata.to ?? '')
+            : '',
+        );
+        setAmount(
+          item.metadata?.kind === 'EXPENSE' && item.metadata.amount != null
+            ? String(item.metadata.amount)
+            : '',
+        );
+        setCurrency(
+          item.metadata?.kind === 'EXPENSE' ? item.metadata.currency : 'USD',
+        );
+        setCategory(
+          item.metadata?.kind === 'EXPENSE'
+            ? (item.metadata.category ?? '')
+            : '',
+        );
+        setChecklist(
+          item.metadata?.kind === 'CHECKLIST' ? item.metadata.items : [],
+        );
+        setChecklistDraft('');
       } else {
         setType('PLACE');
         setTitle('');
         setDescription('');
         setUrl('');
         setDate('');
+        setStartTime('');
         setImageUrl(null);
         setPlaceId(null);
         setCoords(null);
+        setManualPlace(false);
+        setProvider('');
+        setConfirmation('');
+        setFromPlace('');
+        setToPlace('');
+        setAmount('');
+        setCurrency('USD');
+        setCategory('');
+        setChecklist([]);
+        setChecklistDraft('');
       }
     }
   }
@@ -209,45 +383,125 @@ export function ItemFormModal({
     setTitle(place.name);
     setPlaceId(place.placeId);
     setCoords(place.location ?? null);
+    setManualPlace(false);
     if (place.formattedAddress) {
       setDescription(place.formattedAddress);
     }
     setSubmittedPlaceQuery('');
   }, []);
-  const save = useCallback(() => {
-    if (!title.trim()) {
-      setError(UI_MESSAGES.BOARDS.ITEM_TITLE_REQUIRED);
-      return;
+  /**
+   * Block payload for the selected type. Amounts are parsed here (not on the
+   * server) so a typo surfaces before the request; the API clamps regardless.
+   */
+  const buildMetadata = useCallback((): ItemMetadata | undefined => {
+    if (type === 'RESERVATION') {
+      return {
+        kind: 'RESERVATION',
+        provider: provider.trim() || null,
+        confirmation: confirmation.trim() || null,
+        from: fromPlace.trim() || null,
+        to: toPlace.trim() || null,
+      };
     }
-    setError(null);
-    saveMutation.mutate({
-      itemId: item?.id ?? null,
-      body: {
-        type,
-        title: title.trim(),
-        description: description.trim() || undefined,
-        url: url.trim() || undefined,
-        imageUrl: imageUrl ?? undefined,
-        placeId: placeId ?? undefined,
-        lat: coords?.lat,
-        lng: coords?.lng,
-        date: date.trim() || undefined,
-      },
-    });
-  }, [
-    title,
-    description,
-    url,
-    imageUrl,
-    placeId,
-    coords,
-    date,
-    type,
-    item,
-    saveMutation,
-  ]);
+    if (type === 'EXPENSE') {
+      return {
+        kind: 'EXPENSE',
+        amount:
+          amount.trim() === ''
+            ? null
+            : Number(amount.trim().replace(',', '.')),
+        currency: (currency.trim() || 'USD').toUpperCase(),
+        category: category.trim() || null,
+      };
+    }
+    if (type === 'CHECKLIST') {
+      return {
+        kind: 'CHECKLIST',
+        items: checklist
+          .map((entry, index) => ({
+            id: entry.id || `c${index}`,
+            text: entry.text.trim(),
+            done: entry.done,
+          }))
+          .filter((entry) => entry.text.length > 0),
+      };
+    }
+    return undefined;
+  }, [type, provider, confirmation, fromPlace, toPlace, amount, currency, category, checklist]);
+
+  /** Append the draft checklist row (Enter or the Add item button). */
+  const addChecklistRow = useCallback(() => {
+    const text = checklistDraft.trim();
+    if (!text) return;
+    checklistSeq.current += 1;
+    setChecklist((rows) => [
+      ...rows,
+      { id: `new${checklistSeq.current}`, text, done: false },
+    ]);
+    setChecklistDraft('');
+  }, [checklistDraft]);
+
+  const save = useCallback(
+    (addAnother = false) => {
+      if (!title.trim()) {
+        setError(UI_MESSAGES.BOARDS.ITEM_TITLE_REQUIRED);
+        return;
+      }
+      const clock = startTime.trim();
+      if (clock && !CLOCK_RE.test(clock)) {
+        setError(UI_MESSAGES.BOARDS.INVALID_TIME);
+        return;
+      }
+      if (
+        type === 'EXPENSE' &&
+        amount.trim() !== '' &&
+        !Number.isFinite(Number(amount.trim().replace(',', '.')))
+      ) {
+        setError(UI_MESSAGES.BOARDS.INVALID_AMOUNT);
+        return;
+      }
+      setError(null);
+      saveMutation.mutate({
+        itemId: item?.id ?? null,
+        sectionId: targetSectionId,
+        addAnother,
+        body: {
+          type,
+          title: title.trim(),
+          description: description.trim() || undefined,
+          url: url.trim() || undefined,
+          imageUrl: imageUrl ?? undefined,
+          placeId: placeId ?? undefined,
+          lat: coords?.lat,
+          lng: coords?.lng,
+          date: date.trim() || undefined,
+          startTime: clock || undefined,
+          metadata: buildMetadata(),
+        },
+      });
+    },
+    [
+      title,
+      description,
+      url,
+      imageUrl,
+      placeId,
+      coords,
+      date,
+      startTime,
+      type,
+      amount,
+      item,
+      targetSectionId,
+      saveMutation,
+      buildMetadata,
+    ],
+  );
 
   const showPlaceSearch = PLACE_TYPES.includes(type);
+  const dayNumber = days
+    ? days.findIndex((day) => day.id === targetSectionId)
+    : -1;
 
   const inputStyle = {
     backgroundColor: theme.backgroundElement,
@@ -269,7 +523,14 @@ export function ItemFormModal({
             </ThemedText>
 
             <View style={styles.typeRow}>
-              {PLACE_TYPES.concat(['IMAGE', 'NOTE', 'LINK']).map((t) => (
+              {PLACE_TYPES.concat([
+                'IMAGE',
+                'NOTE',
+                'LINK',
+                'RESERVATION',
+                'EXPENSE',
+                'CHECKLIST',
+              ]).map((t) => (
                 <Pressable
                   key={t}
                   onPress={() => {
@@ -299,7 +560,122 @@ export function ItemFormModal({
               ))}
             </View>
 
-            {showPlaceSearch ? (
+            {!isEdit && days && days.length > 1 ? (
+              <View style={styles.dayRow}>
+                {days.map((day, index) => {
+                  const active = day.id === targetSectionId;
+                  return (
+                    <Pressable
+                      key={day.id}
+                      onPress={() => setTargetSectionId(day.id)}
+                      style={[
+                        styles.dayPill,
+                        {
+                          backgroundColor: active ? theme.primary : theme.backgroundElement,
+                        },
+                      ]}
+                    >
+                      <ThemedText
+                        type="small"
+                        style={{ color: active ? theme.onPrimary : theme.textSecondary }}
+                      >
+                        {`Day ${index + 1}`}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {selectedPlace ? (
+              <View style={styles.placeCardBlock}>
+                {cardPhoto ? (
+                  <Image
+                    source={{ uri: placePhotoUrl(cardPhoto) }}
+                    style={styles.placePhoto}
+                    contentFit="cover"
+                    transition={150}
+                  />
+                ) : null}
+                <ThemedText type="subtitle" numberOfLines={2}>
+                  {selectedPlace.name}
+                </ThemedText>
+                <View style={styles.cardMetaRow}>
+                  <ThemedText type="smallBold" style={{ color: theme.golden }}>
+                    {'★ '}
+                    {details?.rating != null
+                      ? details.rating.toFixed(1)
+                      : selectedPlace.rating != null
+                        ? selectedPlace.rating.toFixed(1)
+                        : 'New'}
+                  </ThemedText>
+                  {(details?.userRatingCount ?? selectedPlace.userRatingCount) !=
+                  null ? (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      (
+                      {details?.userRatingCount ?? selectedPlace.userRatingCount}{' '}
+                      reviews)
+                    </ThemedText>
+                  ) : null}
+                  {priceLabel(details?.priceLevel) ? (
+                    <ThemedText type="smallBold" themeColor="textSecondary">
+                      {priceLabel(details?.priceLevel)}
+                    </ThemedText>
+                  ) : null}
+                  {details?.categoryLabel ? (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {details.categoryLabel}
+                    </ThemedText>
+                  ) : null}
+                </View>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {selectedPlace.formattedAddress ?? 'Address unavailable'}
+                </ThemedText>
+                {detailsQuery.isLoading ? (
+                  <ActivityIndicator size="small" color={theme.textSecondary} />
+                ) : null}
+                {details?.summary ? (
+                  <ThemedText type="small">{details.summary}</ThemedText>
+                ) : null}
+                {details?.reviews[0] ? (
+                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={3}>
+                    {'“'}
+                    {details.reviews[0].text}
+                    {'”'}
+                    {details.reviews[0].author
+                      ? ` — ${details.reviews[0].author}`
+                      : ''}
+                  </ThemedText>
+                ) : null}
+                <View style={styles.cardActions}>
+                  <Pressable
+                    onPress={() => setSelectedPlace(null)}
+                    style={styles.backBtn}
+                  >
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Back
+                    </ThemedText>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      applyPlace(selectedPlace);
+                      setSelectedPlace(null);
+                    }}
+                    style={[
+                      styles.usePlaceBtn,
+                      { backgroundColor: theme.primary },
+                    ]}
+                  >
+                    <ThemedText
+                      type="smallBold"
+                      style={{ color: theme.onPrimary }}
+                    >
+                      Use this place
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              </View>
+            ) : showPlaceSearch ? (
               <View style={styles.searchBlock}>
                 <View style={styles.searchRow}>
                   <TextInput
@@ -336,7 +712,7 @@ export function ItemFormModal({
                 {results.map((place) => (
                   <Pressable
                     key={place.placeId}
-                    onPress={() => applyPlace(place)}
+                    onPress={() => setSelectedPlace(place)}
                     style={[
                       styles.resultRow,
                       { borderColor: theme.backgroundSelected },
@@ -356,11 +732,69 @@ export function ItemFormModal({
                     ) : null}
                   </Pressable>
                 ))}
+                {/* A place Google doesn't know still belongs on the board:
+                    add it by name, without a place id. */}
+                {manualPlace ? (
+                  <View
+                    style={[
+                      styles.manualRow,
+                      { borderColor: theme.backgroundSelected },
+                    ]}
+                  >
+                    <Ionicons
+                      name="location-outline"
+                      size={16}
+                      color={theme.textSecondary}
+                    />
+                    <ThemedText
+                      type="small"
+                      themeColor="textSecondary"
+                      style={styles.manualText}
+                    >
+                      {UI_MESSAGES.BOARDS.MANUAL_PLACE_ACTIVE}
+                    </ThemedText>
+                    <Pressable
+                      onPress={() => setManualPlace(false)}
+                      hitSlop={8}
+                      accessibilityLabel={UI_MESSAGES.BOARDS.MANUAL_PLACE}
+                    >
+                      <Ionicons
+                        name="close"
+                        size={16}
+                        color={theme.textSecondary}
+                      />
+                    </Pressable>
+                  </View>
+                ) : query.trim() ? (
+                  <Pressable
+                    onPress={() => {
+                      setTitle(query.trim());
+                      setPlaceId(null);
+                      setCoords(null);
+                      setSelectedPlace(null);
+                      setSubmittedPlaceQuery('');
+                      setManualPlace(true);
+                    }}
+                    style={styles.manualAction}
+                  >
+                    <Ionicons
+                      name="add-circle-outline"
+                      size={16}
+                      color={theme.primary}
+                    />
+                    <ThemedText
+                      type="smallBold"
+                      style={[styles.manualText, { color: theme.primary }]}
+                    >
+                      {UI_MESSAGES.BOARDS.MANUAL_PLACE_ACTION(query.trim())}
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
             <TextInput
               style={[styles.input, inputStyle]}
-              placeholder="Item title *"
+              placeholder={TITLE_HINTS[type] ?? 'Item title *'}
               placeholderTextColor={theme.textSecondary}
               value={title}
               onChangeText={setTitle}
@@ -386,14 +820,198 @@ export function ItemFormModal({
               />
             ) : null}
             {showDate ? (
+              <View style={styles.dateBlock}>
+                <Pressable
+                  onPress={() => setShowDatePicker((open) => !open)}
+                  style={[styles.input, styles.dateRow, inputStyle]}
+                >
+                  <ThemedText
+                    type="small"
+                    themeColor={date ? 'text' : 'textSecondary'}
+                  >
+                    {date ? `Date · ${date}` : 'Pick a date'}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {date ? 'Change' : 'Select'}
+                  </ThemedText>
+                </Pressable>
+                {date ? (
+                  <Pressable
+                    onPress={() => setDate('')}
+                    hitSlop={6}
+                    style={styles.dateClear}
+                  >
+                    <ThemedText type="small" style={{ color: theme.danger }}>
+                      Clear date
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
+                {showDatePicker ? (
+                  <DateTimePicker
+                    value={date ? parseDateInput(date) : new Date()}
+                    mode="date"
+                    display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                    onChange={(event, selected) => {
+                      setShowDatePicker(false);
+                      if (event.type === 'dismissed' || !selected) return;
+                      setDate(toInputDate(selected));
+                    }}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+
+            {showDate ? (
               <TextInput
                 style={[styles.input, inputStyle]}
-                placeholder="Date (YYYY-MM-DD)"
+                placeholder="Start time — 09:30 (optional)"
                 placeholderTextColor={theme.textSecondary}
+                value={startTime}
+                onChangeText={setStartTime}
                 autoCapitalize="none"
-                value={date}
-                onChangeText={setDate}
+                keyboardType="numbers-and-punctuation"
+                maxLength={5}
               />
+            ) : null}
+
+            {type === 'RESERVATION' ? (
+              <View style={styles.blockFields}>
+                <TextInput
+                  style={[styles.input, inputStyle]}
+                  placeholder="Provider — airline, hotel, rail…"
+                  placeholderTextColor={theme.textSecondary}
+                  value={provider}
+                  onChangeText={setProvider}
+                />
+                <TextInput
+                  style={[styles.input, inputStyle]}
+                  placeholder="Confirmation code"
+                  placeholderTextColor={theme.textSecondary}
+                  autoCapitalize="characters"
+                  value={confirmation}
+                  onChangeText={setConfirmation}
+                />
+                <View style={styles.twoCol}>
+                  <TextInput
+                    style={[styles.input, styles.col, inputStyle]}
+                    placeholder="From"
+                    placeholderTextColor={theme.textSecondary}
+                    value={fromPlace}
+                    onChangeText={setFromPlace}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.col, inputStyle]}
+                    placeholder="To"
+                    placeholderTextColor={theme.textSecondary}
+                    value={toPlace}
+                    onChangeText={setToPlace}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {type === 'EXPENSE' ? (
+              <View style={styles.blockFields}>
+                <View style={styles.twoCol}>
+                  <TextInput
+                    style={[styles.input, styles.col, inputStyle]}
+                    placeholder="Amount"
+                    placeholderTextColor={theme.textSecondary}
+                    keyboardType="decimal-pad"
+                    value={amount}
+                    onChangeText={setAmount}
+                  />
+                  <TextInput
+                    style={[styles.input, styles.currency, inputStyle]}
+                    placeholder="USD"
+                    placeholderTextColor={theme.textSecondary}
+                    autoCapitalize="characters"
+                    maxLength={3}
+                    value={currency}
+                    onChangeText={setCurrency}
+                  />
+                </View>
+                <TextInput
+                  style={[styles.input, inputStyle]}
+                  placeholder="Category — food, transport, stay…"
+                  placeholderTextColor={theme.textSecondary}
+                  value={category}
+                  onChangeText={setCategory}
+                />
+              </View>
+            ) : null}
+
+            {type === 'CHECKLIST' ? (
+              <View style={styles.blockFields}>
+                {checklist.map((entry, index) => (
+                  <View key={entry.id} style={styles.checkRow}>
+                    <Pressable
+                      onPress={() =>
+                        setChecklist((rows) =>
+                          rows.map((row, i) =>
+                            i === index ? { ...row, done: !row.done } : row,
+                          ),
+                        )
+                      }
+                      hitSlop={6}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: entry.done }}
+                    >
+                      <Ionicons
+                        name={entry.done ? 'checkbox' : 'square-outline'}
+                        size={20}
+                        color={entry.done ? theme.primary : theme.textSecondary}
+                      />
+                    </Pressable>
+                    <TextInput
+                      style={[styles.input, styles.col, inputStyle]}
+                      value={entry.text}
+                      onChangeText={(text) =>
+                        setChecklist((rows) =>
+                          rows.map((row, i) =>
+                            i === index ? { ...row, text } : row,
+                          ),
+                        )
+                      }
+                    />
+                    <Pressable
+                      onPress={() =>
+                        setChecklist((rows) => rows.filter((_, i) => i !== index))
+                      }
+                      hitSlop={6}
+                      accessibilityLabel="Remove checklist item"
+                    >
+                      <Ionicons name="close" size={18} color={theme.textSecondary} />
+                    </Pressable>
+                  </View>
+                ))}
+                <View style={styles.checkRow}>
+                  <TextInput
+                    style={[styles.input, styles.col, inputStyle]}
+                    placeholder={UI_MESSAGES.BOARDS.CHECKLIST_ITEM_PLACEHOLDER}
+                    placeholderTextColor={theme.textSecondary}
+                    value={checklistDraft}
+                    onChangeText={setChecklistDraft}
+                    onSubmitEditing={addChecklistRow}
+                    returnKeyType="done"
+                    blurOnSubmit={false}
+                  />
+                  <Pressable
+                    onPress={addChecklistRow}
+                    disabled={!checklistDraft.trim()}
+                    style={[
+                      styles.addCheckBtn,
+                      { backgroundColor: theme.backgroundElement },
+                      !checklistDraft.trim() && styles.disabled,
+                    ]}
+                  >
+                    <Ionicons name="add" size={16} color={theme.text} />
+                    <ThemedText type="small" style={{ fontSize: 12 }}>
+                      {UI_MESSAGES.BOARDS.ADD_CHECKLIST_ITEM}
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              </View>
             ) : null}
 
             <Pressable onPress={() => void pickImage()} style={styles.imageRow}>
@@ -416,6 +1034,13 @@ export function ItemFormModal({
             {error || placesMessage ? (
               <ThemedText type="small" style={{ color: theme.danger }}>
                 {error ?? placesMessage}
+              </ThemedText>
+            ) : null}
+
+            {addedCount > 0 ? (
+              <ThemedText type="small" style={{ color: theme.tertiary }}>
+                {addedCount === 1 ? '1 stop added' : `${addedCount} stops added`}
+                {dayNumber > 0 ? ` to Day ${dayNumber + 1}` : ''} · keep going or tap Done
               </ThemedText>
             ) : null}
 
@@ -442,11 +1067,23 @@ export function ItemFormModal({
                     type="smallBold"
                     style={{ color: theme.onPrimary }}
                   >
-                    {isEdit ? 'Save' : 'Add'}
+                    {isEdit ? 'Save' : addedCount > 0 ? 'Done' : 'Add'}
                   </ThemedText>
                 )}
               </Pressable>
             </View>
+            {!isEdit ? (
+              <Pressable
+                onPress={() => void save(true)}
+                disabled={saving}
+                style={[styles.secondaryBtn, { borderColor: theme.primary }, saving && styles.disabled]}
+              >
+                <Ionicons name="add" size={16} color={theme.primary} />
+                <ThemedText type="smallBold" style={{ color: theme.primary }}>
+                  Save &amp; add another
+                </ThemedText>
+              </Pressable>
+            ) : null}
           </ScrollView>
         </Pressable>
         </FadeInScale>
@@ -477,6 +1114,21 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.one + Spacing.half,
   },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.one,
+    borderWidth: 1.5,
+    borderRadius: Radius.full,
+    paddingVertical: Spacing.two,
+  },
+  dayRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one + Spacing.half },
+  dayPill: {
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.one + 1,
+  },
   typePill: {
     borderRadius: Radius.full,
     paddingHorizontal: Spacing.two + Spacing.half,
@@ -496,6 +1148,22 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingVertical: Spacing.one + Spacing.half,
   },
+  manualRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderWidth: 1,
+    borderRadius: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  manualText: { flex: 1 },
+  manualAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.two,
+  },
   input: {
     borderWidth: 1,
     borderRadius: Spacing.three,
@@ -509,6 +1177,50 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: Spacing.three,
     paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  blockFields: { gap: Spacing.two },
+  twoCol: { flexDirection: 'row', gap: Spacing.two },
+  col: { flex: 1 },
+  currency: { width: 74 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  addCheckBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.two + Spacing.half,
+    paddingVertical: Spacing.one + Spacing.half,
+  },
+  dateBlock: { gap: Spacing.one },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  dateClear: { alignSelf: 'flex-start' },
+  placeCardBlock: { gap: Spacing.one },
+  placePhoto: {
+    width: '100%',
+    height: 150,
+    borderRadius: Spacing.three,
+  },
+  cardMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.one + Spacing.half,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: Spacing.one,
+  },
+  backBtn: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one },
+  usePlaceBtn: {
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.two,
   },
   actions: {

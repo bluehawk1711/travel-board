@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -9,21 +9,27 @@ import {
   View,
 } from 'react-native';
 
+import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
-import type { CommentItem } from '@/lib/types';
+import type { CommentItem, ReactionSummary } from '@/lib/types';
 import { UI_MESSAGES } from '@travel-board/shared';
 
 function CommentRow({
   comment,
   canDelete,
+  reactions,
+  onReact,
   onDelete,
 }: {
   comment: CommentItem;
   canDelete: boolean;
+  reactions?: ReactionSummary;
+  onReact: (emoji: string) => void;
   onDelete: (commentId: string) => void;
 }) {
   const theme = useTheme();
@@ -45,6 +51,12 @@ function CommentRow({
       <View style={styles.body}>
         <ThemedText type="smallBold">{comment.author.name}</ThemedText>
         <ThemedText type="small">{comment.body}</ThemedText>
+        <ReactionBar
+          summary={reactions}
+          onReact={onReact}
+          targetType="COMMENT"
+          targetId={comment.id}
+        />
       </View>
       {canDelete ? (
         <Pressable onPress={() => onDelete(comment.id)}>
@@ -94,7 +106,14 @@ export function BoardComments({ boardId }: { boardId: string }) {
     addMutation.mutate(body);
   }, [draft, addMutation]);
 
-  const comments = query.data?.items ?? [];
+  const comments = useMemo(() => query.data?.items ?? [], [query.data]);
+  const commentIds = useMemo(
+    () => comments.map((comment) => comment.id),
+    [comments],
+  );
+  const reactionsQuery = useReactionsMap('COMMENT', commentIds);
+  const reactions = reactionsQuery.data ?? {};
+  const toggleReaction = useToggleReaction('COMMENT');
 
   return (
     <View style={styles.section}>
@@ -156,6 +175,10 @@ export function BoardComments({ boardId }: { boardId: string }) {
             key={comment.id}
             comment={comment}
             canDelete={comment.author.id === me?.id}
+            reactions={reactions[comment.id]}
+            onReact={(emoji) =>
+              toggleReaction.mutate({ targetId: comment.id, emoji })
+            }
             onDelete={(commentId) => deleteMutation.mutate(commentId)}
           />
         ))

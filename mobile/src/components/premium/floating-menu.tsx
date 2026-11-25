@@ -23,6 +23,8 @@ export interface FloatingAction {
   onPress: () => void;
   /** Destructive actions render with the danger tint. */
   danger?: boolean;
+  /** Unread count shown next to the label (e.g. the board chat room). */
+  badge?: number;
 }
 
 /**
@@ -189,6 +191,13 @@ function ActionRow({
           <Animated.Text numberOfLines={1} style={[styles.rowLabel, { color: theme.text }]}>
             {action.label}
           </Animated.Text>
+          {action.badge ? (
+            <View style={[styles.badge, { backgroundColor: theme.primary }]}>
+              <Animated.Text style={[styles.badgeText, { color: theme.onPrimary }]}>
+                {action.badge > 9 ? '9+' : action.badge}
+              </Animated.Text>
+            </View>
+          ) : null}
         </GlassSurface>
       </Pressable>
     </Animated.View>
@@ -242,4 +251,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flexShrink: 1,
   },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { fontSize: 11, fontWeight: '800' },
 });

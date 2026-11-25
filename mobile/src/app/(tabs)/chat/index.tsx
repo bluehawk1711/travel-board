@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { useLiveConversations } from '@/hooks/use-live-conversations';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import type { ConversationSummary } from '@/lib/types';
@@ -64,6 +65,10 @@ export default function ChatListScreen() {
   });
   const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
   const myId = meQuery.data?.user.id;
+
+  // Badges update from `message:new` without a refetch, and clear when any
+  // device of ours reads the conversation.
+  useLiveConversations(myId);
 
   const conversations = useMemo(() => query.data ?? [], [query.data]);
 

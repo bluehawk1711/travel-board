@@ -15,11 +15,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Socket } from 'socket.io-client';
 
 import { ScreenHeader } from '@/components/premium/screen-header';
+import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { getBoardSocket } from '@/lib/socket';
+import type { ReactionSummary } from '@/lib/types';
 
 interface Message {
   /** Message ids are numeric in the API but arrive as strings over JSON. */
@@ -107,6 +110,11 @@ export default function ChatViewScreen() {
     return merged;
   }, [messagesQuery.data, liveMessages, id]);
 
+  const messageIds = useMemo(() => messages.map((m) => String(m.id)), [messages]);
+  const reactionsQuery = useReactionsMap('MESSAGE', messageIds);
+  const reactions = reactionsQuery.data ?? {};
+  const toggleReaction = useToggleReaction('MESSAGE');
+
   // Mark loaded messages read once per conversation open / new batch.
   useEffect(() => {
     const last = messages.at(-1);
@@ -171,9 +179,33 @@ export default function ChatViewScreen() {
         };
         socket.on('user:typing', onTyping);
 
+        const onReaction = (payload: {
+          targetType: string;
+          targetId: string;
+          counts: { emoji: string; count: number }[];
+        }) => {
+          if (payload.targetType !== 'MESSAGE') return;
+          queryClient.setQueriesData<Record<string, ReactionSummary>>(
+            { queryKey: ['reactions'] },
+            (current) =>
+              current && current[payload.targetId]
+                ? {
+                    ...current,
+                    [payload.targetId]: {
+                      counts: payload.counts,
+                      // `mine` is per-viewer, so keep the local copy.
+                      mine: current[payload.targetId]!.mine,
+                    },
+                  }
+                : current,
+          );
+        };
+        socket.on('reaction:changed', onReaction);
+
         cleanupRef.current = () => {
           socket.off('message:new', onMessage);
           socket.off('user:typing', onTyping);
+          socket.off('reaction:changed', onReaction);
         };
       })
       .catch(() => {});
@@ -265,6 +297,7 @@ export default function ChatViewScreen() {
         renderItem={({ item }) => {
           const isMine = item.senderId === myId;
           return (
+            <View style={[styles.messageGroup, isMine ? styles.groupMine : styles.groupTheirs]}>
             <View
               style={[
                 styles.bubble,
@@ -284,6 +317,15 @@ export default function ChatViewScreen() {
               >
                 {item.body}
               </ThemedText>
+            </View>
+            <ReactionBar
+              summary={reactions[String(item.id)]}
+              onReact={(emoji) =>
+                toggleReaction.mutate({ targetId: String(item.id), emoji })
+              }
+              targetType="MESSAGE"
+              targetId={String(item.id)}
+            />
             </View>
           );
         }}
@@ -366,8 +408,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
     gap: Spacing.two,
   },
+  messageGroup: { maxWidth: '78%', gap: 3 },
+  groupMine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
+  groupTheirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   bubble: {
-    maxWidth: '78%',
     borderRadius: Spacing.three,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,

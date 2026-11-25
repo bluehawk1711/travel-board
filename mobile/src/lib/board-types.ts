@@ -13,7 +13,66 @@ export type BoardItemType =
   | 'LINK'
   | 'RESTAURANT'
   | 'HOTEL'
-  | 'ACTIVITY';
+  | 'ACTIVITY'
+  | 'RESERVATION'
+  | 'EXPENSE'
+  | 'CHECKLIST';
+
+/** Typed-block payloads (mirrors `backend/src/boards/item-metadata.ts`). */
+export interface ReservationMetadata {
+  kind: 'RESERVATION';
+  provider: string | null;
+  confirmation: string | null;
+  from: string | null;
+  to: string | null;
+}
+
+export interface ExpenseMetadata {
+  kind: 'EXPENSE';
+  amount: number | null;
+  currency: string;
+  category: string | null;
+}
+
+export interface ChecklistEntry {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface ChecklistMetadata {
+  kind: 'CHECKLIST';
+  items: ChecklistEntry[];
+}
+
+export type ItemMetadata =
+  | ReservationMetadata
+  | ExpenseMetadata
+  | ChecklistMetadata;
+
+/** Item types that carry structured metadata instead of a place/link. */
+export const BLOCK_TYPES: BoardItemType[] = [
+  'RESERVATION',
+  'EXPENSE',
+  'CHECKLIST',
+];
+
+export function isBlockType(type: BoardItemType): boolean {
+  return BLOCK_TYPES.includes(type);
+}
+
+/** Narrow an item's opaque JSON payload to the block its type declares. */
+export function itemMetadata<T extends ItemMetadata['kind']>(
+  item: { metadata: unknown },
+  kind: T,
+): Extract<ItemMetadata, { kind: T }> | null {
+  const meta = item.metadata;
+  if (!meta || typeof meta !== 'object') return null;
+  const candidate = meta as ItemMetadata;
+  return candidate.kind === kind
+    ? (candidate as Extract<ItemMetadata, { kind: T }>)
+    : null;
+}
 
 export interface BoardItem {
   id: string;
@@ -30,14 +89,79 @@ export interface BoardItem {
   lat: number | null;
   lng: number | null;
   date: string | null;
+  /** Trip-local 'HH:MM' start time shown on the timeline. */
+  startTime: string | null;
+  /** Structured payload for RESERVATION / EXPENSE / CHECKLIST blocks. */
+  metadata: ItemMetadata | null;
+  /** Canvas (FREEFORM) world position — null until the stop is placed. */
+  canvasX: number | null;
+  canvasY: number | null;
+  /** Node footprint on the canvas — null = the default card size. */
+  canvasW: number | null;
+  canvasH: number | null;
+  /** Clockwise rotation in degrees. */
+  rotation: number;
+  /** Paint order on the canvas — higher is on top. */
+  zIndex: number;
   createdAt: string;
 }
+
+/** Body for `POST /boards/:id/items` (backend `CreateItemDto`). */
+export interface ItemWritePayload {
+  type: BoardItemType;
+  title: string;
+  description?: string;
+  imageUrl?: string;
+  url?: string;
+  placeId?: string;
+  date?: string;
+  startTime?: string;
+  position?: number;
+  lat?: number;
+  lng?: number;
+  canvasX?: number;
+  canvasY?: number;
+  canvasW?: number;
+  canvasH?: number;
+  rotation?: number;
+  zIndex?: number;
+  metadata?: ItemMetadata;
+}
+
+/** One node in a `PATCH /boards/:id/canvas/nodes` batch. */
+export interface CanvasNodePatch {
+  id: string;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  rotation?: number;
+  zIndex?: number;
+}
+
+/** Day-frame geometry (`PATCH /boards/:id/sections/:sectionId/frame`). */
+export interface BoardSectionFrame {
+  canvasX?: number;
+  canvasY?: number;
+  canvasW?: number;
+  canvasH?: number;
+}
+
+/** Body for `PATCH /boards/items/:itemId` — the type is immutable. */
+export type ItemPatchPayload = Omit<Partial<ItemWritePayload>, 'type'>;
 
 export interface BoardSection {
   id: string;
   boardId: string;
   title: string;
   position: number;
+  /** Optional `#RRGGBB` day tint. */
+  color: string | null;
+  /** Day frame on the canvas — null until the frame is placed. */
+  canvasX: number | null;
+  canvasY: number | null;
+  canvasW: number | null;
+  canvasH: number | null;
   createdAt: string;
   items: BoardItem[];
 }
@@ -74,9 +198,12 @@ export type BoardChangeType =
   | 'section:removed'
   | 'item:created'
   | 'item:updated'
+  | 'item:moved'
+  | 'items:moved'
   | 'item:removed'
   | 'items:reordered'
-  | 'sections:reordered';
+  | 'sections:reordered'
+  | 'canvas:nodes';
 
 /** Server → client `board:change` payload (see backend BoardsGateway). */
 export interface BoardChangeEvent {
@@ -87,7 +214,13 @@ export interface BoardChangeEvent {
   section?: BoardSection;
   sectionId?: string;
   item?: BoardItem;
+  /** Every row a `canvas:nodes` batch touched. */
+  items?: BoardItem[];
+  /** Destination section for `item:moved`. */
+  toSectionId?: string;
   itemId?: string;
+  /** Every stop a bulk `items:moved` operation touched. */
+  itemIds?: string[];
   orderedItemIds?: string[];
   orderedSectionIds?: string[];
 }
@@ -129,10 +262,17 @@ export function applyBoardChange(
     case 'item:created': {
       if (!event.item) return board;
       const item = event.item;
+      // Sorted, never appended: a stop created at position 0 must not render
+      // last just because it arrived over the socket (EDITOR_V2_PLAN.md B7).
       return {
         ...board,
         sections: board.sections.map((s) =>
-          s.id === item.sectionId ? { ...s, items: [...s.items, item] } : s,
+          s.id === item.sectionId
+            ? {
+                ...s,
+                items: [...s.items, item].sort((a, b) => a.position - b.position),
+              }
+            : s,
         ),
       };
     }
@@ -143,8 +283,43 @@ export function applyBoardChange(
         ...board,
         sections: board.sections.map((s) => ({
           ...s,
-          items: s.items.map((i) => (i.id === item.id ? item : i)),
+          items: s.items
+            .map((i) => (i.id === item.id ? item : i))
+            .sort((a, b) => a.position - b.position),
         })),
+      };
+    }
+    case 'canvas:nodes': {
+      if (!event.items?.length) return board;
+      const byId = new Map(event.items.map((item) => [item.id, item]));
+      return {
+        ...board,
+        sections: board.sections.map((s) => ({
+          ...s,
+          items: s.items.map((i) => byId.get(i.id) ?? i),
+        })),
+      };
+    }
+    case 'item:moved': {
+      if (!event.item) return board;
+      const item = event.item;
+      const target = item.sectionId;
+      const rest = board.sections.map((s) => ({
+        ...s,
+        items: s.items.filter((i) => i.id !== item.id),
+      }));
+      return {
+        ...board,
+        sections: rest.map((s) =>
+          s.id !== target
+            ? s
+            : {
+                ...s,
+                items: [...s.items, item].sort(
+                  (a, b) => a.position - b.position,
+                ),
+              },
+        ),
       };
     }
     case 'item:removed': {

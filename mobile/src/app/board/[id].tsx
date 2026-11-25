@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,275 +18,56 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import DraggableFlatList from 'react-native-draggable-flatlist';
 import type { Socket } from 'socket.io-client';
 import { UI_MESSAGES } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
 import { BoardComments } from '@/components/board-comments';
+import { BoardCanvas } from '@/components/board/board-canvas';
+import { StopSelectionBar } from '@/components/board/stop-selection-bar';
+import { StopActionSheet } from '@/components/board/stop-action-sheet';
+import { StopCard } from '@/components/board/stop-card';
 import { ItemFormModal } from '@/components/item-form-modal';
-import { Dissolve, Reveal } from '@/components/premium/motion';
 import { FloatingActionMenu, type FloatingAction } from '@/components/premium/floating-menu';
 import { GlassButton } from '@/components/premium/glass';
+import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
 import { Chip } from '@/components/ui/pill-button';
 import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
+import {
+  markConversationRead,
+  useLiveConversations,
+} from '@/hooks/use-live-conversations';
+import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import {
   applyBoardChange,
+  moveItemToSection,
+  normalizeBoard,
+  removeItem as removeItemFromBoard,
+  removeSection as removeSectionInBoard,
+  reorderSectionItems,
+  reorderSections as reorderSectionsInBoard,
+  setItemGeometry,
+  setSectionFrame,
+  upsertItem,
+} from '@/lib/board-cache';
+import { dayLabel, formatRange, mapsUrl, sectionDate, TYPE_META } from '@/lib/board-display';
+import {
+  itemMetadata,
   type BoardChangeEvent,
   type BoardDetail,
   type BoardItem,
-  type BoardItemType,
   type BoardPresenceEvent,
+  type BoardSection,
+  type BoardSectionFrame,
+  type CanvasNodePatch,
 } from '@/lib/board-types';
+import type { ConversationSummary, ReactionSummary } from '@/lib/types';
 import { getBoardSocket } from '@/lib/socket';
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-const TYPE_META: Record<BoardItemType, { icon: keyof typeof Ionicons.glyphMap; label: string }> = {
-  PLACE: { icon: 'location-outline', label: 'Place' },
-  RESTAURANT: { icon: 'restaurant-outline', label: 'Dining' },
-  HOTEL: { icon: 'bed-outline', label: 'Stay' },
-  ACTIVITY: { icon: 'sparkles-outline', label: 'Activity' },
-  NOTE: { icon: 'document-text-outline', label: 'Note' },
-  LINK: { icon: 'link-outline', label: 'Link' },
-  IMAGE: { icon: 'image-outline', label: 'Photo' },
-};
-
-/** Per-type badge tints — every stop type reads at a glance (image-3 style). */
-function typeTone(
-  type: BoardItemType,
-  theme: ReturnType<typeof useTheme>,
-): { bg: string; fg: string } {
-  switch (type) {
-    case 'PLACE':
-      return { bg: `${theme.info}1F`, fg: theme.info };
-    case 'RESTAURANT':
-      return { bg: `${theme.golden}1F`, fg: theme.golden };
-    case 'HOTEL':
-      return { bg: theme.primaryContainer, fg: theme.primaryDark };
-    case 'ACTIVITY':
-      return { bg: theme.tertiaryLight, fg: theme.tertiary };
-    default:
-      return { bg: theme.backgroundElement, fg: theme.textSecondary };
-  }
-}
-
-function formatTime(iso: string | null): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  const h = d.getHours();
-  const m = d.getMinutes();
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${hour12}:${String(m).padStart(2, '0')} ${ampm}`;
-}
-
-function dayLabel(index: number): string {
-  return `DAY ${String(index + 1).padStart(2, '0')}`;
-}
-
-/** "8 Days · Oct 5–12" from the board's start/end dates. */
-function formatRange(startISO: string | null, endISO: string | null): string | null {
-  if (!startISO || !endISO) return null;
-  const start = new Date(startISO);
-  const end = new Date(endISO);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
-  const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
-  if (days <= 0) return null;
-  const sameMonth = start.getMonth() === end.getMonth();
-  const range = sameMonth
-    ? `${MONTHS[start.getMonth()]} ${start.getDate()}–${end.getDate()}`
-    : `${MONTHS[start.getMonth()]} ${start.getDate()} – ${MONTHS[end.getMonth()]} ${end.getDate()}`;
-  return `${days} Days · ${range}`;
-}
-
-function sectionDate(startDateISO: string | null, index: number): string | null {
-  if (!startDateISO) return null;
-  const start = new Date(startDateISO);
-  if (Number.isNaN(start.getTime())) return null;
-  const d = new Date(start.getTime() + index * 86_400_000);
-  return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
-}
-
-function mapsUrl(lat: number, lng: number): string {
-  return Platform.select({
-    ios: `http://maps.apple.com/?daddr=${lat},${lng}`,
-    default: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
-  }) as string;
-}
-
-// ── Timeline item ─────────────────────────────────────────────────────────
-
-function TimelineItem({
-  item,
-  boardId,
-  sectionId,
-  canEdit,
-  isFirst,
-  isLast,
-  onDeleted,
-  onEdit,
-  onMove,
-}: {
-  item: BoardItem;
-  boardId: string;
-  sectionId: string;
-  canEdit: boolean;
-  isFirst: boolean;
-  isLast: boolean;
-  onDeleted: () => void;
-  onEdit: (item: BoardItem) => void;
-  onMove: (direction: -1 | 1) => void;
-}) {
-  const theme = useTheme();
-  const [deleting, setDeleting] = useState(false);
-  const [moving, setMoving] = useState(false);
-  const meta = TYPE_META[item.type] ?? TYPE_META.PLACE;
-  const tone = typeTone(item.type, theme);
-  const time = formatTime(item.date);
-
-  const handleDelete = () => {
-    Alert.alert('Delete item', `Delete "${item.title}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          setDeleting(true);
-          try {
-            await api.deleteItem(boardId, sectionId, item.id);
-            onDeleted();
-          } catch {
-            // silent
-          } finally {
-            setDeleting(false);
-          }
-        },
-      },
-    ]);
-  };
-
-  const handleMove = (direction: -1 | 1) => {
-    if (moving) return;
-    setMoving(true);
-    onMove(direction);
-    setTimeout(() => setMoving(false), 400);
-  };
-
-  return (
-    <View style={styles.timelineRow}>
-      {/* Time rail */}
-      <View style={styles.timeCol}>
-        <View style={[styles.dot, { backgroundColor: theme.primary, borderColor: theme.background }]} />
-        {!isLast ? <View style={[styles.line, { backgroundColor: theme.borderSubtle }]} /> : null}
-      </View>
-
-      {/* Card */}
-      <Reveal style={styles.itemCardWrap} delay={60}>
-        <View style={[styles.itemCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
-          {/* Badge row: stop type + scheduled time */}
-          <View style={styles.itemTopRow}>
-            <View style={[styles.typeBadge, { backgroundColor: tone.bg }]}>
-              <Ionicons name={meta.icon} size={11} color={tone.fg} />
-              <ThemedText style={[styles.typeBadgeText, { color: tone.fg }]}>
-                {meta.label}
-              </ThemedText>
-            </View>
-            {time ? (
-              <View style={[styles.timePill, { backgroundColor: theme.backgroundElement }]}>
-                <Ionicons name="time-outline" size={11} color={theme.textSecondary} />
-                <ThemedText style={[styles.typeBadgeText, { color: theme.textSecondary }]}>
-                  {time}
-                </ThemedText>
-              </View>
-            ) : null}
-          </View>
-
-          {/* Body: optional thumbnail + title/description */}
-          <View style={styles.itemBody}>
-            {item.imageUrl ? (
-              <Image
-                source={{ uri: item.imageUrl }}
-                style={[styles.itemThumb, { backgroundColor: theme.backgroundElement }]}
-                contentFit="cover"
-                transition={150}
-              />
-            ) : null}
-            <View style={styles.itemBodyText}>
-              <ThemedText type="smallBold" style={styles.itemTitle}>
-                {item.title}
-              </ThemedText>
-              {item.description ? (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.itemDescription}>
-                  {item.description}
-                </ThemedText>
-              ) : null}
-            </View>
-          </View>
-
-          {(item.url || (item.lat != null && item.lng != null)) && (
-            <View style={styles.chipRow}>
-              {item.url ? (
-                <Pressable
-                  onPress={() => void Linking.openURL(item.url!)}
-                  style={[styles.chip, { backgroundColor: theme.backgroundElement }]}
-                >
-                  <Ionicons name="open-outline" size={13} color={theme.text} />
-                  <ThemedText type="small" numberOfLines={1} style={styles.chipText}>
-                    Open link
-                  </ThemedText>
-                </Pressable>
-              ) : null}
-              {item.lat != null && item.lng != null ? (
-                <Pressable
-                  onPress={() => void Linking.openURL(mapsUrl(item.lat!, item.lng!))}
-                  style={[styles.chip, { backgroundColor: theme.backgroundElement }]}
-                >
-                  <Ionicons name="navigate-outline" size={13} color={theme.info} />
-                  <ThemedText type="small" style={[styles.chipText, { color: theme.info }]}>
-                    Map
-                  </ThemedText>
-                </Pressable>
-              ) : null}
-            </View>
-          )}
-
-          {canEdit ? (
-            <View style={[styles.itemActions, { borderTopColor: theme.borderSubtle }]}>
-              <Pressable onPress={() => onEdit(item)} hitSlop={6} style={[styles.actionTile, { backgroundColor: theme.backgroundElement }]}>
-                <Ionicons name="create-outline" size={14} color={theme.textSecondary} />
-              </Pressable>
-              <Pressable onPress={() => handleMove(-1)} disabled={isFirst || moving} hitSlop={6} style={[styles.actionTile, { backgroundColor: theme.backgroundElement }]}>
-                <Ionicons
-                  name="chevron-up"
-                  size={14}
-                  color={theme.textSecondary}
-                  style={isFirst ? { opacity: 0.35 } : undefined}
-                />
-              </Pressable>
-              <Pressable onPress={() => handleMove(1)} disabled={isLast || moving} hitSlop={6} style={[styles.actionTile, { backgroundColor: theme.backgroundElement }]}>
-                <Ionicons
-                  name="chevron-down"
-                  size={14}
-                  color={theme.textSecondary}
-                  style={isLast ? { opacity: 0.35 } : undefined}
-                />
-              </Pressable>
-              <View style={{ flex: 1 }} />
-              <Pressable onPress={handleDelete} disabled={deleting} hitSlop={6} style={[styles.actionTile, { backgroundColor: theme.backgroundElement }]}>
-                <Ionicons name="trash-outline" size={14} color={deleting ? theme.textSecondary : theme.danger} />
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
-      </Reveal>
-    </View>
-  );
-}
+import { useToastStore } from '@/lib/toast-store';
 
 // ── Add / rename section modal ────────────────────────────────────────────
 
@@ -338,6 +119,71 @@ function AddSectionModal({
             </Pressable>
             <Pressable onPress={handleAdd} style={[styles.modalPrimaryBtn, { backgroundColor: theme.primary }]}>
               <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>Add</ThemedText>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+// ── Day colour picker ─────────────────────────────────────────────────────
+
+const DAY_COLORS = ['#E86A4C', '#E8B34C', '#4C9A6A', '#4C7FE8', '#8C6AE8', '#D95C8A'];
+
+function SectionColorModal({
+  section,
+  onClose,
+  onPick,
+}: {
+  section: BoardSection;
+  onClose: () => void;
+  onPick: (color: string) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Modal visible transparent animationType="fade">
+      <Pressable style={styles.modalOverlay} onPress={onClose}>
+        <Pressable
+          style={[styles.modalCard, { backgroundColor: theme.background }]}
+          onPress={(e) => e.stopPropagation()}
+        >
+          <ThemedText type="subtitle">Day colour</ThemedText>
+          <View style={styles.swatchRow}>
+            {DAY_COLORS.map((color) => (
+              <Pressable
+                key={color}
+                onPress={() => onPick(color)}
+                accessibilityLabel={`Set day colour ${color}`}
+                style={[
+                  styles.swatch,
+                  { backgroundColor: color },
+                  section.color === color && {
+                    borderColor: theme.text,
+                    borderWidth: 3,
+                  },
+                ]}
+              />
+            ))}
+            <Pressable
+              onPress={() => onPick('')}
+              accessibilityLabel="Clear day colour"
+              style={[
+                styles.swatch,
+                {
+                  backgroundColor: theme.backgroundElement,
+                  borderColor: theme.borderSubtle,
+                },
+              ]}
+            >
+              <Ionicons name="close" size={16} color={theme.textSecondary} />
+            </Pressable>
+          </View>
+          <View style={styles.modalActions}>
+            <Pressable onPress={onClose} style={styles.modalCancelBtn}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Cancel
+              </ThemedText>
             </Pressable>
           </View>
         </Pressable>
@@ -473,20 +319,23 @@ function MembersModal({
 
 // ── Segmented tab bar ─────────────────────────────────────────────────────
 
-type TabKey = 'itinerary' | 'places' | 'map';
+type TabKey = 'itinerary' | 'canvas' | 'places' | 'map';
 
 function SegmentedTabs({
   value,
   onChange,
   counts,
+  showCanvas,
 }: {
   value: TabKey;
   onChange: (k: TabKey) => void;
   counts: { places: number };
+  showCanvas: boolean;
 }) {
   const theme = useTheme();
   const tabs: { key: TabKey; label: string }[] = [
     { key: 'itinerary', label: 'Itinerary' },
+    ...(showCanvas ? [{ key: 'canvas' as const, label: 'Canvas' }] : []),
     { key: 'places', label: `Places (${counts.places})` },
     { key: 'map', label: 'Map' },
   ];
@@ -515,11 +364,26 @@ function SegmentedTabs({
 
 // ── Main board detail screen ───────────────────────────────────────────────
 
+/** One row of the single itinerary list: a day header or a stop. */
+/** `?day=N` → a single-day filter (null = show every day). */
+function parseDayParam(dayParam: string | undefined): number | null {
+  const parsed = Number(dayParam);
+  return dayParam != null && Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+type EditorRow =
+  | { kind: 'day'; key: string; section: BoardSection; index: number }
+  | { kind: 'item'; key: string; item: BoardItem; sectionId: string; isLast: boolean };
+
 export default function BoardDetailScreen() {
+  const showToast = useToastStore((s) => s.showToast);
   const theme = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, day: dayParam } = useLocalSearchParams<{
+    id: string;
+    day?: string;
+  }>();
 
   const query = useQuery({
     queryKey: ['board', id],
@@ -527,28 +391,58 @@ export default function BoardDetailScreen() {
     enabled: Boolean(id),
   });
 
-  const [live, setLive] = useState<BoardDetail | null>(null);
   const [joined, setJoined] = useState(false);
   const [editors, setEditors] = useState<string[]>([]);
   const [deleted, setDeleted] = useState(false);
   const [showAddSection, setShowAddSection] = useState(false);
+  /** Where a new day goes: null = append, otherwise insert after this index. */
+  const [insertAfter, setInsertAfter] = useState<number | null>(null);
+  /** Collapsed day ids — a long itinerary stays readable on a phone. */
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
+    new Set(),
+  );
+  const [colorSection, setColorSection] = useState<BoardSection | null>(null);
   const [tab, setTab] = useState<TabKey>('itinerary');
   // Day selector (image-3 style): null = all days, otherwise a single day.
-  const [dayFilter, setDayFilter] = useState<number | null>(null);
+  // `?day=N` (from the board map) opens the board on that day.
+  const [dayFilter, setDayFilter] = useState<number | null>(() => parseDayParam(dayParam));
+  // A fresh `?day=N` (from the board map) retargets the filter. Adjusting during
+  // render is atomic for that navigation, where an effect would render the
+  // previous day first.
+  const [lastDayParam, setLastDayParam] = useState(dayParam);
+  if (dayParam !== lastDayParam) {
+    setLastDayParam(dayParam);
+    setDayFilter(parseDayParam(dayParam));
+  }
   const [itemModal, setItemModal] = useState<
     { mode: 'create'; sectionId: string } | { mode: 'edit'; sectionId: string; item: BoardItem } | null
   >(null);
   const [showMembers, setShowMembers] = useState(false);
+  /** Multi-select of stops for bulk move/copy/delete (EDITOR_V2_PLAN.md Phase 4.4). */
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [chatOpening, setChatOpening] = useState(false);
   const [renameSection, setRenameSection] = useState<{ id: string; title: string } | null>(null);
+  const [actionItem, setActionItem] = useState<BoardItem | null>(null);
 
-  const board = live ?? query.data;
-  const boardRef = useRef<BoardDetail | null>(null);
-  useEffect(() => {
-    boardRef.current = board ?? null;
-  }, [board]);
+  // The query cache is the only client copy of the board (no shadow `live`
+  // state): optimistic edits and socket events patch the same object.
+  const board = query.data;
+  const boardKey = useMemo(() => ['board', id] as const, [id]);
 
   const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
+
+  const patchBoard = (update: (current: BoardDetail) => BoardDetail) => {
+    queryClient.setQueryData<BoardDetail>(boardKey, (current) =>
+      current ? update(current) : current,
+    );
+  };
+
+  /** Surface an error and let the next fetch heal the optimistic patch. */
+  const rollback = (message: string) => {
+    showToast(message, 'error');
+    void queryClient.invalidateQueries({ queryKey: boardKey });
+  };
 
   // Members feed both the hero avatar stack and the members modal (shared key).
   const membersQuery = useQuery({
@@ -558,9 +452,33 @@ export default function BoardDetailScreen() {
   });
   const members = membersQuery.data ?? [];
 
+  // Trip room unread: the board conversation lives in the shared conversation
+  // list, which the live hook keeps current while this screen is open.
+  const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
+  useLiveConversations(meQuery.data?.user.id);
+  const conversationsQuery = useQuery({
+    queryKey: ['conversations'],
+    queryFn: api.getConversations,
+    enabled: Boolean(id),
+  });
+  const boardChatUnread =
+    conversationsQuery.data?.find(
+      (conv) => conv.type === 'BOARD' && conv.boardId === id,
+    )?.unreadCount ?? 0;
+
   const mappedItems =
     board?.sections.flatMap((section) => section.items.filter((i) => i.lat != null && i.lng != null)) ?? [];
-  const allItems = board?.sections.flatMap((s) => s.items) ?? [];
+  const allItems = useMemo(
+    () => board?.sections.flatMap((section) => section.items) ?? [],
+    [board],
+  );
+  const allItemIds = useMemo(() => allItems.map((item) => item.id), [allItems]);
+  const itemReactionsQuery = useReactionsMap('ITEM', allItemIds);
+  const itemReactions = itemReactionsQuery.data ?? {};
+  const boardReactionsQuery = useReactionsMap('BOARD', board ? [board.id] : []);
+  const boardReactions = boardReactionsQuery.data ?? {};
+  const toggleItemReaction = useToggleReaction('ITEM');
+  const toggleBoardReaction = useToggleReaction('BOARD');
 
   const [likeOverride, setLikeOverride] = useState<{ liked: boolean; count: number } | null>(null);
   const [saveOverride, setSaveOverride] = useState<{ saved: boolean; count: number } | null>(null);
@@ -628,10 +546,18 @@ export default function BoardDetailScreen() {
 
   const handleShare = async () => {
     if (!board) return;
+    const webBase = (
+      process.env.EXPO_PUBLIC_WEB_URL ?? 'https://travel-board.app'
+    ).replace(/\/$/, '');
+    const link = `${webBase}/boards/${board.id}`;
     try {
-      await Share.share({ message: `${board.title} — Travel Board` });
+      await Share.share({
+        title: board.title,
+        message: `${board.title} — Travel Board\n${link}`,
+        url: link,
+      });
     } catch {
-      // silent
+      // Dismissing the native share sheet rejects on iOS — expected, not an error.
     }
   };
 
@@ -646,23 +572,110 @@ export default function BoardDetailScreen() {
           try {
             await api.deleteBoard(board.id);
             router.back();
-          } catch {
-            // silent
+          } catch (err) {
+            showToast(
+              err instanceof ApiError
+                ? err.message
+                : UI_MESSAGES.BOARDS.DELETE_FAILED,
+              'error',
+            );
           }
         },
       },
     ]);
   };
 
+  /** Tick a checklist row in place; the cache updates before the PATCH. */
+  const handleToggleChecklist = (item: BoardItem, entryId: string) => {
+    const meta = itemMetadata(item, 'CHECKLIST');
+    if (!meta || !board) return;
+    const nextMeta = {
+      ...meta,
+      items: meta.items.map((entry) =>
+        entry.id === entryId ? { ...entry, done: !entry.done } : entry,
+      ),
+    };
+    patchBoard((current) => upsertItem(current, { ...item, metadata: nextMeta }));
+    api
+      .updateItem(board.id, item.sectionId, item.id, { metadata: nextMeta })
+      .catch((err: Error) => {
+        patchBoard((current) => upsertItem(current, item));
+        showToast(
+          err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_ITEM_FAILED,
+          'error',
+        );
+      });
+  };
+
+  /**
+   * Append a day, or insert one after `insertAfter` (Phase 4.2 "insert day
+   * before/after"). Insertion creates at the right index, then renumbers the
+   * whole list through the existing reorder endpoint.
+   */
   const handleAddSection = async (title: string) => {
     if (!board) return;
+    const at =
+      insertAfter === null
+        ? board.sections.length
+        : Math.min(insertAfter + 1, board.sections.length);
     try {
-      await api.createSection(board.id, title);
-      query.refetch();
+      const section = await api.createSection(board.id, title, at);
+      const created: BoardSection = {
+        ...section,
+        boardId: board.id,
+        color: section.color ?? null,
+        createdAt: section.createdAt ?? new Date().toISOString(),
+        items: [],
+      };
+      const ordered = [...board.sections];
+      ordered.splice(at, 0, created);
+      patchBoard((current) =>
+        normalizeBoard({ ...current, sections: ordered }),
+      );
       setDayFilter(null);
-    } catch {
-      // silent
+      if (at !== board.sections.length) {
+        await api.reorderSections(
+          board.id,
+          ordered.map((row) => row.id),
+        );
+      }
+    } catch (err) {
+      rollback(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
+    } finally {
+      setInsertAfter(null);
     }
+  };
+
+  /** Tint a day header (`#RRGGBB`), or clear it with an empty value. */
+  const handleSectionColor = async (section: BoardSection, color: string) => {
+    if (!board) return;
+    setColorSection(null);
+    patchBoard((current) =>
+      normalizeBoard({
+        ...current,
+        sections: current.sections.map((row) =>
+          row.id === section.id ? { ...row, color: color || null } : row,
+        ),
+      }),
+    );
+    try {
+      await api.updateSection(board.id, section.id, { color });
+    } catch (err) {
+      rollback(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
+    }
+  };
+
+  const toggleSectionCollapsed = (sectionId: string) => {
+    setCollapsedSections((current) => {
+      const next = new Set(current);
+      if (next.has(sectionId)) next.delete(sectionId);
+      else next.add(sectionId);
+      return next;
+    });
   };
 
   const handleOpenChat = async () => {
@@ -670,9 +683,21 @@ export default function BoardDetailScreen() {
     setChatOpening(true);
     try {
       const conv = await api.getBoardConversation(board.id);
+      // Reading here clears the badge immediately; the chat screen confirms it
+      // server-side and broadcasts the read to the other members.
+      queryClient.setQueryData<ConversationSummary[]>(
+        ['conversations'],
+        (current) =>
+          current ? markConversationRead(current, conv.id) : current,
+      );
       router.push(`/chat/${conv.id}`);
-    } catch {
-      // silent
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.COMMON.GENERIC_ERROR,
+        'error',
+      );
     } finally {
       setChatOpening(false);
     }
@@ -680,12 +705,21 @@ export default function BoardDetailScreen() {
 
   const handleRenameSection = async (title: string) => {
     if (!board || !renameSection || !title.trim()) return;
+    const sectionId = renameSection.id;
+    const nextTitle = title.trim();
+    setRenameSection(null);
+    patchBoard((current) => ({
+      ...current,
+      sections: current.sections.map((section) =>
+        section.id === sectionId ? { ...section, title: nextTitle } : section,
+      ),
+    }));
     try {
-      await api.updateSection(board.id, renameSection.id, { title: title.trim() });
-      setRenameSection(null);
-      query.refetch();
-    } catch {
-      // silent
+      await api.updateSection(board.id, sectionId, { title: nextTitle });
+    } catch (err) {
+      rollback(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
     }
   };
 
@@ -697,35 +731,196 @@ export default function BoardDetailScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
+          const boardId = board.id;
+          patchBoard((current) => removeSectionInBoard(current, sectionId));
+          setDayFilter(null);
           try {
-            await api.deleteSection(board.id, sectionId);
-            query.refetch();
-            setDayFilter(null);
-          } catch {
-            // silent
+            await api.deleteSection(boardId, sectionId);
+          } catch (err) {
+            rollback(
+              err instanceof ApiError
+                ? err.message
+                : UI_MESSAGES.BOARDS.DELETE_FAILED,
+            );
           }
         },
       },
     ]);
   };
 
-  const handleMoveSection = async (sectionId: string, direction: -1 | 1) => {
+  /** Persist section ordering — drag end and the up/down controls share it. */
+  const handleReorderSections = async (orderedSectionIds: string[]) => {
+    if (!board) return;
+    patchBoard((current) => reorderSectionsInBoard(current, orderedSectionIds));
+    setDayFilter(null);
+    try {
+      await api.reorderSections(board.id, orderedSectionIds);
+    } catch (err) {
+      rollback(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
+    }
+  };
+
+  const handleMoveSection = (sectionId: string, direction: -1 | 1) => {
     if (!board) return;
     const ids = board.sections.map((s) => s.id);
     const index = ids.indexOf(sectionId);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= ids.length) return;
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
+    void handleReorderSections(ids);
+  };
+
+  /** Persist a section's ordering — drag end and the up/down controls share it. */
+  const handleReorderItems = async (
+    sectionId: string,
+    orderedItemIds: string[],
+  ) => {
+    if (!board) return;
+    patchBoard((current) =>
+      reorderSectionItems(current, sectionId, orderedItemIds),
+    );
     try {
-      await api.reorderSections(board.id, ids);
-      query.refetch();
-      setDayFilter(null);
-    } catch {
-      // silent
+      await api.reorderItems(board.id, sectionId, orderedItemIds);
+    } catch (err) {
+      rollback(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
     }
   };
 
-  const handleMoveItem = async (sectionId: string, itemId: string, direction: -1 | 1) => {
+  /** Cross-day move from the action sheet or a drag across a day header. */
+  const handleMoveItemToDay = async (
+    item: BoardItem,
+    toSectionId: string,
+    position?: number,
+  ) => {
+    if (!board) return;
+    const target = board.sections.find((section) => section.id === toSectionId);
+    if (!target || target.id === item.sectionId) return;
+    const slot = position ?? target.items.length;
+    patchBoard((current) =>
+      moveItemToSection(current, item.id, toSectionId, slot),
+    );
+    try {
+      await api.moveItem(board.id, item.id, toSectionId, slot);
+    } catch (err) {
+      rollback(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
+    }
+  };
+
+  /** Apply the row the item modal just created/updated (no refetch). */
+  const handleSavedItem = (saved: BoardItem) => {
+    patchBoard((current) => upsertItem(current, saved));
+  };
+
+  /**
+   * Canvas gesture end — every node the gesture touched is patched locally and
+   * persisted in one batch request, so a multi-node move is a single write and
+   * the server emits one `canvas:nodes` broadcast.
+   */
+  const handleCanvasNodes = async (patches: CanvasNodePatch[]) => {
+    if (!board || patches.length === 0) return;
+    const bodies = patches.map((patch) => ({
+      id: patch.id,
+      ...(patch.x !== undefined ? { canvasX: patch.x } : {}),
+      ...(patch.y !== undefined ? { canvasY: patch.y } : {}),
+      ...(patch.w !== undefined ? { canvasW: patch.w } : {}),
+      ...(patch.h !== undefined ? { canvasH: patch.h } : {}),
+      ...(patch.rotation !== undefined ? { rotation: patch.rotation } : {}),
+      ...(patch.zIndex !== undefined ? { zIndex: patch.zIndex } : {}),
+    }));
+    patchBoard((current) =>
+      bodies.reduce(
+        (next, body) => setItemGeometry(next, body.id, body),
+        current,
+      ),
+    );
+    try {
+      await api.updateCanvasNodes(board.id, patches);
+    } catch (err) {
+      rollback(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
+    }
+  };
+
+  /** Day frame moved on the canvas — its stops move with it (one batch above). */
+  const handleCanvasFrame = async (
+    sectionId: string,
+    frame: BoardSectionFrame,
+  ) => {
+    if (!board) return;
+    patchBoard((current) => setSectionFrame(current, sectionId, frame));
+    try {
+      await api.updateSectionFrame(board.id, sectionId, frame);
+    } catch (err) {
+      rollback(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
+    }
+  };
+
+  /** Duplicate a stop next to its original (canvas toolbar). */
+  const handleDuplicateItem = async (item: BoardItem) => {
+    if (!board) return;
+    try {
+      const copy = await api.createItem(board.id, item.sectionId, {
+        type: item.type,
+        title: `${item.title} (copy)`,
+        description: item.description ?? undefined,
+        imageUrl: item.imageUrl ?? undefined,
+        url: item.url ?? undefined,
+        placeId: item.placeId ?? undefined,
+        lat: item.lat ?? undefined,
+        lng: item.lng ?? undefined,
+        startTime: item.startTime ?? undefined,
+        position: item.position + 1,
+        canvasX: item.canvasX != null ? item.canvasX + 24 : undefined,
+        canvasY: item.canvasY != null ? item.canvasY + 24 : undefined,
+        canvasW: item.canvasW ?? undefined,
+        canvasH: item.canvasH ?? undefined,
+        rotation: item.rotation,
+        zIndex: item.zIndex + 1,
+        metadata: item.metadata ?? undefined,
+      });
+      patchBoard((current) => upsertItem(current, copy));
+      showToast('Stop duplicated', 'success');
+    } catch (err) {
+      rollback(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
+      );
+    }
+  };
+
+  const handleDeleteItem = (item: BoardItem) => {
+    if (!board) return;
+    Alert.alert('Delete stop', `Delete "${item.title}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          const boardId = board.id;
+          patchBoard((current) => removeItemFromBoard(current, item.id));
+          try {
+            await api.deleteItem(boardId, item.sectionId, item.id);
+          } catch (err) {
+            rollback(
+              err instanceof ApiError
+                ? err.message
+                : UI_MESSAGES.BOARDS.DELETE_FAILED,
+            );
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleMoveItem = (sectionId: string, itemId: string, direction: -1 | 1) => {
     if (!board) return;
     const section = board.sections.find((s) => s.id === sectionId);
     if (!section) return;
@@ -734,12 +929,7 @@ export default function BoardDetailScreen() {
     const target = index + direction;
     if (index < 0 || target < 0 || target >= ids.length) return;
     [ids[index], ids[target]] = [ids[target]!, ids[index]!];
-    try {
-      await api.reorderItems(board.id, sectionId, ids);
-      query.refetch();
-    } catch {
-      // silent
-    }
+    void handleReorderItems(sectionId, ids);
   };
 
   /** Quick-add a stop: into the given (or first) section, creating a day if none. */
@@ -751,6 +941,62 @@ export default function BoardDetailScreen() {
     }
     setItemModal({ mode: 'create', sectionId: board.sections[0]!.id });
   };
+
+  /** Toggle one stop in the multi-select set. */
+  const toggleSelect = useCallback((item: BoardItem) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(item.id)) next.delete(item.id);
+      else next.add(item.id);
+      return next;
+    });
+  }, []);
+
+  /** Leave multi-select and drop the selection. */
+  const exitSelectMode = useCallback(() => {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }, []);
+
+  /**
+   * Bulk move/copy the selected stops into one day. One request, one
+   * transaction, one broadcast — then the board refetches so every day is
+   * gapless again.
+   */
+  const runBatchMove = useCallback(
+    async (sectionId: string, mode: 'move' | 'copy') => {
+      if (!board) return;
+      const ids = [...selectedIds];
+      if (ids.length === 0) return;
+      const entries = ids.map((itemId) => ({ itemId, sectionId }));
+      try {
+        await api.batchMoveItems(board.id, mode === 'move' ? { moves: entries } : { copies: entries });
+        await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+        exitSelectMode();
+      } catch {
+        showToast(UI_MESSAGES.BOARDS.BATCH_MOVE_FAILED, 'error');
+      }
+    },
+    [board, selectedIds, queryClient, exitSelectMode, showToast],
+  );
+
+  /** Delete every selected stop (one request per stop — no bulk delete endpoint). */
+  const runBatchDelete = useCallback(async () => {
+    if (!board) return;
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    const sectionOf = new Map(
+      board.sections.flatMap((section) => section.items.map((item) => [item.id, section.id] as const)),
+    );
+    await Promise.all(
+      ids.map((itemId) => {
+        const sectionId = sectionOf.get(itemId);
+        return sectionId ? api.deleteItem(board.id, sectionId, itemId) : Promise.resolve();
+      }),
+    );
+    await queryClient.invalidateQueries({ queryKey: ['board', board.id] });
+    exitSelectMode();
+  }, [board, selectedIds, queryClient, exitSelectMode]);
 
   // Realtime
   const liveRef = useRef<{ socket: Socket; handlers: { event: string; remove: () => void }[] } | null>(null);
@@ -772,25 +1018,55 @@ export default function BoardDetailScreen() {
             return;
           }
           if (event.type === 'board:updated') {
-            void query.refetch();
+            void queryClient.invalidateQueries({ queryKey: ['board', event.boardId] });
             return;
           }
-          setLive((prev) => {
-            const base = prev ?? boardRef.current;
-            return base ? applyBoardChange(base, event) : base;
-          });
+          if (event.type === 'items:moved') {
+            // A bulk move/copy touches many rows at once — one refetch keeps
+            // every day gapless instead of patching rows one by one.
+            void queryClient.invalidateQueries({ queryKey: ['board', event.boardId] });
+            return;
+          }
+          queryClient.setQueryData<BoardDetail>(
+            ['board', event.boardId],
+            (current) => (current ? applyBoardChange(current, event) : current),
+          );
         };
         const onPresence = (payload: BoardPresenceEvent) => {
           setEditors(payload.activeUserIds);
         };
 
+        const onReaction = (payload: {
+          targetType: string;
+          targetId: string;
+          counts: { emoji: string; count: number }[];
+        }) => {
+          if (payload.targetType === 'MESSAGE') return;
+          queryClient.setQueriesData<Record<string, ReactionSummary>>(
+            { queryKey: ['reactions'] },
+            (current) =>
+              current && current[payload.targetId]
+                ? {
+                    ...current,
+                    [payload.targetId]: {
+                      counts: payload.counts,
+                      // Counts are shared; `mine` stays viewer-local.
+                      mine: current[payload.targetId]!.mine,
+                    },
+                  }
+                : current,
+          );
+        };
+
         socket.on('board:change', onChange);
         socket.on('board:presence', onPresence);
+        socket.on('reaction:changed', onReaction);
         liveRef.current = {
           socket,
           handlers: [
             { event: 'board:change', remove: () => socket.off('board:change', onChange) },
             { event: 'board:presence', remove: () => socket.off('board:presence', onPresence) },
+            { event: 'reaction:changed', remove: () => socket.off('reaction:changed', onReaction) },
           ],
         };
       })
@@ -807,6 +1083,13 @@ export default function BoardDetailScreen() {
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const notFound = query.error instanceof ApiError && query.error.status === 404;
+  const actionSection = actionItem
+    ? board?.sections.find((section) => section.id === actionItem.sectionId)
+    : undefined;
+  const actionIndex =
+    actionItem && actionSection
+      ? actionSection.items.findIndex((item) => item.id === actionItem.id)
+      : -1;
   const dateRange = board ? formatRange(board.startDate, board.endDate) : null;
   // Ignore a stale filter (e.g. days were deleted while one was selected).
   const safeDayFilter =
@@ -819,14 +1102,20 @@ export default function BoardDetailScreen() {
       ? [
           { key: 'add', icon: 'add' as const, label: 'Add stop', onPress: handleQuickAddItem },
           { key: 'day', icon: 'sunny-outline' as const, label: 'Add day', onPress: () => setShowAddSection(true) },
+          {
+            key: 'select',
+            icon: 'checkmark-circle-outline' as const,
+            label: UI_MESSAGES.BOARDS.SELECT_STOPS,
+            onPress: () => setSelectMode(true),
+          },
           { key: 'members', icon: 'people-outline' as const, label: 'Members', onPress: () => setShowMembers(true) },
-          { key: 'chat', icon: 'chatbubble-outline' as const, label: 'Board chat', onPress: () => void handleOpenChat() },
+          { key: 'chat', icon: 'chatbubble-outline' as const, label: 'Board chat', badge: boardChatUnread, onPress: () => void handleOpenChat() },
           { key: 'edit', icon: 'create-outline' as const, label: 'Edit board', onPress: () => router.push({ pathname: '/board/edit', params: { id: board.id } }) },
           { key: 'delete', icon: 'trash-outline' as const, label: 'Delete board', onPress: handleDeleteBoard, danger: true },
         ]
       : board.role
         ? [
-            { key: 'chat', icon: 'chatbubble-outline' as const, label: 'Board chat', onPress: () => void handleOpenChat() },
+            { key: 'chat', icon: 'chatbubble-outline' as const, label: 'Board chat', badge: boardChatUnread, onPress: () => void handleOpenChat() },
             { key: 'members', icon: 'people-outline' as const, label: 'Members', onPress: () => setShowMembers(true) },
             { key: 'save', icon: saved ? 'bookmark' : 'bookmark-outline' as const, label: saved ? 'Unsave' : 'Save', onPress: handleSave },
           ]
@@ -835,6 +1124,262 @@ export default function BoardDetailScreen() {
             { key: 'save', icon: saved ? 'bookmark' : 'bookmark-outline' as const, label: saved ? 'Unsave' : 'Save', onPress: handleSave },
             { key: 'share', icon: 'share-outline' as const, label: 'Share', onPress: () => void handleShare() },
           ];
+
+  const editorRows: EditorRow[] = useMemo(
+    () =>
+      !board
+        ? []
+        : board.sections
+            .map((section, index) => ({ section, index }))
+            .filter(({ index }) => safeDayFilter === null || index === safeDayFilter)
+            .flatMap(({ section, index }) => {
+              const rows: EditorRow[] = [
+                { kind: 'day', key: `day-${section.id}`, section, index },
+              ];
+              // A collapsed day contributes only its header to the drag list.
+              if (collapsedSections.has(section.id)) return rows;
+              rows.push(
+                ...section.items.map((item, itemIndex) => ({
+                  kind: 'item' as const,
+                  key: item.id,
+                  item,
+                  sectionId: section.id,
+                  isLast: itemIndex === section.items.length - 1,
+                })),
+              );
+              return rows;
+            }),
+    [board, safeDayFilter, collapsedSections],
+  );
+
+  /**
+   * One list, one scroll owner. A stop dropped past a day header moves to that
+   * day via PATCH /boards/:id/items/:itemId/move; a drop inside its own day is
+   * a plain reorder. Both patch the cache before the request is sent.
+   */
+  const handleDragEnd = ({ data, to }: { data: EditorRow[]; to: number }) => {
+    if (!board) return;
+    const dragged = data[to];
+    if (!dragged) return;
+
+    // Day headers are draggable too: reorder them by their own order in the
+    // dropped list, then let the day's stops follow their header.
+    if (dragged.kind === 'day') {
+      const sectionIds = data
+        .filter((row): row is Extract<EditorRow, { kind: 'day' }> => row.kind === 'day')
+        .map((row) => row.section.id);
+      const current = board.sections.map((section) => section.id);
+      if (sectionIds.length > 1 && sectionIds.join() !== current.join()) {
+        void handleReorderSections(sectionIds);
+      }
+      return;
+    }
+
+    let target: Extract<EditorRow, { kind: 'day' }> | null = null;
+    for (let cursor = to; cursor >= 0; cursor -= 1) {
+      const row = data[cursor];
+      if (row?.kind === 'day') {
+        target = row;
+        break;
+      }
+    }
+    if (!target) return;
+
+    const targetId = target.section.id;
+    const ordered = data
+      .filter(
+        (row): row is Extract<EditorRow, { kind: 'item' }> =>
+          row.kind === 'item' && row.sectionId === targetId,
+      )
+      .map((row) => row.item.id);
+
+    if (dragged.sectionId === targetId) {
+      const current = target.section.items.map((item) => item.id);
+      if (ordered.join() !== current.join()) {
+        void handleReorderItems(targetId, ordered);
+      }
+    } else {
+      const position = Math.max(0, ordered.indexOf(dragged.item.id));
+      void handleMoveItemToDay(dragged.item, targetId, position);
+    }
+  };
+
+  const header = board ? (
+    <>
+      {/* ── Hero ── */}
+      <View style={[styles.hero, { backgroundColor: theme.backgroundElement }]}>
+        {board.coverImageUrl ? (
+          <Image source={{ uri: board.coverImageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.primary }]} />
+        )}
+        <View style={[styles.heroScrim, { backgroundColor: 'rgba(0,0,0,0.12)' }]} />
+        <View style={[styles.heroScrimLower, { backgroundColor: 'rgba(0,0,0,0.34)' }]} />
+        <View style={[styles.heroScrimBase, { backgroundColor: 'rgba(0,0,0,0.52)' }]} />
+
+        {/* Top controls */}
+        <View style={styles.heroControls}>
+          <GlassButton onPress={() => router.back()} accessibilityLabel="Go back">
+            <Ionicons name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'} size={22} color={theme.text} />
+          </GlassButton>
+          <View style={styles.heroRightControls}>
+            <Pressable onPress={() => (canEdit ? setShowMembers(true) : void handleShare())}>
+              <View style={styles.avatarStack}>
+                <Avatar uri={board.owner.avatarUrl} name={board.owner.name} size={30} />
+                {members.slice(0, 3).map((m, i) => (
+                  <View key={m.userId} style={[styles.stackOverlap, { marginLeft: -10, zIndex: 10 - i }]}>
+                    <Avatar uri={m.user.avatarUrl} name={m.user.name} size={30} online />
+                  </View>
+                ))}
+              </View>
+            </Pressable>
+            <GlassButton onPress={() => void handleShare()} accessibilityLabel="Share board">
+              <Ionicons name="share-outline" size={20} color={theme.text} />
+            </GlassButton>
+          </View>
+        </View>
+
+        {/* Title block */}
+        <View style={styles.heroBody}>
+          <View style={styles.badgeRow}>
+            {joined ? (
+              <View style={[styles.pill, { backgroundColor: 'rgba(14,116,83,0.9)' }]}>
+                <View style={styles.liveDot} />
+                <ThemedText type="smallBold" style={styles.pillTextOn}>
+                  {editors.length > 0 ? `Live · ${editors.length + 1} viewing` : 'Live'}
+                </ThemedText>
+              </View>
+            ) : null}
+            {dateRange ? (
+              <View style={[styles.pill, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
+                <Ionicons name="calendar-outline" size={12} color="#fff" />
+                <ThemedText type="smallBold" style={styles.pillTextOn}>{dateRange}</ThemedText>
+              </View>
+            ) : null}
+            {board.boardType === 'ITINERARY' ? (
+              <View style={[styles.pill, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
+                <Ionicons name="map-outline" size={12} color="#fff" />
+                <ThemedText type="smallBold" style={styles.pillTextOn}>Itinerary</ThemedText>
+              </View>
+            ) : null}
+          </View>
+
+          <ThemedText style={styles.heroTitle}>{deleted ? 'Board' : board.title}</ThemedText>
+
+          <Pressable style={styles.breadcrumb} onPress={() => router.push(`/user/${board.owner.id}`)}>
+            {board.destination ? (
+              <>
+                <Ionicons name="location-outline" size={14} color="rgba(255,255,255,0.9)" />
+                <ThemedText type="small" style={styles.breadcrumbText}>{board.destination}</ThemedText>
+                <ThemedText type="small" style={styles.breadcrumbSep}>·</ThemedText>
+              </>
+            ) : null}
+            <ThemedText type="small" style={styles.breadcrumbText}>
+              Curated by {board.owner.name.split(' ')[0]}
+            </ThemedText>
+          </Pressable>
+        </View>
+      </View>
+
+      {deleted ? (
+        <View style={styles.deletedCard}>
+          <ThemedText type="subtitle">This board was deleted</ThemedText>
+          <ThemedText themeColor="textSecondary" style={styles.centerText}>
+            It was removed by a collaborator while you were viewing it.
+          </ThemedText>
+        </View>
+      ) : (
+        <>
+          {/* ── Stats + like/save row ── */}
+          <View style={[styles.statStrip, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }, Shadows.card]}>
+            <Pressable onPress={handleLike} disabled={likePending} style={styles.statBtn}>
+              <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={liked ? theme.danger : theme.textSecondary} />
+              <ThemedText type="smallBold" themeColor={likeCount ? 'text' : 'textSecondary'}>{likeCount}</ThemedText>
+            </Pressable>
+            <View style={[styles.statDivider, { backgroundColor: theme.borderSubtle }]} />
+            <Pressable onPress={handleSave} disabled={savePending} style={styles.statBtn}>
+              <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={16} color={saved ? theme.golden : theme.textSecondary} />
+              <ThemedText type="smallBold" themeColor={saveCount ? 'text' : 'textSecondary'}>{saveCount}</ThemedText>
+            </Pressable>
+            <View style={[styles.statDivider, { backgroundColor: theme.borderSubtle }]} />
+            <View style={styles.statBtn}>
+              <Ionicons name="cube-outline" size={15} color={theme.textSecondary} />
+              <ThemedText type="smallBold" themeColor="textSecondary">{board.itemCount}</ThemedText>
+            </View>
+            <View style={[styles.statDivider, { backgroundColor: theme.borderSubtle }]} />
+            <View style={styles.statBtn}>
+              <Ionicons name="people-outline" size={15} color={theme.textSecondary} />
+              <ThemedText type="smallBold" themeColor="textSecondary">{board.memberCount}</ThemedText>
+            </View>
+          </View>
+
+          <View style={styles.boardReactionRow}>
+            <ReactionBar
+              summary={boardReactions[board.id]}
+              onReact={(emoji) =>
+                toggleBoardReaction.mutate({ targetId: board.id, emoji })
+              }
+              targetType="BOARD"
+              targetId={board.id}
+            />
+          </View>
+
+          {board.description ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.description}>
+              {board.description}
+            </ThemedText>
+          ) : null}
+
+          {/* ── Tabs ── */}
+          <SegmentedTabs
+            value={tab}
+            onChange={setTab}
+            counts={{ places: allItems.length }}
+            showCanvas={board.boardType === 'FREEFORM'}
+          />
+
+          {/* Day selector — filters the same single list, no second scroll view. */}
+          {tab === 'itinerary' && board.sections.length > 0 ? (
+            <View style={styles.dayChipWrap}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayChipRow}>
+                <Chip label="All Days" active={safeDayFilter === null} onPress={() => setDayFilter(null)} />
+                {board.sections.map((section, i) => (
+                  <Chip
+                    key={section.id}
+                    label={`Day ${i + 1}`}
+                    active={safeDayFilter === i}
+                    onPress={() => setDayFilter(i)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+        </>
+      )}
+    </>
+  ) : null;
+
+  const footer = board && !deleted ? (
+    <View>
+      {board.sections.length === 0 ? (
+        <View style={[styles.emptyCard, { borderColor: theme.borderSubtle }]}>
+          <Ionicons name="calendar-outline" size={28} color={theme.textSecondary} />
+          <ThemedText themeColor="textSecondary" style={styles.centerText}>
+            No days yet. {canEdit ? 'Tap “Add day” to start planning.' : ''}
+          </ThemedText>
+        </View>
+      ) : canEdit ? (
+        <Pressable
+          onPress={() => setShowAddSection(true)}
+          style={[styles.addDayBtn, styles.addDayBtnInline, { borderColor: theme.primary }]}
+        >
+          <Ionicons name="add" size={18} color={theme.primary} />
+          <ThemedText type="smallBold" style={{ color: theme.primary }}>Add another day</ThemedText>
+        </Pressable>
+      ) : null}
+      <BoardComments boardId={board.id} />
+    </View>
+  ) : null;
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
@@ -863,320 +1408,349 @@ export default function BoardDetailScreen() {
             </Pressable>
           </View>
         ) : board ? (
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            {/* ── Hero ── */}
-            <View style={[styles.hero, { backgroundColor: theme.backgroundElement }]}>
-              {board.coverImageUrl ? (
-                <Image source={{ uri: board.coverImageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
-              ) : (
-                <Dissolve style={StyleSheet.absoluteFill} color={theme.primary} />
-              )}
-              <View style={[styles.heroScrim, { backgroundColor: 'rgba(0,0,0,0.12)' }]} />
-              <View style={[styles.heroScrimLower, { backgroundColor: 'rgba(0,0,0,0.34)' }]} />
-              <View style={[styles.heroScrimBase, { backgroundColor: 'rgba(0,0,0,0.52)' }]} />
-
-              {/* Top controls */}
-              <View style={styles.heroControls}>
-                <GlassButton onPress={() => router.back()} accessibilityLabel="Go back">
-                  <Ionicons name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'} size={22} color={theme.text} />
-                </GlassButton>
-                <View style={styles.heroRightControls}>
-                  <Pressable onPress={() => (canEdit ? setShowMembers(true) : void handleShare())}>
-                    <View style={styles.avatarStack}>
-                      <Avatar uri={board.owner.avatarUrl} name={board.owner.name} size={30} />
-                      {members.slice(0, 3).map((m, i) => (
-                        <View key={m.userId} style={[styles.stackOverlap, { marginLeft: -10, zIndex: 10 - i }]}>
-                          <Avatar uri={m.user.avatarUrl} name={m.user.name} size={30} online />
-                        </View>
-                      ))}
-                    </View>
-                  </Pressable>
-                  <GlassButton onPress={() => void handleShare()} accessibilityLabel="Share board">
-                    <Ionicons name="share-outline" size={20} color={theme.text} />
-                  </GlassButton>
-                </View>
-              </View>
-
-              {/* Title block */}
-              <View style={styles.heroBody}>
-                <View style={styles.badgeRow}>
-                  {joined ? (
-                    <View style={[styles.pill, { backgroundColor: 'rgba(14,116,83,0.9)' }]}>
-                      <View style={styles.liveDot} />
-                      <ThemedText type="smallBold" style={styles.pillTextOn}>
-                        {editors.length > 0 ? `Live · ${editors.length + 1} viewing` : 'Live'}
-                      </ThemedText>
-                    </View>
-                  ) : null}
-                  {dateRange ? (
-                    <View style={[styles.pill, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
-                      <Ionicons name="calendar-outline" size={12} color="#fff" />
-                      <ThemedText type="smallBold" style={styles.pillTextOn}>{dateRange}</ThemedText>
-                    </View>
-                  ) : null}
-                  {board.boardType === 'ITINERARY' ? (
-                    <View style={[styles.pill, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
-                      <Ionicons name="map-outline" size={12} color="#fff" />
-                      <ThemedText type="smallBold" style={styles.pillTextOn}>Itinerary</ThemedText>
-                    </View>
-                  ) : null}
-                </View>
-
-                <ThemedText style={styles.heroTitle}>{deleted ? 'Board' : board.title}</ThemedText>
-
-                <Pressable style={styles.breadcrumb} onPress={() => router.push(`/user/${board.owner.id}`)}>
-                  {board.destination ? (
-                    <>
-                      <Ionicons name="location-outline" size={14} color="rgba(255,255,255,0.9)" />
-                      <ThemedText type="small" style={styles.breadcrumbText}>{board.destination}</ThemedText>
-                      <ThemedText type="small" style={styles.breadcrumbSep}>·</ThemedText>
-                    </>
-                  ) : null}
-                  <ThemedText type="small" style={styles.breadcrumbText}>
-                    Curated by {board.owner.name.split(' ')[0]}
-                  </ThemedText>
-                </Pressable>
-              </View>
-            </View>
-
-            {deleted ? (
-              <View style={styles.deletedCard}>
-                <ThemedText type="subtitle">This board was deleted</ThemedText>
-                <ThemedText themeColor="textSecondary" style={styles.centerText}>
-                  It was removed by a collaborator while you were viewing it.
-                </ThemedText>
-              </View>
-            ) : (
-              <>
-                {/* ── Stats + like/save row ── */}
-                <View style={[styles.statStrip, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }, Shadows.card]}>
-                  <Pressable onPress={handleLike} disabled={likePending} style={styles.statBtn}>
-                    <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={liked ? theme.danger : theme.textSecondary} />
-                    <ThemedText type="smallBold" themeColor={likeCount ? 'text' : 'textSecondary'}>{likeCount}</ThemedText>
-                  </Pressable>
-                  <View style={[styles.statDivider, { backgroundColor: theme.borderSubtle }]} />
-                  <Pressable onPress={handleSave} disabled={savePending} style={styles.statBtn}>
-                    <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={16} color={saved ? theme.golden : theme.textSecondary} />
-                    <ThemedText type="smallBold" themeColor={saveCount ? 'text' : 'textSecondary'}>{saveCount}</ThemedText>
-                  </Pressable>
-                  <View style={[styles.statDivider, { backgroundColor: theme.borderSubtle }]} />
-                  <View style={styles.statBtn}>
-                    <Ionicons name="cube-outline" size={15} color={theme.textSecondary} />
-                    <ThemedText type="smallBold" themeColor="textSecondary">{board.itemCount}</ThemedText>
-                  </View>
-                  <View style={[styles.statDivider, { backgroundColor: theme.borderSubtle }]} />
-                  <View style={styles.statBtn}>
-                    <Ionicons name="people-outline" size={15} color={theme.textSecondary} />
-                    <ThemedText type="smallBold" themeColor="textSecondary">{board.memberCount}</ThemedText>
-                  </View>
-                </View>
-
-                {board.description ? (
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.description}>
-                    {board.description}
-                  </ThemedText>
-                ) : null}
-
-                {/* ── Tabs ── */}
-                <SegmentedTabs value={tab} onChange={setTab} counts={{ places: allItems.length }} />
-
-                {/* ── Itinerary (day-by-day timeline) ── */}
-                {tab === 'itinerary' ? (
-                  board.sections.length === 0 ? (
-                    <View style={[styles.emptyCard, { borderColor: theme.borderSubtle }]}>
-                      <Ionicons name="calendar-outline" size={28} color={theme.textSecondary} />
-                      <ThemedText themeColor="textSecondary" style={styles.centerText}>
-                        No days yet. {canEdit ? 'Tap “Add day” to start planning.' : ''}
-                      </ThemedText>
-                    </View>
-                  ) : (
-                    <View style={styles.sections}>
-                      {/* Day selector chips */}
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.dayChipRow}
-                      >
-                        <Chip
-                          label="All Days"
-                          active={safeDayFilter === null}
-                          onPress={() => setDayFilter(null)}
-                        />
-                        {board.sections.map((section, i) => (
-                          <Chip
-                            key={section.id}
-                            label={`Day ${i + 1}`}
-                            active={safeDayFilter === i}
-                            onPress={() => setDayFilter(i)}
+          tab === 'itinerary' && !deleted ? (
+            <DraggableFlatList
+              data={editorRows}
+              keyExtractor={(row) => row.key}
+              renderItem={({ item: row, drag, isActive }) => {
+                if (row.kind === 'day') {
+                  const date = sectionDate(board.startDate, row.index);
+                  const collapsed = collapsedSections.has(row.section.id);
+                  return (
+                    <View style={[styles.dayBlock, isActive && { opacity: 0.85 }]}>
+                      <View style={styles.dayHeaderRow}>
+                        <Pressable
+                          onPress={() => toggleSectionCollapsed(row.section.id)}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            collapsed ? 'Expand day' : 'Collapse day'
+                          }
+                          style={styles.collapseBtn}
+                        >
+                          <Ionicons
+                            name={collapsed ? 'chevron-forward' : 'chevron-down'}
+                            size={16}
+                            color={theme.textSecondary}
                           />
-                        ))}
-                      </ScrollView>
-                      {board.sections.map((section, sIndex) => {
-                        if (safeDayFilter !== null && sIndex !== safeDayFilter) return null;
-                        const date = sectionDate(board.startDate, sIndex);
-                        return (
-                          <Reveal key={section.id} delay={sIndex * 60} style={styles.dayBlock}>
-                            {/* Day header */}
-                            <View style={styles.dayHeader}>
-                              <View style={[styles.dayTag, { backgroundColor: theme.primaryContainer }]}>
-                                <Ionicons name="sunny-outline" size={12} color={theme.primaryDark} />
-                                <ThemedText type="smallBold" style={{ color: theme.primaryDark }}>
-                                  {dayLabel(sIndex)}
-                                </ThemedText>
-                              </View>
-                              <View style={styles.dayHeaderText}>
-                                <ThemedText type="subtitle" style={styles.dayTitle}>{section.title}</ThemedText>
-                                {date ? (
-                                  <ThemedText type="small" themeColor="textSecondary">{date}</ThemedText>
-                                ) : null}
-                              </View>
-                            </View>
-
-                            {/* Section controls */}
-                            {canEdit ? (
-                              <View style={styles.sectionControls}>
-                                <Pressable onPress={() => setItemModal({ mode: 'create', sectionId: section.id })} style={[styles.sectionCtl, { backgroundColor: theme.primary }]}>
-                                  <Ionicons name="add" size={14} color={theme.onPrimary} />
-                                  <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>Add stop</ThemedText>
-                                </Pressable>
-                                <Pressable onPress={() => setRenameSection({ id: section.id, title: section.title })} hitSlop={6} style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}>
-                                  <Ionicons name="create-outline" size={14} color={theme.textSecondary} />
-                                </Pressable>
-                                <Pressable onPress={() => handleMoveSection(section.id, -1)} disabled={sIndex === 0} hitSlop={6} style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}>
-                                  <Ionicons name="chevron-up" size={14} color={theme.textSecondary} style={sIndex === 0 ? { opacity: 0.35 } : undefined} />
-                                </Pressable>
-                                <Pressable onPress={() => handleMoveSection(section.id, 1)} disabled={sIndex === board.sections.length - 1} hitSlop={6} style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}>
-                                  <Ionicons name="chevron-down" size={14} color={theme.textSecondary} style={sIndex === board.sections.length - 1 ? { opacity: 0.35 } : undefined} />
-                                </Pressable>
-                                <View style={{ flex: 1 }} />
-                                <Pressable onPress={() => handleDeleteSection(section.id)} hitSlop={6} style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}>
-                                  <Ionicons name="trash-outline" size={14} color={theme.danger} />
-                                </Pressable>
-                              </View>
+                        </Pressable>
+                        <Pressable
+                          onLongPress={canEdit ? drag : undefined}
+                          delayLongPress={220}
+                          disabled={!canEdit}
+                          accessibilityLabel={`${row.section.title}. Long press to reorder days.`}
+                          style={styles.dayHeader}
+                        >
+                          <View
+                            style={[
+                              styles.dayTag,
+                              {
+                                backgroundColor: row.section.color
+                                  ? `${row.section.color}33`
+                                  : theme.primaryContainer,
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name="sunny-outline"
+                              size={12}
+                              color={row.section.color ?? theme.primaryDark}
+                            />
+                            <ThemedText
+                              type="smallBold"
+                              style={{ color: row.section.color ?? theme.primaryDark }}
+                            >
+                              {dayLabel(row.index)}
+                            </ThemedText>
+                          </View>
+                          <View style={styles.dayHeaderText}>
+                            <ThemedText type="subtitle" style={styles.dayTitle}>{row.section.title}</ThemedText>
+                            {date ? (
+                              <ThemedText type="small" themeColor="textSecondary">{date}</ThemedText>
                             ) : null}
-
-                            {/* Timeline items */}
-                            {section.items.length === 0 ? (
-                              <ThemedText type="small" themeColor="textSecondary" style={styles.noStops}>
-                                No stops for this day.
+                          </View>
+                          {collapsed ? (
+                            <View style={[styles.stopCount, { backgroundColor: theme.backgroundElement }]}>
+                              <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
+                                {row.section.items.length}
                               </ThemedText>
-                            ) : (
-                              <View style={styles.timeline}>
-                                {section.items.map((item, iIndex) => (
-                                  <TimelineItem
-                                    key={item.id}
-                                    item={item}
-                                    boardId={board.id}
-                                    sectionId={section.id}
-                                    canEdit={!!canEdit}
-                                    isFirst={iIndex === 0}
-                                    isLast={iIndex === section.items.length - 1}
-                                    onDeleted={() => query.refetch()}
-                                    onEdit={(it) => setItemModal({ mode: 'edit', sectionId: section.id, item: it })}
-                                    onMove={(dir) => handleMoveItem(section.id, item.id, dir)}
-                                  />
-                                ))}
-                              </View>
-                            )}
-                          </Reveal>
-                        );
-                      })}
+                            </View>
+                          ) : null}
+                          {canEdit ? (
+                            <Ionicons name="reorder-three-outline" size={18} color={theme.textSecondary} />
+                          ) : null}
+                        </Pressable>
+                      </View>
 
                       {canEdit ? (
-                        <Pressable onPress={() => setShowAddSection(true)} style={[styles.addDayBtn, { borderColor: theme.primary }]}>
-                          <Ionicons name="add" size={18} color={theme.primary} />
-                          <ThemedText type="smallBold" style={{ color: theme.primary }}>Add another day</ThemedText>
-                        </Pressable>
+                        <View style={styles.sectionControls}>
+                          <Pressable
+                            onPress={() => setItemModal({ mode: 'create', sectionId: row.section.id })}
+                            style={[styles.sectionCtl, { backgroundColor: theme.primary }]}
+                          >
+                            <Ionicons name="add" size={14} color={theme.onPrimary} />
+                            <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>Add stop</ThemedText>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => setRenameSection({ id: row.section.id, title: row.section.title })}
+                            hitSlop={6}
+                            accessibilityLabel="Rename day"
+                            style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}
+                          >
+                            <Ionicons name="create-outline" size={14} color={theme.textSecondary} />
+                          </Pressable>
+                          <Pressable
+                            onPress={() => {
+                              setInsertAfter(row.index);
+                              setShowAddSection(true);
+                            }}
+                            hitSlop={6}
+                            accessibilityLabel="Insert day after this one"
+                            style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}
+                          >
+                            <Ionicons name="add-circle-outline" size={14} color={theme.textSecondary} />
+                          </Pressable>
+                          <Pressable
+                            onPress={() => setColorSection(row.section)}
+                            hitSlop={6}
+                            accessibilityLabel="Day colour"
+                            style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}
+                          >
+                            <Ionicons name="color-palette-outline" size={14} color={theme.textSecondary} />
+                          </Pressable>
+                          <Pressable
+                            onPress={() => handleMoveSection(row.section.id, -1)}
+                            disabled={row.index === 0}
+                            hitSlop={6}
+                            accessibilityLabel="Move day up"
+                            style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}
+                          >
+                            <Ionicons name="chevron-up" size={14} color={theme.textSecondary} style={row.index === 0 ? { opacity: 0.35 } : undefined} />
+                          </Pressable>
+                          <Pressable
+                            onPress={() => handleMoveSection(row.section.id, 1)}
+                            disabled={row.index === board.sections.length - 1}
+                            hitSlop={6}
+                            accessibilityLabel="Move day down"
+                            style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}
+                          >
+                            <Ionicons
+                              name="chevron-down"
+                              size={14}
+                              color={theme.textSecondary}
+                              style={row.index === board.sections.length - 1 ? { opacity: 0.35 } : undefined}
+                            />
+                          </Pressable>
+                          <View style={{ flex: 1 }} />
+                          <Pressable
+                            onPress={() => handleDeleteSection(row.section.id)}
+                            hitSlop={6}
+                            accessibilityLabel="Delete day"
+                            style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}
+                          >
+                            <Ionicons name="trash-outline" size={14} color={theme.danger} />
+                          </Pressable>
+                        </View>
+                      ) : null}
+
+                      {row.section.items.length === 0 && !collapsed ? (
+                        <ThemedText type="small" themeColor="textSecondary" style={styles.noStops}>
+                          No stops for this day.
+                        </ThemedText>
                       ) : null}
                     </View>
-                  )
-                ) : null}
+                  );
+                }
 
-                {/* ── Places grid ── */}
-                {tab === 'places' ? (
-                  allItems.length === 0 ? (
-                    <View style={[styles.emptyCard, { borderColor: theme.borderSubtle }]}>
-                      <Ionicons name="location-outline" size={28} color={theme.textSecondary} />
-                      <ThemedText themeColor="textSecondary" style={styles.centerText}>No places yet.</ThemedText>
-                    </View>
-                  ) : (
-                    <View style={styles.placesGrid}>
-                      {allItems.map((item, i) => {
-                        const meta = TYPE_META[item.type] ?? TYPE_META.PLACE;
-                        return (
-                          <Reveal key={item.id} delay={i * 40} style={styles.placeCell}>
-                            <Pressable
-                              onPress={() =>
-                                item.lat != null && item.lng != null
-                                  ? void Linking.openURL(mapsUrl(item.lat, item.lng))
-                                  : item.url
-                                    ? void Linking.openURL(item.url)
-                                    : undefined
-                              }
-                              style={[styles.placeCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}
-                            >
-                              {item.imageUrl ? (
-                                <Image source={{ uri: item.imageUrl }} style={styles.placeImage} contentFit="cover" transition={150} />
-                              ) : (
-                                <View style={[styles.placeImage, styles.placeImageEmpty, { backgroundColor: theme.backgroundElement }]}>
-                                  <Ionicons name={meta.icon} size={22} color={theme.textSecondary} />
-                                </View>
-                              )}
-                              <View style={styles.placeBody}>
-                                <ThemedText type="smallBold" numberOfLines={1}>{item.title}</ThemedText>
-                                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                                  {meta.label}
-                                </ThemedText>
-                              </View>
-                            </Pressable>
-                          </Reveal>
-                        );
-                      })}
-                    </View>
-                  )
-                ) : null}
+                return (
+                  <View style={styles.stopRowWrap}>
+                    <StopCard
+                      item={row.item}
+                      isLast={row.isLast}
+                      canEdit={!!canEdit}
+                      drag={canEdit ? drag : undefined}
+                      isActive={isActive}
+                      onActions={setActionItem}
+                      reactions={itemReactions[row.item.id]}
+                      selected={selectedIds.has(row.item.id)}
+                      onSelect={selectMode ? toggleSelect : undefined}
+                      onToggleCheck={canEdit ? handleToggleChecklist : undefined}
+                      onReact={(emoji) =>
+                        toggleItemReaction.mutate({ targetId: row.item.id, emoji })
+                      }
+                    />
+                  </View>
+                );
+              }}
+              onDragEnd={handleDragEnd}
+              ListHeaderComponent={header}
+              ListFooterComponent={footer}
+              contentContainerStyle={styles.scrollContent}
+              containerStyle={styles.list}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              autoscrollThreshold={60}
+              autoscrollSpeed={140}
+            />
+          ) : tab === 'canvas' && !deleted && board.boardType === 'FREEFORM' ? (
+            <View style={styles.canvasScreen}>
+              <View style={[styles.canvasBar, { borderColor: theme.borderSubtle }]}>
+                <Pressable
+                  onPress={() => router.back()}
+                  hitSlop={8}
+                  accessibilityLabel="Go back"
+                  style={[styles.canvasBarBtn, { backgroundColor: theme.backgroundElement }]}
+                >
+                  <Ionicons name="chevron-back" size={20} color={theme.text} />
+                </Pressable>
+                <View style={styles.canvasBarText}>
+                  <ThemedText type="smallBold" numberOfLines={1}>{board.title}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {`Canvas · ${allItems.length} ${allItems.length === 1 ? 'card' : 'cards'}`}
+                  </ThemedText>
+                </View>
+                <Pressable
+                  onPress={() => setTab('itinerary')}
+                  style={[styles.canvasBarBtn, { backgroundColor: theme.backgroundElement }]}
+                >
+                  <Ionicons name="list-outline" size={18} color={theme.text} />
+                </Pressable>
+              </View>
+              <BoardCanvas
+                items={allItems}
+                sections={board?.sections ?? []}
+                canEdit={!!canEdit}
+                onOpenItem={setActionItem}
+                onOpenSection={(sectionId) => {
+                  const index = board?.sections.findIndex((s) => s.id === sectionId) ?? -1;
+                  setTab('itinerary');
+                  if (index >= 0) setDayFilter(index);
+                }}
+                onCommitNodes={(patches) => void handleCanvasNodes(patches)}
+                onCommitFrame={(sectionId, frame) => void handleCanvasFrame(sectionId, frame)}
+                onMoveToSection={(item, sectionId) => void handleMoveItemToDay(item, sectionId)}
+                onDuplicateItem={(item) => void handleDuplicateItem(item)}
+                onDeleteItem={handleDeleteItem}
+                onAddStop={handleQuickAddItem}
+                onAddDay={() => setShowAddSection(true)}
+              />
+            </View>
+          ) : (
+            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+              {header}
 
-                {/* ── Map ── */}
-                {tab === 'map' ? (
-                  <Reveal style={styles.mapPanel}>
-                    <Dissolve style={styles.mapDissolve} color={theme.info} speed={0.3}>
-                      <View style={styles.mapInner}>
-                        <Ionicons name="map" size={34} color={theme.onImage} />
-                        <ThemedText type="smallBold" style={{ color: theme.onImage, marginTop: Spacing.two }}>
-                          {mappedItems.length} mapped {mappedItems.length === 1 ? 'place' : 'places'}
-                        </ThemedText>
-                        {mappedItems.length > 0 ? (
+              {!deleted && tab === 'places' ? (
+                allItems.length === 0 ? (
+                  <View style={[styles.emptyCard, { borderColor: theme.borderSubtle }]}>
+                    <Ionicons name="location-outline" size={28} color={theme.textSecondary} />
+                    <ThemedText themeColor="textSecondary" style={styles.centerText}>No places yet.</ThemedText>
+                  </View>
+                ) : (
+                  <View style={styles.placesGrid}>
+                    {allItems.map((item) => {
+                      const meta = TYPE_META[item.type] ?? TYPE_META.PLACE;
+                      return (
+                        <View key={item.id} style={styles.placeCell}>
                           <Pressable
-                            onPress={() => router.push({ pathname: '/board/[id]/map', params: { id: board.id } })}
-                            style={[styles.mapBtn, { backgroundColor: theme.surfaceCard }]}
+                            onPress={() =>
+                              item.lat != null && item.lng != null
+                                ? void Linking.openURL(mapsUrl(item.lat, item.lng))
+                                : item.url
+                                  ? void Linking.openURL(item.url)
+                                  : undefined
+                            }
+                            style={[styles.placeCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}
                           >
-                            <ThemedText type="smallBold">Open interactive map</ThemedText>
+                            {item.imageUrl ? (
+                              <Image source={{ uri: item.imageUrl }} style={styles.placeImage} contentFit="cover" transition={150} />
+                            ) : (
+                              <View style={[styles.placeImage, styles.placeImageEmpty, { backgroundColor: theme.backgroundElement }]}>
+                                <Ionicons name={meta.icon} size={22} color={theme.textSecondary} />
+                              </View>
+                            )}
+                            <View style={styles.placeBody}>
+                              <ThemedText type="smallBold" numberOfLines={1}>{item.title}</ThemedText>
+                              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                                {meta.label}
+                              </ThemedText>
+                            </View>
                           </Pressable>
-                        ) : (
-                          <ThemedText type="small" style={{ color: 'rgba(255,255,255,0.85)', textAlign: 'center' }}>
-                            Add stops with coordinates to see them here.
-                          </ThemedText>
-                        )}
-                      </View>
-                    </Dissolve>
-                  </Reveal>
-                ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )
+              ) : null}
 
-                {/* ── Comments ── */}
-                <BoardComments boardId={board.id} />
-              </>
-            )}
-          </ScrollView>
+              {!deleted && tab === 'map' ? (
+                <View style={styles.mapPanel}>
+                  <View style={[styles.mapDissolve, { backgroundColor: theme.info }]}>
+                    <View style={styles.mapInner}>
+                      <Ionicons name="map" size={34} color={theme.onImage} />
+                      <ThemedText type="smallBold" style={{ color: theme.onImage, marginTop: Spacing.two }}>
+                        {mappedItems.length} mapped {mappedItems.length === 1 ? 'place' : 'places'}
+                      </ThemedText>
+                      {mappedItems.length > 0 ? (
+                        <Pressable
+                          onPress={() => router.push({ pathname: '/board/[id]/map', params: { id: board.id } })}
+                          style={[styles.mapBtn, { backgroundColor: theme.surfaceCard }]}
+                        >
+                          <ThemedText type="smallBold">Open interactive map</ThemedText>
+                        </Pressable>
+                      ) : (
+                        <ThemedText type="small" style={{ color: 'rgba(255,255,255,0.85)', textAlign: 'center' }}>
+                          Add stops with coordinates to see them here.
+                        </ThemedText>
+                      )}
+                    </View>
+                  </View>
+                </View>
+              ) : null}
+
+              {!deleted ? <BoardComments boardId={board.id} /> : null}
+            </ScrollView>
+          )
         ) : null}
       </SafeAreaView>
 
       {/* Floating action menu */}
-      {board && !deleted ? (
+      {board && !deleted && !selectMode ? (
         <FloatingActionMenu actions={floatActions} trigger={canEdit ? 'add' : 'ellipsis-horizontal'} />
       ) : null}
 
+      {/* Bulk move/copy/delete of the selected stops */}
+      {board && !deleted && selectMode ? (
+        <StopSelectionBar
+          count={selectedIds.size}
+          days={board.sections.map((section) => ({ id: section.id, title: section.title }))}
+          onMove={(sectionId) => void runBatchMove(sectionId, 'move')}
+          onCopy={(sectionId) => void runBatchMove(sectionId, 'copy')}
+          onDelete={() => void runBatchDelete()}
+          onCancel={exitSelectMode}
+        />
+      ) : null}
+
       {showAddSection ? (
-        <AddSectionModal visible onClose={() => setShowAddSection(false)} onAdd={handleAddSection} />
+        <AddSectionModal
+          visible
+          heading={
+            insertAfter === null
+              ? 'New day'
+              : `Insert day after Day ${insertAfter + 1}`
+          }
+          onClose={() => {
+            setShowAddSection(false);
+            setInsertAfter(null);
+          }}
+          onAdd={handleAddSection}
+        />
+      ) : null}
+      {colorSection ? (
+        <SectionColorModal
+          section={colorSection}
+          onClose={() => setColorSection(null)}
+          onPick={(color) => void handleSectionColor(colorSection, color)}
+        />
       ) : null}
       {renameSection ? (
         <AddSectionModal
@@ -1187,6 +1761,27 @@ export default function BoardDetailScreen() {
           onAdd={handleRenameSection}
         />
       ) : null}
+      {board && actionItem ? (
+        <StopActionSheet
+          visible
+          item={actionItem}
+          days={board.sections.map((section) => ({ id: section.id, title: section.title }))}
+          canEdit={!!canEdit}
+          canMoveUp={actionIndex > 0}
+          canMoveDown={actionIndex >= 0 && actionIndex < (actionSection?.items.length ?? 0) - 1}
+          onClose={() => setActionItem(null)}
+          onEdit={(item) => setItemModal({ mode: 'edit', sectionId: item.sectionId, item })}
+          onMove={(direction) => handleMoveItem(actionItem.sectionId, actionItem.id, direction)}
+          onMoveToDay={(toSectionId) => void handleMoveItemToDay(actionItem, toSectionId)}
+          onDelete={handleDeleteItem}
+          onShowOnMap={(item) =>
+            router.push({
+              pathname: '/board/[id]/map',
+              params: { id: board.id, focus: item.id },
+            })
+          }
+        />
+      ) : null}
       {board && itemModal ? (
         <ItemFormModal
           visible
@@ -1194,8 +1789,9 @@ export default function BoardDetailScreen() {
           sectionId={itemModal.sectionId}
           item={itemModal.mode === 'edit' ? itemModal.item : null}
           showDate={board.boardType === 'ITINERARY'}
+          days={board.sections.map((section) => ({ id: section.id, title: section.title }))}
           onClose={() => setItemModal(null)}
-          onSaved={() => query.refetch()}
+          onSaved={handleSavedItem}
         />
       ) : null}
       {id ? <MembersModal visible={showMembers} onClose={() => setShowMembers(false)} boardId={id} /> : null}
@@ -1206,7 +1802,25 @@ export default function BoardDetailScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   safe: { flex: 1, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
+  list: { flex: 1 },
   scrollContent: { paddingBottom: 140 },
+  canvasScreen: { flex: 1 },
+  canvasBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  canvasBarBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  canvasBarText: { flex: 1, gap: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four, gap: Spacing.three },
   centerText: { textAlign: 'center' },
   primaryButton: { borderRadius: Radius.full, paddingHorizontal: Spacing.five, paddingVertical: Spacing.two + Spacing.half },
@@ -1281,6 +1895,7 @@ const styles = StyleSheet.create({
   statDivider: { width: StyleSheet.hairlineWidth, height: 18 },
   statBtn: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   description: { paddingHorizontal: Spacing.three, paddingTop: Spacing.two, lineHeight: 20 },
+  boardReactionRow: { paddingHorizontal: Spacing.three, paddingTop: Spacing.two },
 
   // Tabs
   segment: {
@@ -1300,7 +1915,33 @@ const styles = StyleSheet.create({
 
   // Sections / days
   sections: { paddingHorizontal: Spacing.three, gap: Spacing.five },
-  dayBlock: { gap: Spacing.two },
+  dayBlock: { gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.four },
+  dayHeaderRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.one },
+  collapseBtn: { paddingTop: 3, paddingHorizontal: 2 },
+  stopCount: {
+    minWidth: 22,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radius.full,
+    alignItems: 'center',
+  },
+  swatchRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    paddingVertical: Spacing.two,
+  },
+  swatch: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stopRowWrap: { paddingHorizontal: Spacing.three },
+  dayChipWrap: { paddingHorizontal: Spacing.three, paddingTop: Spacing.two },
   dayHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   dayTag: {
     flexDirection: 'row',
@@ -1340,6 +1981,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     paddingVertical: Spacing.three,
   },
+  addDayBtnInline: { marginHorizontal: Spacing.three, marginTop: Spacing.four },
 
   // Timeline
   timeline: { gap: 0 },
