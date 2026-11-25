@@ -213,6 +213,15 @@ export const UI_MESSAGES = {
       'Make sure the NestJS API is running and reachable at the URL in API_URL.',
     RETRY: 'Try again',
   },
+  /** Bottom navigation destinations. */
+  NAV: {
+    HOME: 'Home',
+    SEARCH: 'Search',
+    CREATE: 'Create',
+    CHATS: 'Chats',
+    BOARDS: 'Boards',
+    PROFILE: 'Profile',
+  },
   AUTH: {
     PASSWORD_TOO_SHORT: 'Password must be at least 8 characters',
     INVALID_RESET_LINK: 'Invalid reset link - please request a new one',
@@ -258,6 +267,14 @@ export const UI_MESSAGES = {
     COPY_FAILED: 'Could not copy this board',
     /** Label under the owner name when the viewer has no role on the board. */
     PUBLIC_BOARD_LABEL: 'Public board',
+    /** All-boards screen (bottom tab destination). */
+    ALL_TITLE: 'All boards',
+    FILTER_MINE: 'Mine',
+    FILTER_SAVED: 'Saved',
+    EMPTY_MINE: 'No boards yet - create your first trip board.',
+    EMPTY_SAVED: 'Nothing saved yet - tap the bookmark on a board to save it.',
+    CREATE_FIRST: 'Create a board',
+    LOAD_FAILED: "Couldn't load your boards.",
     /** Grammatical role label ("You are the owner" / "an editor" / "a viewer"). */
     yourRole: (role: string): string =>
       role === 'OWNER'

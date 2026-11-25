@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Badge } from '@/components/ui/pill-button';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import type { MyBoard } from '@/lib/types';
 
 export interface BoardCardModel {
   id: string;
@@ -39,6 +40,28 @@ export function durationLabel(item: {
   const days = Math.round((end - start) / 86_400_000) + 1;
   if (days <= 0 || days > 60) return null;
   return `${days} ${days === 1 ? 'Day' : 'Days'}`;
+}
+
+/** Vary tile heights to produce the staggered masonry look. */
+export const BOARD_ASPECT_RATIOS = [0.8, 1.0, 0.72, 0.85, 1.0, 0.78];
+
+/**
+ * Card model for a board the signed-in user owns or collaborates on — shows
+ * the item count and their role instead of the owner footer.
+ */
+export function myBoardCardModel(board: MyBoard, index: number): BoardCardModel {
+  return {
+    id: board.id,
+    coverImageUrl: board.coverImageUrl,
+    title: board.title,
+    destination: board.destination,
+    badge: board.visibility === 'PRIVATE' ? 'Private' : null,
+    owner: null,
+    meta: `${board.itemCount} ${board.itemCount === 1 ? 'item' : 'items'} · ${
+      board.role?.toLowerCase() ?? 'member'
+    }`,
+    aspectRatio: BOARD_ASPECT_RATIOS[index % BOARD_ASPECT_RATIOS.length],
+  };
 }
 
 function formatCount(n?: number): string | null {

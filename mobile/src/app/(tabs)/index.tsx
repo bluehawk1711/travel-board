@@ -15,7 +15,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
-import { BoardCard, durationLabel, type BoardCardModel } from '@/components/board-card';
+import {
+  BOARD_ASPECT_RATIOS,
+  durationLabel,
+  myBoardCardModel,
+  type BoardCardModel,
+} from '@/components/board-card';
+import { BoardMasonry } from '@/components/board-masonry';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Chip } from '@/components/ui/pill-button';
@@ -25,8 +31,6 @@ import { api } from '@/lib/api';
 import type { FeedItem, MyBoard } from '@/lib/types';
 
 const PAGE_SIZE = 20;
-/** Vary tile heights to produce the staggered masonry look. */
-const ASPECT_RATIOS = [0.8, 1.0, 0.72, 0.85, 1.0, 0.78];
 
 type Scope = 'foryou' | 'trending' | 'following' | 'mine';
 
@@ -40,22 +44,7 @@ function fromFeedItem(item: FeedItem, index: number): BoardCardModel {
     owner: { name: item.owner.name, avatarUrl: item.owner.avatarUrl },
     likeCount: item.likeCount,
     saveCount: item.saveCount,
-    aspectRatio: ASPECT_RATIOS[index % ASPECT_RATIOS.length],
-  };
-}
-
-function fromMyBoard(board: MyBoard, index: number): BoardCardModel {
-  return {
-    id: board.id,
-    coverImageUrl: board.coverImageUrl,
-    title: board.title,
-    destination: board.destination,
-    badge: board.visibility === 'PRIVATE' ? 'Private' : null,
-    owner: null,
-    meta: `${board.itemCount} ${board.itemCount === 1 ? 'item' : 'items'} · ${
-      board.role?.toLowerCase() ?? 'member'
-    }`,
-    aspectRatio: ASPECT_RATIOS[index % ASPECT_RATIOS.length],
+    aspectRatio: BOARD_ASPECT_RATIOS[index % BOARD_ASPECT_RATIOS.length],
   };
 }
 
@@ -104,8 +93,39 @@ export default function HomeScreen() {
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<Scope>('foryou');
   const [search, setSearch] = useState('');
+  /** Optimistic save state per card, so the bookmark flips before the round-trip. */
+  const [saveOverrides, setSaveOverrides] = useState<Record<string, boolean>>({});
 
   const meQuery = useQuery({ queryKey: ['me'], queryFn: api.me });
+  const savedQuery = useQuery({
+    queryKey: ['savedBoards'],
+    queryFn: api.getSavedBoards,
+  });
+  const savedIds = useMemo(
+    () => new Set((savedQuery.data ?? []).map((board) => board.id)),
+    [savedQuery.data],
+  );
+
+  const isSaved = useCallback(
+    (id: string) => saveOverrides[id] ?? savedIds.has(id),
+    [saveOverrides, savedIds],
+  );
+
+  const toggleSave = useCallback(
+    (id: string) => {
+      const next = !isSaved(id);
+      setSaveOverrides((current) => ({ ...current, [id]: next }));
+      api.toggleBoardSave(id).then(
+        () => {
+          void queryClient.invalidateQueries({ queryKey: ['savedBoards'] });
+          void queryClient.invalidateQueries({ queryKey: ['home'] });
+        },
+        () =>
+          setSaveOverrides((current) => ({ ...current, [id]: !next })),
+      );
+    },
+    [isSaved, queryClient],
+  );
   const unreadQuery = useQuery({
     queryKey: ['unreadNotifications'],
     queryFn: api.getUnreadNotificationCount,
@@ -141,46 +161,15 @@ export default function HomeScreen() {
     () =>
       rawItems.map((item, index) =>
         scope === 'mine'
-          ? fromMyBoard(item as unknown as MyBoard, index)
+          ? myBoardCardModel(item as unknown as MyBoard, index)
           : fromFeedItem(item, index),
       ),
     [rawItems, scope],
   );
 
-  // True 2-column masonry: send each tile to whichever column is shorter.
-  const { left, right } = useMemo(() => {
-    const columns: BoardCardModel[][] = [[], []];
-    const heights = [0, 0];
-    for (const card of cards) {
-      const target = heights[0] <= heights[1] ? 0 : 1;
-      columns[target]!.push(card);
-      heights[target] += 1 / (card.aspectRatio ?? 0.8) + 0.25;
-    }
-    // Drop the promo tile into the shorter column near the top.
-    return { left: columns[0]!, right: columns[1]! };
-  }, [cards]);
-
   const openNotifications = useCallback(() => router.push('/notifications'), [router]);
-  const openProfile = useCallback(() => router.push('/settings'), [router]);
-
-  const renderColumn = (column: BoardCardModel[], withPromo: boolean) => (
-    <View style={styles.column}>
-      {withPromo ? <SharedBoardsPromo /> : null}
-      {column.map((card) => (
-        <BoardCard
-          key={card.id}
-          board={card}
-          onPress={() => router.push(`/board/${card.id}`)}
-          saved={false}
-          onSave={() => {
-            void api.toggleBoardSave(card.id).then(() => {
-              void queryClient.invalidateQueries({ queryKey: ['home'] });
-            });
-          }}
-        />
-      ))}
-    </View>
-  );
+  // The avatar opens the profile (its gear leads to Settings).
+  const openProfile = useCallback(() => router.push('/profile'), [router]);
 
   const isEmpty = !feedQuery.isLoading && cards.length === 0;
 
@@ -283,10 +272,13 @@ export default function HomeScreen() {
                   : 'No boards to show yet.'}
             </ThemedText>
           ) : (
-            <View style={styles.masonry}>
-              {renderColumn(left, left.length > 0)}
-              {renderColumn(right, false)}
-            </View>
+            <BoardMasonry
+              cards={cards}
+              leftTop={<SharedBoardsPromo />}
+              savedIds={savedIds}
+              onSave={toggleSave}
+              onPress={(id) => router.push(`/board/${id}`)}
+            />
           )}
 
           {feedQuery.isLoading ? (
@@ -361,8 +353,6 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontSize: 15, height: '100%' },
   chips: { gap: Spacing.two, paddingVertical: Spacing.three },
-  masonry: { flexDirection: 'row', gap: Spacing.two },
-  column: { flex: 1, gap: Spacing.two },
   promo: {
     borderRadius: Radius.xl,
     borderWidth: 1,

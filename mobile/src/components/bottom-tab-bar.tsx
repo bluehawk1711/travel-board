@@ -1,42 +1,66 @@
-import { MaterialIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Radius, Spacing } from '@/constants/theme';
+import { Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { UI_MESSAGES } from '@travel-board/shared';
 
 /**
- * Simple bottom tab bar: a plain full-width row pinned to the bottom of the
- * navigator flow (no floating pill, no raised FAB), with a sliding highlight
- * that springs between destinations and per-tab icon/label motion.
- * Replaces the platform-native tab bar so web, iOS and Android share chrome.
+ * Bottom navigation — a floating rounded bar (home / search / create / chats /
+ * boards) that hovers above the content with a hairline border and a soft
+ * shadow. The active destination switches to its filled glyph and a bolder
+ * label; the icon and label settle with a short spring on every switch.
  */
 
-/** One row slot — `null` is the center Create action. */
-type TabDef = {
-  name: string;
-  label: string;
-  icon: 'dashboard' | 'explore' | 'chat' | 'person';
-};
-const SLOTS: (TabDef | null)[] = [
-  { name: 'index', label: 'Boards', icon: 'dashboard' },
-  { name: 'explore', label: 'Explore', icon: 'explore' },
-  null,
-  { name: 'chat/index', label: 'Chat', icon: 'chat' },
-  { name: 'profile', label: 'Profile', icon: 'person' },
-];
+type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
-/** Horizontal breathing room around the sliding indicator inside each slot. */
-const INDICATOR_INSET = 6;
-const SPRING = { damping: 18, stiffness: 170, mass: 0.7 };
+type Destination = {
+  key: string;
+  label: string;
+  /** Route name — omitted for the center Create action. */
+  route?: string;
+  icon: { active: IconName; inactive: IconName };
+};
+
+const DESTINATIONS: Destination[] = [
+  {
+    key: 'home',
+    label: UI_MESSAGES.NAV.HOME,
+    route: 'index',
+    icon: { active: 'home', inactive: 'home-outline' },
+  },
+  {
+    key: 'search',
+    label: UI_MESSAGES.NAV.SEARCH,
+    route: 'explore',
+    icon: { active: 'magnify', inactive: 'magnify' },
+  },
+  {
+    key: 'create',
+    label: UI_MESSAGES.NAV.CREATE,
+    icon: { active: 'plus', inactive: 'plus' },
+  },
+  {
+    key: 'chats',
+    label: UI_MESSAGES.NAV.CHATS,
+    route: 'chat/index',
+    icon: { active: 'chat', inactive: 'chat-outline' },
+  },
+  {
+    key: 'boards',
+    label: UI_MESSAGES.NAV.BOARDS,
+    route: 'boards',
+    icon: { active: 'view-headline', inactive: 'view-headline' },
+  },
+];
 
 type BottomTabBarProps = {
   state: { index: number; routes: { key: string; name: string }[] };
@@ -50,81 +74,57 @@ type BottomTabBarProps = {
   };
 };
 
-// Local label (10px, bold when active) so the bar stays self-contained.
-function TabLabel({ focused, color, children }: { focused: boolean; color: string; children: string }) {
-  return (
-    <Text numberOfLines={1} style={[styles.tabLabel, { color, fontWeight: focused ? '700' : '600' }]}>
-      {children}
-    </Text>
-  );
-}
-
 function TabItem({
-  tab,
+  destination,
   focused,
   onPress,
 }: {
-  tab: TabDef;
+  destination: Destination;
   focused: boolean;
   onPress: () => void;
 }) {
   const theme = useTheme();
-  const color = focused ? theme.primary : theme.textSecondary;
+  const color = focused ? theme.text : theme.textSecondary;
 
-  // Spring 0 → 1 on focus: icon scales up, label lifts into full opacity.
-  const active = useSharedValue(focused ? 1 : 0);
+  // Spring 0 → 1 on focus: the icon lifts slightly, the label fades up.
+  const progress = useSharedValue(focused ? 1 : 0);
   useEffect(() => {
-    active.value = withSpring(focused ? 1 : 0, { damping: 15, stiffness: 190 });
-  }, [focused, active]);
+    progress.value = withSpring(focused ? 1 : 0, { damping: 16, stiffness: 190 });
+  }, [focused, progress]);
 
   const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.88 + active.value * 0.12 }],
+    transform: [{ scale: 0.94 + progress.value * 0.06 }],
   }));
   const labelStyle = useAnimatedStyle(() => ({
-    opacity: 0.65 + active.value * 0.35,
-    transform: [{ translateY: (1 - active.value) * 2 }],
+    opacity: 0.72 + progress.value * 0.28,
+    transform: [{ translateY: (1 - progress.value) * 1.5 }],
   }));
 
   return (
     <Pressable
-      accessibilityRole="tab"
-      accessibilityLabel={tab.label}
-      accessibilityState={{ selected: focused }}
+      accessibilityRole={destination.route ? 'tab' : 'button'}
+      accessibilityLabel={destination.label}
+      accessibilityState={destination.route ? { selected: focused } : undefined}
       onPress={onPress}
-      style={({ pressed }) => [styles.tabItem, pressed && styles.tabPressed]}
+      style={({ pressed }) => [styles.item, pressed && styles.pressed]}
     >
       <Animated.View style={iconStyle}>
-        <MaterialIcons name={tab.icon} size={24} color={color} />
+        <MaterialCommunityIcons
+          name={focused ? destination.icon.active : destination.icon.inactive}
+          size={24}
+          color={color}
+        />
       </Animated.View>
       <Animated.Text
         numberOfLines={1}
         style={[
-          styles.tabLabel,
+          styles.label,
           labelStyle,
           { color, fontWeight: focused ? '700' : '600' },
         ]}
       >
-        {tab.label}
+        {destination.label}
       </Animated.Text>
-    </Pressable>
-  );
-}
-
-function CreateItem({ onPress }: { onPress: () => void }) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Create board"
-      onPress={onPress}
-      style={({ pressed }) => [styles.tabItem, pressed && styles.tabPressed]}
-    >
-      <View style={[styles.createChip, { backgroundColor: theme.primary }]}>
-        <MaterialIcons name="add" size={22} color={theme.onPrimary} />
-      </View>
-      <TabLabel focused={false} color={theme.textSecondary}>
-        Create
-      </TabLabel>
     </Pressable>
   );
 }
@@ -136,41 +136,13 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
 
   const activeName = state.routes[state.index]?.name;
 
-  const [rowWidth, setRowWidth] = useState(0);
-  const indicatorX = useSharedValue(0);
-  const indicatorWidth = useSharedValue(0);
-  const indicatorOpacity = useSharedValue(0);
-
-  const activeSlot = SLOTS.findIndex((slot) => slot?.name === activeName);
-
-  // Slide the highlight to the focused tab; fade it out for hidden routes
-  // (settings / following / search — reachable but not shown in the bar).
-  useEffect(() => {
-    if (rowWidth === 0 || activeSlot < 0) {
-      indicatorOpacity.value = withTiming(0, { duration: 160 });
+  const handlePress = (destination: Destination) => {
+    // Create is an action, not a route.
+    if (!destination.route) {
+      router.push('/board/create');
       return;
     }
-    const slotWidth = rowWidth / SLOTS.length;
-    indicatorX.value = withSpring(activeSlot * slotWidth + INDICATOR_INSET, SPRING);
-    indicatorWidth.value = withSpring(
-      Math.max(slotWidth - INDICATOR_INSET * 2, 0),
-      SPRING,
-    );
-    indicatorOpacity.value = withTiming(1, { duration: 180 });
-  }, [activeSlot, rowWidth, indicatorX, indicatorWidth, indicatorOpacity]);
-
-  const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: indicatorX.value }],
-    width: indicatorWidth.value,
-    opacity: indicatorOpacity.value,
-  }));
-
-  const handleLayout = (event: LayoutChangeEvent) => {
-    setRowWidth(event.nativeEvent.layout.width);
-  };
-
-  const handlePress = (name: string) => {
-    const route = state.routes.find((r) => r.name === name);
+    const route = state.routes.find((r) => r.name === destination.route);
     if (!route) return;
     const event = navigation.emit({
       type: 'tabPress',
@@ -185,77 +157,64 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
   return (
     <View
       style={[
-        styles.bar,
-        {
-          backgroundColor: theme.background,
-          borderTopColor: theme.borderSubtle,
-          paddingBottom: Math.max(insets.bottom, Spacing.two),
-        },
+        styles.wrap,
+        { paddingBottom: Math.max(insets.bottom, Spacing.two) + Spacing.two },
       ]}
+      pointerEvents="box-none"
     >
-      <View style={styles.row} onLayout={handleLayout}>
-        <Animated.View
-          style={[
-            styles.indicator,
-            { backgroundColor: theme.primaryContainer },
-            indicatorStyle,
-          ]}
-        />
-        {SLOTS.map((slot, index) =>
-          slot ? (
-            <TabItem
-              key={slot.name}
-              tab={slot}
-              focused={activeName === slot.name}
-              onPress={() => handlePress(slot.name)}
-            />
-          ) : (
-            <CreateItem key={`slot-${index}`} onPress={() => router.push('/board/create')} />
-          ),
-        )}
+      <View
+        style={[
+          styles.bar,
+          {
+            backgroundColor: theme.background,
+            borderColor: theme.borderSubtle,
+          },
+          Shadows.nav,
+        ]}
+      >
+        {DESTINATIONS.map((destination) => (
+          <TabItem
+            key={destination.key}
+            destination={destination}
+            focused={destination.route ? activeName === destination.route : false}
+            onPress={() => handlePress(destination)}
+          />
+        ))}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    width: '100%',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: Spacing.one,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    position: 'relative',
-  },
-  indicator: {
+  wrap: {
     position: 'absolute',
     left: 0,
-    top: 4,
-    bottom: 4,
-    borderRadius: Radius.full,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.two,
   },
-  tabItem: {
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 560,
+    borderRadius: 34,
+    borderWidth: 1,
+    paddingVertical: Spacing.one + Spacing.half,
+    paddingHorizontal: Spacing.half,
+  },
+  item: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    minHeight: 52,
-    paddingVertical: Spacing.half,
+    paddingVertical: Spacing.one,
   },
-  tabPressed: {
-    opacity: 0.8,
-  },
-  tabLabel: {
-    fontSize: 10,
-    letterSpacing: -0.2,
-  },
-  createChip: {
-    width: 32,
-    height: 32,
-    borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
+  pressed: { opacity: 0.6 },
+  label: {
+    fontSize: 11,
+    letterSpacing: -0.1,
   },
 });

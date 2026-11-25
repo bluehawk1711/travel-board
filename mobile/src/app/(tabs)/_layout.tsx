@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 
 import { BottomTabBar } from '@/components/bottom-tab-bar';
 import { useAuthStore } from '@/lib/auth-store';
+import { UI_MESSAGES } from '@travel-board/shared';
 
 export default function TabsLayout() {
   // Redirects (in both directions) are handled once by `useAuthGuard` in the
@@ -22,16 +23,18 @@ export default function TabsLayout() {
       screenOptions={{ headerShown: false }}
       tabBar={(props) => <BottomTabBar {...props} />}
     >
-      <Tabs.Screen name="index" options={{ title: 'Boards' }} />
-      <Tabs.Screen name="explore" options={{ title: 'Explore' }} />
-      {/* Secondary destinations — reached from Explore chips / deep links,
-          hidden from the dock to match the 4-slot stitch navigation. */}
+      {/* The five bottom-bar destinations. */}
+      <Tabs.Screen name="index" options={{ title: UI_MESSAGES.NAV.HOME }} />
+      <Tabs.Screen name="explore" options={{ title: UI_MESSAGES.NAV.SEARCH }} />
+      <Tabs.Screen name="chat/index" options={{ title: UI_MESSAGES.NAV.CHATS }} />
+      <Tabs.Screen name="boards" options={{ title: UI_MESSAGES.NAV.BOARDS }} />
+      {/* Secondary destinations — reached from Home/Explore chips, the avatar
+          in the Home header or deep links; hidden from the bottom bar. */}
       <Tabs.Screen name="following" options={{ href: null }} />
       <Tabs.Screen name="search" options={{ href: null }} />
-      <Tabs.Screen name="chat/index" options={{ title: 'Chat' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
-      {/* Settings stays reachable via the Profile gear (`router.push('/settings')`)
-          but is hidden from the dock — Profile owns the 4th slot. */}
+      {/* Profile is opened from the avatar in the Home header; its gear leads
+          to Settings, which is hidden from the bar as well. */}
+      <Tabs.Screen name="profile" options={{ href: null }} />
       <Tabs.Screen name="settings" options={{ href: null }} />
       {/* On-device diagnostics viewer, pushed from Settings → Diagnostics. */}
       <Tabs.Screen name="logs" options={{ href: null }} />
