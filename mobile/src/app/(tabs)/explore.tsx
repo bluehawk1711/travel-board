@@ -28,6 +28,7 @@ import { Chip } from '@/components/ui/pill-button';
 import { BottomTabInset, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, placePhotoUrl } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { useApiUrl } from '@/lib/api-url-store';
 import { useToastStore } from '@/lib/toast-store';
 import type { MyBoard, PlaceResult } from '@/lib/types';
@@ -533,7 +534,9 @@ export default function ExploreScreen() {
 
   const submitSearch = () => {
     Keyboard.dismiss();
-    setCommittedQuery(input.trim());
+    const query = input.trim();
+    setCommittedQuery(query);
+    if (query) track('clickSearchPlaces', { source: 'explore', query });
   };
 
   const clearSearch = () => {

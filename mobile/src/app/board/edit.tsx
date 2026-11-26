@@ -18,6 +18,7 @@ import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { UI_MESSAGES } from '@travel-board/shared';
 import { queryKeys } from '@/lib/query-keys';
 
@@ -47,6 +48,7 @@ export default function EditBoardScreen() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.board(id) });
       await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
+      track('clickSaveBoardDetails', { boardId: id });
       router.back();
     },
     onError: (err: Error) => {

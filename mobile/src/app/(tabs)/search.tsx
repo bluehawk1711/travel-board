@@ -16,6 +16,7 @@ import { ThemedText } from '@/components/themed-text';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { queryKeys } from '@/lib/query-keys';
 import { useQuery } from '@tanstack/react-query';
 import { UI_MESSAGES } from '@travel-board/shared';
@@ -48,6 +49,7 @@ export default function SearchScreen() {
     const q = query.trim();
     if (!q) return;
     setSubmittedQuery(q);
+    track('clickSearchUsers', { query: q });
   }, [query]);
 
   return (

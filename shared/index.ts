@@ -321,6 +321,11 @@ export const UI_MESSAGES = {
     DUPLICATE_DAY_FAILED: 'Could not duplicate the day',
     /** Budget roll-up (EDITOR_V2_PLAN.md Phase 4.1) — mixed currencies. */
     EXPENSE_COUNT: (count: number) => `${count} expenses`,
+    /** Expenses without a category are grouped here. */
+    EXPENSE_OTHER: 'Other',
+    /** Budget breakdown sheet (EDITOR_V2_PLAN.md Phase 4.1). */
+    BUDGET_TITLE: 'Budget',
+    BUDGET_TOTAL: 'Trip total',
     /** Board map (EDITOR_V2_PLAN.md Phase 4.3 — add a place from the map). */
     MAP_SEARCH: 'Find',
     MAP_SEARCH_PLACEHOLDER: 'Search a place to add',

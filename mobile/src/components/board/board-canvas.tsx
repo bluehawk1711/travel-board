@@ -532,7 +532,10 @@ export function BoardCanvas({
   onAddDay?: () => void;
   /** Collaborators' pointers on the canvas (live cursors). */
   cursors?: BoardCursor[];
-  /** Publishes this user's pointer while dragging a card. */
+  /**
+   * Publishes this user's pointer — while dragging a card and while merely
+   * panning the canvas (EDITOR_V2_PLAN.md Phase 3.4).
+   */
   onCursorMove?: (cursor: { x: number; y: number; nodeId: string | null }) => void;
 }) {
   const theme = useTheme();
@@ -555,6 +558,10 @@ export function BoardCanvas({
   const [redoStack, setRedoStack] = useState<HistoryEntry[]>([]);
   const [addOpen, setAddOpen] = useState(false);
 
+  // Pointer broadcast while panning — every third frame keeps the relay at
+  // ~20 Hz without reading a clock (the relay itself throttles to 20 Hz).
+  const panCursorTick = useSharedValue(0);
+
   const pan = Gesture.Pan()
     .onStart(() => {
       startTx.value = tx.value;
@@ -563,6 +570,19 @@ export function BoardCanvas({
     .onUpdate((event) => {
       tx.value = startTx.value + event.translationX;
       ty.value = startTy.value + event.translationY;
+
+      // Publish the pointer even when the user only pans the canvas, so
+      // collaborators see where they are looking. The world layer scales
+      // about its centre, hence the centre offset.
+      if (onCursorMove) {
+        panCursorTick.value += 1;
+        if (panCursorTick.value % 3 === 0) {
+          const center = CANVAS_WORLD / 2;
+          const worldX = (event.x - center - tx.value) / scale.value + center;
+          const worldY = (event.y - center - ty.value) / scale.value + center;
+          runOnJS(onCursorMove)({ x: worldX, y: worldY, nodeId: null });
+        }
+      }
     });
 
   const pinch = Gesture.Pinch()

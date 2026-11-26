@@ -17,6 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { UI_MESSAGES } from '@travel-board/shared';
 import { queryKeys } from '@/lib/query-keys';
@@ -31,9 +32,10 @@ export default function CreateBoardScreen() {
   // cache can be invalidated in one place.
   const createMutation = useMutation({
     mutationFn: (values: BoardFormValues) => api.createBoard(values),
-    onSuccess: async (board) => {
+    onSuccess: async (board, values) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
       await queryClient.invalidateQueries({ queryKey: queryKeys.homeAll() });
+      track('clickCreateBoard', { boardId: board.id, boardType: values.boardType });
       router.replace(`/board/${board.id}`);
     },
     onError: (err: Error) => {

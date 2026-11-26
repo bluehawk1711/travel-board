@@ -20,6 +20,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, placePhotoUrl } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { prepareImageForUpload } from '@/lib/image-upload';
 import { queryKeys } from '@/lib/query-keys';
 import type {
@@ -541,6 +542,9 @@ export function ItemFormModal({
                     setType(t);
                     setSubmittedPlaceQuery('');
                     setQuery('');
+                    if (t === 'RESERVATION') track('clickAddReservation');
+                    else if (t === 'EXPENSE') track('clickAddExpense');
+                    else if (t === 'CHECKLIST') track('clickAddChecklist');
                   }}
                   disabled={isEdit}
                   style={[

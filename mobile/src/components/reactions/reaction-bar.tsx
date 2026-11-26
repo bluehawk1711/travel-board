@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { EMPTY_REACTIONS } from '@/hooks/use-reactions';
+import { track } from '@/lib/analytics';
 import type { ReactionSummary, ReactionTarget } from '@/lib/types';
 
 /** Six quick reactions — one row in the picker, no keyboard needed. */
@@ -38,6 +39,12 @@ export function ReactionBar({
   const hasReactions = data.counts.length > 0;
   const canShowReactors = Boolean(targetType && targetId);
 
+  /** Every reaction tap is one analytics event (EDITOR_V2_PLAN.md Phase 5). */
+  const react = (emoji: string) => {
+    track('clickReactionButton', { targetType, targetId: targetId ?? undefined });
+    onReact(emoji);
+  };
+
   if (!hasReactions && compact) {
     return (
       <Pressable
@@ -58,7 +65,7 @@ export function ReactionBar({
         return (
           <Pressable
             key={emoji}
-            onPress={() => onReact(emoji)}
+            onPress={() => react(emoji)}
             onLongPress={() => canShowReactors && setReactorsOpen(true)}
             delayLongPress={280}
             accessibilityHint="Long press to see who reacted"
@@ -111,7 +118,7 @@ export function ReactionBar({
                 <Pressable
                   key={emoji}
                   onPress={() => {
-                    onReact(emoji);
+                    react(emoji);
                     setPickerOpen(false);
                   }}
                   style={[

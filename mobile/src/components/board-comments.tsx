@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { queryKeys } from '@/lib/query-keys';
+import { track } from '@/lib/analytics';
 
 import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
@@ -104,8 +105,9 @@ export function BoardComments({ boardId }: { boardId: string }) {
     const body = draft.trim();
     if (!body) return;
     setError(null);
+    track('clickCommentButton', { boardId });
     addMutation.mutate(body);
-  }, [draft, addMutation]);
+  }, [draft, addMutation, boardId]);
 
   const comments = useMemo(() => query.data?.items ?? [], [query.data]);
   const commentIds = useMemo(

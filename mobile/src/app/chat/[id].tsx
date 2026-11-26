@@ -21,6 +21,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { getBoardSocket } from '@/lib/socket';
 import type { ReactionSummary } from '@/lib/types';
 import { queryKeys } from '@/lib/query-keys';
@@ -130,6 +131,12 @@ export default function ChatViewScreen() {
       })
       .catch(() => {});
   }, [messages, id]);
+
+  // One view event per trip room open (EDITOR_V2_PLAN.md Phase 5).
+  useEffect(() => {
+    if (!id) return;
+    track('viewTripRoom', { conversationId: id });
+  }, [id]);
 
   // Socket for realtime — cleanup runs outside .then() via ref.
   const socketRef = useRef<Socket | null>(null);

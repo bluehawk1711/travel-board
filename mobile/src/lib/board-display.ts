@@ -118,6 +118,72 @@ export function expenseTotals(items: BoardItem[]): {
   return { total, currency: currency ?? 'USD', count, mixed };
 }
 
+/** One category of the budget roll-up. */
+export interface ExpenseCategory {
+  category: string;
+  total: number;
+  currency: string;
+  count: number;
+  /** The category mixes currencies — the caller shows the count, not a sum. */
+  mixed: boolean;
+}
+
+/**
+ * Budget roll-up per category (EDITOR_V2_PLAN.md Phase 4.1 — the
+ * per-category breakdown that sits next to the per-day / trip totals).
+ *
+ * Blocks without a category are grouped under the empty key; the UI labels
+ * them. Amounts of different currencies are never added together: the
+ * category keeps its first currency and is flagged as mixed.
+ */
+export function expenseBreakdown(items: BoardItem[]): {
+  categories: ExpenseCategory[];
+  total: number;
+  currency: string;
+  count: number;
+  mixed: boolean;
+} | null {
+  const totals = expenseTotals(items);
+  if (!totals) return null;
+
+  const groups = new Map<
+    string,
+    { total: number; count: number; currency: string; mixed: boolean }
+  >();
+  for (const item of items) {
+    if (item.type !== 'EXPENSE') continue;
+    const meta = item.metadata as
+      | { kind?: string; amount?: number | null; currency?: string; category?: string | null }
+      | null;
+    if (!meta || meta.kind !== 'EXPENSE') continue;
+    if (typeof meta.amount !== 'number' || !Number.isFinite(meta.amount)) continue;
+    const code = (meta.currency ?? 'USD').toUpperCase();
+    const key = (meta.category ?? '').trim();
+    const group = groups.get(key) ?? {
+      total: 0,
+      count: 0,
+      currency: code,
+      mixed: false,
+    };
+    if (group.currency !== code) group.mixed = true;
+    group.total += meta.amount;
+    group.count += 1;
+    groups.set(key, group);
+  }
+
+  const categories = [...groups.entries()]
+    .map(([category, group]) => ({ category, ...group }))
+    .sort((a, b) => b.total - a.total || a.category.localeCompare(b.category));
+
+  return {
+    categories,
+    total: totals.total,
+    currency: totals.currency,
+    count: totals.count,
+    mixed: totals.mixed,
+  };
+}
+
 export function formatTime(iso: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);

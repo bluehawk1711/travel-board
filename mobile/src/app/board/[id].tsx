@@ -27,6 +27,7 @@ import { BoardComments } from '@/components/board-comments';
 import { BoardCanvas } from '@/components/board/board-canvas';
 import { StopSelectionBar } from '@/components/board/stop-selection-bar';
 import { StopActionSheet } from '@/components/board/stop-action-sheet';
+import { BudgetSheet } from '@/components/board/budget-sheet';
 import { StopCard } from '@/components/board/stop-card';
 import { ItemFormModal } from '@/components/item-form-modal';
 import { FloatingActionMenu, type FloatingAction } from '@/components/premium/floating-menu';
@@ -42,6 +43,7 @@ import {
 import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import {
   applyBoardChange,
   moveItemToSection,
@@ -410,6 +412,12 @@ export default function BoardDetailScreen() {
     queryFn: api.getMyBoards,
   });
 
+  // One view event per board open (EDITOR_V2_PLAN.md Phase 5 — analytics).
+  useEffect(() => {
+    if (!id) return;
+    track('viewBoard', { boardId: id });
+  }, [id]);
+
   const [joined, setJoined] = useState(false);
   const [editors, setEditors] = useState<string[]>([]);
   /** Live collaborator pointers on the canvas (EDITOR_V2_PLAN.md Phase 3.4). */
@@ -445,6 +453,8 @@ export default function BoardDetailScreen() {
   const [chatOpening, setChatOpening] = useState(false);
   const [renameSection, setRenameSection] = useState<{ id: string; title: string } | null>(null);
   const [actionItem, setActionItem] = useState<BoardItem | null>(null);
+  /** Budget breakdown sheet (EDITOR_V2_PLAN.md Phase 4.1). */
+  const [budgetOpen, setBudgetOpen] = useState(false);
 
   // The query cache is the only client copy of the board (no shadow `live`
   // state): optimistic edits and socket events patch the same object.
@@ -588,6 +598,7 @@ export default function BoardDetailScreen() {
         message: `${board.title} — Travel Board\n${link}`,
         url: link,
       });
+      track('clickShareBoard', { boardId: board.id });
     } catch {
       // Dismissing the native share sheet rejects on iOS — expected, not an error.
     }
@@ -694,6 +705,7 @@ export default function BoardDetailScreen() {
     );
     try {
       await api.updateSection(board.id, section.id, { color });
+      track('clickChangeColorIconButton', { sectionId: section.id });
     } catch (err) {
       rollback(
         err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
@@ -702,6 +714,7 @@ export default function BoardDetailScreen() {
   };
 
   const toggleSectionCollapsed = (sectionId: string) => {
+    track('clickCollapseDay', { sectionId });
     setCollapsedSections((current) => {
       const next = new Set(current);
       if (next.has(sectionId)) next.delete(sectionId);
@@ -723,6 +736,7 @@ export default function BoardDetailScreen() {
           current ? markConversationRead(current, conv.id) : current,
       );
       router.push(`/chat/${conv.id}`);
+      track('clickOpenTripRoom', { boardId: board.id });
     } catch (err) {
       showToast(
         err instanceof ApiError
@@ -748,6 +762,7 @@ export default function BoardDetailScreen() {
     }));
     try {
       await api.updateSection(board.id, sectionId, { title: nextTitle });
+      track('clickRenameDay', { sectionId });
     } catch (err) {
       rollback(
         err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
@@ -765,6 +780,7 @@ export default function BoardDetailScreen() {
     try {
       await api.duplicateSection(board.id, sectionId);
       await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
+      track('clickDuplicateDay', { sectionId });
       showToast(UI_MESSAGES.BOARDS.DAY_DUPLICATED, 'success');
     } catch (err) {
       rollback(
@@ -788,6 +804,7 @@ export default function BoardDetailScreen() {
           setDayFilter(null);
           try {
             await api.deleteSection(boardId, sectionId);
+            track('clickDeleteDay', { sectionId });
           } catch (err) {
             rollback(
               err instanceof ApiError
@@ -807,6 +824,7 @@ export default function BoardDetailScreen() {
     setDayFilter(null);
     try {
       await api.reorderSections(board.id, orderedSectionIds);
+      track('clickRearrangeSections', { count: orderedSectionIds.length });
     } catch (err) {
       rollback(
         err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
@@ -857,6 +875,7 @@ export default function BoardDetailScreen() {
     );
     try {
       await api.moveItem(board.id, item.id, toSectionId, slot);
+      track('clickMenuMoveBlock', { itemId: item.id, sectionId: toSectionId });
     } catch (err) {
       rollback(
         err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
@@ -867,6 +886,7 @@ export default function BoardDetailScreen() {
   /** Apply the row the item modal just created/updated (no refetch). */
   const handleSavedItem = (saved: BoardItem) => {
     patchBoard((current) => upsertItem(current, saved));
+    track('clickSaveStopChanges', { itemId: saved.id, type: saved.type });
   };
 
   /**
@@ -893,6 +913,7 @@ export default function BoardDetailScreen() {
     );
     try {
       await api.updateCanvasNodes(board.id, patches);
+      track('clickCanvasMoveNode', { count: patches.length });
     } catch (err) {
       rollback(
         err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
@@ -940,6 +961,7 @@ export default function BoardDetailScreen() {
         metadata: item.metadata ?? undefined,
       });
       patchBoard((current) => upsertItem(current, copy));
+      track('clickDuplicateStop', { itemId: copy.id });
       showToast('Stop duplicated', 'success');
     } catch (err) {
       rollback(
@@ -960,6 +982,7 @@ export default function BoardDetailScreen() {
           patchBoard((current) => removeItemFromBoard(current, item.id));
           try {
             await api.deleteItem(boardId, item.sectionId, item.id);
+            track('clickDeleteStop', { itemId: item.id });
           } catch (err) {
             rollback(
               err instanceof ApiError
@@ -987,6 +1010,7 @@ export default function BoardDetailScreen() {
   /** Quick-add a stop: into the given (or first) section, creating a day if none. */
   const handleQuickAddItem = () => {
     if (!board) return;
+    track('clickAddStop');
     if (board.sections.length === 0) {
       setShowAddSection(true);
       return;
@@ -1015,6 +1039,7 @@ export default function BoardDetailScreen() {
         await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
         await queryClient.invalidateQueries({ queryKey: queryKeys.board(boardId) });
         const target = (myBoardsQuery.data ?? []).find((b) => b.id === boardId);
+        track('clickSaveToBoard', { itemId: item.id, boardId });
         showToast(
           UI_MESSAGES.BOARDS.STOP_SAVED(target?.title ?? ''),
           'success',
@@ -1064,6 +1089,9 @@ export default function BoardDetailScreen() {
       try {
         await api.batchMoveItems(board.id, mode === 'move' ? { moves: entries } : { copies: entries });
         await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
+        track(mode === 'move' ? 'clickBatchMoveStops' : 'clickBatchCopyStops', {
+          count: ids.length,
+        });
         exitSelectMode();
       } catch {
         showToast(UI_MESSAGES.BOARDS.BATCH_MOVE_FAILED, 'error');
@@ -1087,6 +1115,7 @@ export default function BoardDetailScreen() {
       }),
     );
     await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
+    track('clickBatchDeleteStops', { count: ids.length });
     exitSelectMode();
   }, [board, selectedIds, queryClient, exitSelectMode]);
 
@@ -1382,14 +1411,18 @@ export default function BoardDetailScreen() {
               </View>
             ) : null}
             {tripExpenses ? (
-              <View style={[styles.pill, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
+              <Pressable
+                onPress={() => setBudgetOpen(true)}
+                accessibilityLabel={UI_MESSAGES.BOARDS.BUDGET_TITLE}
+                style={[styles.pill, { backgroundColor: 'rgba(0,0,0,0.55)' }]}
+              >
                 <Ionicons name="cash-outline" size={12} color="#fff" />
                 <ThemedText type="smallBold" style={styles.pillTextOn}>
                   {tripExpenses.mixed
                     ? UI_MESSAGES.BOARDS.EXPENSE_COUNT(tripExpenses.count)
                     : formatMoney(tripExpenses.total, tripExpenses.currency)}
                 </ThemedText>
-              </View>
+              </Pressable>
             ) : null}
           </View>
 
@@ -1462,7 +1495,12 @@ export default function BoardDetailScreen() {
           {/* ── Tabs ── */}
           <SegmentedTabs
             value={tab}
-            onChange={setTab}
+            onChange={(key) => {
+              setTab(key);
+              if (key === 'canvas') track('viewCanvas', { boardId: board.id });
+              else if (key === 'itinerary') track('viewItinerary', { boardId: board.id });
+              else if (key === 'map') track('viewMap', { boardId: board.id });
+            }}
             counts={{ places: allItems.length }}
             showCanvas={board.boardType === 'FREEFORM'}
           />
@@ -1950,6 +1988,13 @@ export default function BoardDetailScreen() {
         />
       ) : null}
       {id ? <MembersModal visible={showMembers} onClose={() => setShowMembers(false)} boardId={id} /> : null}
+      {board ? (
+        <BudgetSheet
+          visible={budgetOpen}
+          items={allItems}
+          onClose={() => setBudgetOpen(false)}
+        />
+      ) : null}
     </View>
   );
 }

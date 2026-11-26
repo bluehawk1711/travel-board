@@ -44,6 +44,10 @@ import {
   updateBoard,
   updateItem,
   updateSection,
+  batchMoveItems,
+  fetchMyBoards,
+  saveItemToBoard,
+  type MyBoard,
   type UpdateBoardPayload,
 } from "@/lib/board-edit";
 import { fetchBoard } from "@/lib/api";
@@ -176,6 +180,16 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
   const [expenseCategory, setExpenseCategory] = useState("");
   const [checklistEntries, setChecklistEntries] = useState<ChecklistEntry[]>([]);
   const [checklistDraft, setChecklistDraft] = useState("");
+
+  // Multi-select state (EDITOR_V2_PLAN.md Phase 5 — web batch move/copy).
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchTarget, setBatchTarget] = useState("");
+  const [batchBusy, setBatchBusy] = useState(false);
+  /** Boards the user can copy a stop into (loaded on demand). */
+  const [myBoards, setMyBoards] = useState<MyBoard[] | null>(null);
+  const [savingToBoard, setSavingToBoard] = useState(false);
+  const [saveToBoardError, setSaveToBoardError] = useState<string | null>(null);
+  const [saveToBoardDone, setSaveToBoardDone] = useState<string | null>(null);
 
   // Details form state.
   const [title, setTitle] = useState(board.title);
@@ -453,6 +467,87 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
     }
   };
 
+  const toggleSelected = (itemId: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(itemId)
+        ? prev.filter((id) => id !== itemId)
+        : [...prev, itemId],
+    );
+  };
+
+  /** Moves or copies the selected stops to another day — one request. */
+  const applyBatch = async (mode: "move" | "copy") => {
+    if (!batchTarget || selectedIds.length === 0) return;
+    setBatchBusy(true);
+    try {
+      const payload = selectedIds.map((itemId) => ({
+        itemId,
+        sectionId: batchTarget,
+      }));
+      await batchMoveItems(
+        board.id,
+        mode === "move" ? { moves: payload } : { copies: payload },
+      );
+      const fresh = await fetchBoard(board.id);
+      onChange(fresh);
+      setSections(fresh.sections);
+      setSelectedIds([]);
+      setBatchTarget("");
+    } catch {
+      // keep the selection so the user can retry
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  /** Deletes the selected stops (one after another, the API has no bulk delete). */
+  const deleteSelected = async () => {
+    if (selectedIds.length === 0) return;
+    setBatchBusy(true);
+    try {
+      for (const itemId of selectedIds) {
+        await deleteItem(itemId);
+      }
+      const fresh = await fetchBoard(board.id);
+      onChange(fresh);
+      setSections(fresh.sections);
+      setSelectedIds([]);
+    } catch {
+      // ignore — the remaining stops stay selected
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  /** Loads the boards a stop can be copied into (features.md §4). */
+  const loadMyBoards = async () => {
+    if (myBoards) return;
+    try {
+      setMyBoards(await fetchMyBoards());
+    } catch {
+      setMyBoards([]);
+    }
+  };
+
+  /** Copies a stop into one of my boards — the original keeps it. */
+  const copyStopToBoard = async (targetBoardId: string) => {
+    if (!editingItem?.item) return;
+    setSavingToBoard(true);
+    setSaveToBoardError(null);
+    setSaveToBoardDone(null);
+    try {
+      await saveItemToBoard(editingItem.item.id, targetBoardId);
+      const target = myBoards?.find((row) => row.id === targetBoardId);
+      setSaveToBoardDone(
+        target ? `Saved into “${target.title}”.` : "Saved into your board.",
+      );
+    } catch {
+      setSaveToBoardError("Could not save this stop into that board.");
+    } finally {
+      setSavingToBoard(false);
+    }
+  };
+
   // react-draggable: swap the dragged section with whichever block its center
   // lands on, then persist the new positions.
   const handleSectionDragStop = (
@@ -541,10 +636,78 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           Edit mode — drag items to reorder, drag sections by their handle.
         </p>
-        <Button variant="outline" size="sm" className="cursor-pointer" onClick={onExit}>
-          Done
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant={selectedIds.length > 0 ? "default" : "outline"}
+            size="sm"
+            className="cursor-pointer"
+            onClick={() => {
+              if (selectedIds.length > 0) {
+                setSelectedIds([]);
+                setBatchTarget("");
+                return;
+              }
+              // Select mode: every card shows a checkbox.
+              setSelectedIds(
+                sections.flatMap((section) => section.items.map((item) => item.id)),
+              );
+            }}
+          >
+            {selectedIds.length > 0 ? "Clear selection" : "Select stops"}
+          </Button>
+          <Button variant="outline" size="sm" className="cursor-pointer" onClick={onExit}>
+            Done
+          </Button>
+        </div>
       </div>
+
+      {/* Bulk actions for the selected stops (EDITOR_V2_PLAN.md Phase 5). */}
+      {selectedIds.length > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2">
+          <span className="text-sm font-medium">
+            {selectedIds.length} selected
+          </span>
+          <select
+            value={batchTarget}
+            onChange={(e) => setBatchTarget(e.target.value)}
+            className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <option value="">Move to day…</option>
+            {sections.map((section) => (
+              <option key={section.id} value={section.id}>
+                {section.title}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="outline"
+            size="sm"
+            className="cursor-pointer"
+            disabled={!batchTarget || batchBusy}
+            onClick={() => void applyBatch("move")}
+          >
+            Move
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="cursor-pointer"
+            disabled={!batchTarget || batchBusy}
+            onClick={() => void applyBatch("copy")}
+          >
+            Copy
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="cursor-pointer text-destructive"
+            disabled={batchBusy}
+            onClick={() => void deleteSelected()}
+          >
+            Delete
+          </Button>
+        </div>
+      ) : null}
 
       <TabsScrollSwitch
         tabs={tabs}
@@ -630,24 +793,47 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
                             const real = section.items.find(
                               (i) => i.id === item.id,
                             );
+                            const checked = real ? selectedIds.includes(real.id) : false;
                             return (
-                              <button
+                              <div
                                 key={item.id}
-                                type="button"
-                                onClick={() =>
-                                  real && openEditItem(section.id, real)
+                                className={
+                                  checked
+                                    ? "relative w-full rounded-2xl border-2 border-primary bg-card p-4 text-left shadow-lg"
+                                    : "relative w-full rounded-2xl border border-border bg-card p-4 text-left shadow-lg transition-transform hover:scale-[1.02]"
                                 }
-                                className="w-full cursor-pointer rounded-2xl border border-border bg-card p-4 text-left shadow-lg transition-transform hover:scale-[1.02]"
                               >
-                                <p className="truncate text-sm font-semibold">
-                                  {item.title}
-                                </p>
-                                {item.description && (
-                                  <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                                    {item.description}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    real &&
+                                    (selectedIds.length > 0
+                                      ? toggleSelected(real.id)
+                                      : openEditItem(section.id, real))
+                                  }
+                                  className="block w-full cursor-pointer text-left"
+                                >
+                                  <p className="truncate text-sm font-semibold">
+                                    {item.title}
                                   </p>
-                                )}
-                              </button>
+                                  {item.description && (
+                                    <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                                      {item.description}
+                                    </p>
+                                  )}
+                                </button>
+                                <label className="absolute right-2 top-2 flex cursor-pointer items-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() =>
+                                      real && toggleSelected(real.id)
+                                    }
+                                    aria-label={`Select ${item.title}`}
+                                    className="size-4 accent-primary"
+                                  />
+                                </label>
+                              </div>
                             );
                           }}
                         />
@@ -1029,6 +1215,57 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
                     Add
                   </Button>
                 </div>
+              </div>
+            ) : null}
+
+            {/* Save this stop into one of my boards (features.md §4). */}
+            {editingItem?.item ? (
+              <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Save into one of my boards
+                  </p>
+                  {myBoards === null ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="cursor-pointer"
+                      onClick={() => void loadMyBoards()}
+                    >
+                      Choose board
+                    </Button>
+                  ) : null}
+                </div>
+                {myBoards !== null ? (
+                  myBoards.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      You have no boards yet.
+                    </p>
+                  ) : (
+                    <ul className="flex flex-col gap-1">
+                      {myBoards.map((row) => (
+                        <li key={row.id}>
+                          <button
+                            type="button"
+                            disabled={savingToBoard}
+                            className="w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-60"
+                            onClick={() => void copyStopToBoard(row.id)}
+                          >
+                            {row.title}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                ) : null}
+                {saveToBoardError ? (
+                  <p className="text-xs text-destructive">{saveToBoardError}</p>
+                ) : null}
+                {saveToBoardDone ? (
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                    {saveToBoardDone}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>

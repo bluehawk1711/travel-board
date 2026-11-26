@@ -23,6 +23,7 @@ import { PillButton } from '@/components/ui/pill-button';
 import { Spacing, TouchTarget } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
 import { queryClient } from '@/lib/query-client';
 import { APP, UI_MESSAGES } from '@travel-board/shared';
@@ -48,6 +49,7 @@ export default function SignInScreen() {
       return;
     }
     setError(null);
+    track('clickEmailLogin');
     try {
       const tokens = await signInMutation.mutateAsync({
         email: email.trim().toLowerCase(),

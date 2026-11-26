@@ -284,8 +284,8 @@ with 200 nodes; switch mode to Itinerary and see the same places under their day
    sheet (long-press a count chip).
 4. ◐ Board presence avatars exist in the hero; **canvas cursors are built** — a `board:cursor` relay in
    `BoardsGateway` (throttled to 20 Hz per user, never persisted), published while a card is dragged
-   and drawn in world space with a name label (`board-canvas.tsx`); stale cursors drop after 5 s.
-   Pointer movement while merely panning the canvas is still open.
+   **and while merely panning the canvas** (world-space pointer, every third frame) and drawn in world
+   space with a name label (`board-canvas.tsx`); stale cursors drop after 5 s.
 **Exit:** two accounts in one board: message < 300 ms locally, typing indicator, unread pill clears,
 reaction appears on the other device in < 500 ms; Redis flush leaves counts correct (rebuild test).
 
@@ -301,14 +301,15 @@ Evidence-led, in this order:
 1. **Typed blocks:** `RESERVATION` (flight/hotel/train/rental with `metadata`), `EXPENSE`
    (`BlockExpenseItem` + budget roll-up per day/trip), `CHECKLIST` (`TripPlanChecklistBlockView`),
    per-item **time** (`TripPlanTimeBadge`) and duration. — ✅ typed blocks + per-item time are built
-   (`metadata` on `board_items`, `item-form-modal.tsx`, `stop-card.tsx`), and the budget roll-up shows
-   a per-day and a trip total (`expenseTotals` in `board-display.ts`); 🔲 a per-category breakdown.
+   (`metadata` on `board_items`, `item-form-modal.tsx`, `stop-card.tsx`), the budget roll-up shows
+   a per-day and a trip total (`expenseTotals` in `board-display.ts`) and a **per-category
+   breakdown** (`expenseBreakdown` + `components/board/budget-sheet.tsx`).
 2. **Section actions:** collapse ✅, color ✅, insert day before/after ✅, **duplicate a day with all
    of its stops** ✅ (`POST /boards/:id/sections/:sectionId/duplicate`); 🔲 moving a day between
    boards.
-3. **Map ↔ day:** ✅ "add to day" from a pin (`explore.tsx` → "Save to day") and "open in map" from a
-   card (`stop-action-sheet.tsx` → "Show on board map"); 🔲 adding a *new* place straight from the
-   board's own map screen.
+3. **Map ↔ day:** ✅ "add to day" from a pin (`explore.tsx` → "Save to day"), ✅ "open in map" from a
+   card (`stop-action-sheet.tsx` → "Show on board map") and ✅ **adding a new place straight from the
+   board's own map screen** (`board/[id]/map.tsx` — Places search → "Add to Day N").
 4. **Multi-select + batch move/copy** ✅ — `PATCH /boards/:id/items/batch` (one transaction, one
    `items:moved` broadcast) with a select mode in the itinerary editor: move N stops to a day, copy
    N stops to a day, delete N stops.
@@ -320,13 +321,16 @@ both editors; totals match a hand-computed sum; all new strings in `MESSAGES`/`U
 ### Phase 5 — Polish, tours, parity (est. 5 days)
 
 - Reactions/chat/editor empty states and first-run tips (Wanderlog pattern, `REA_FINDINGS.md §4`).
-- Analytics events named after `analytics_events.txt` (`clickRearrangeSections`, `clickMenuMoveBlock`,
-  `clickReactionButton`), ~30 events.
+- ✅ Analytics events named after `analytics_events.txt` (`clickRearrangeSections`,
+  `clickMenuMoveBlock`, `clickReactionButton`, …) — `mobile/src/lib/analytics.ts` holds the
+  ~50-name catalogue with a pluggable sink; the board, map, chat, comment, reaction, auth and
+  discovery flows call it.
 - Web: ✅ read-only canvas viewer (`web/components/board-canvas-viewer.tsx` — pan/zoom, day frames,
   cards) + ✅ itinerary editor parity: typed blocks (booking / expense / checklist with metadata),
   per-item date + time, move a stop to another day, duplicate a day, per-day budget roll-up
-  (`web/components/board-editor.tsx`, `web/lib/board-edit.ts`). 🔲 multi-select + batch move UI and
-  the "save stop into one of my boards" picker on web (the API endpoints exist).
+  (`web/components/board-editor.tsx`, `web/lib/board-edit.ts`) + ✅ multi-select with bulk
+  move/copy/delete (`PATCH /boards/:id/items/batch`) and ✅ the "save stop into one of my boards"
+  picker in the item sheet.
 - ✅ Offline read-through cache for the last board — `PersistQueryClientProvider` +
   `lib/query-persister.ts` (AsyncStorage, session queries excluded).
 

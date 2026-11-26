@@ -17,6 +17,7 @@ import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useToastStore } from '@/lib/toast-store';
 import { api, ApiError } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { sectionDate } from '@/lib/board-display';
 import type { BoardItem } from '@/lib/board-types';
 import type { PlaceResult } from '@/lib/types';
@@ -101,6 +102,7 @@ export default function BoardMapScreen() {
     try {
       const found = await api.searchPlaces(q);
       setResults(found.slice(0, 6));
+      track('clickSearchPlaces', { source: 'board-map', results: found.length });
     } catch (err) {
       showToast(
         err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
@@ -131,6 +133,7 @@ export default function BoardMapScreen() {
         lng: picked.location?.lng,
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
+      track('clickAddPlaceOnMap', { boardId: board.id, sectionId });
       clearSearch();
       showToast(UI_MESSAGES.BOARDS.MAP_PLACE_ADDED, 'success');
     } catch (err) {

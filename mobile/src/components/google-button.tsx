@@ -10,6 +10,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing, TouchTarget } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
 import { queryClient } from '@/lib/query-client';
 import { UI_MESSAGES } from '@travel-board/shared';
@@ -74,7 +75,10 @@ export function GoogleButton({ style }: { style?: object } = {}) {
   return (
     <>
       <Pressable
-        onPress={() => void promptAsync()}
+        onPress={() => {
+          track('clickGoogleLogin');
+          void promptAsync();
+        }}
         disabled={!request}
         accessibilityRole="button"
         accessibilityLabel={UI_MESSAGES.AUTH.GOOGLE_CONTINUE}

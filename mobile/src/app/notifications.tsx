@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { track } from '@/lib/analytics';
 import { UI_MESSAGES } from '@travel-board/shared';
 import type { NotificationItem } from '@/lib/types';
 import { queryKeys } from '@/lib/query-keys';
@@ -120,6 +121,7 @@ export default function NotificationsScreen() {
     if (!item.read) {
       markReadMutation.mutate([item.id]);
     }
+    track('clickOpenNotifications', { type: item.type });
     const route = notificationRoute(item);
     if (route) {
       router.push(route);
