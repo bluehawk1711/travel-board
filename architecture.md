@@ -222,8 +222,15 @@ Namespaced, hierarchical: `{domain}:{resource}:{id}:{field?}`
 | Google Places response | `places:*` | 24h | none (immutable) — **cuts Places API spend** |
 | Public profile | `user:{id}:profile` | 5m | profile edit |
 | AI trip draft | `ai:trip:{id}` | 1h | regeneration |
-| Trending | `trending:boards` | 5m | ZINCRBY on like/save |
-| Like/save counters | `counters:*` | none (persistent-ish) | INCR/DECR; flushed to Postgres |
+| Trending | `trending:boards` | 24h | ZINCRBY on like/save; rebuilt from Postgres by the cron |
+| Like/save membership sets | `likes:board:{id}`, `saves:board:{id}` | 7d (refreshed on write) | freshness stamp `counters:stamp:*`; a read without a stamp rebuilds from Postgres |
+| Like/save dirty markers | `counters:dirty` | 24h | consumed by the reconcile cron every 5 min |
+| Feed version counter | `v:feed:explore` | **none (intentional)** | see the note below |
+
+**Note — the version counter has no TTL on purpose.** `v:feed:explore` is an invalidation
+counter, not cached data: it must stay monotonic. If it expired, `INCR` would restart at 1
+and the feed cache keys of a previous incarnation (`…:1`) could be served again — stale
+feeds. The key holds one bounded integer, so it does not grow.
 | Search results | `search:{query}:{page}` | 5m | none for MVP |
 
 **Rule of thumb:** the hotter and more expensive the query, the longer the TTL; anything
@@ -241,25 +248,30 @@ Later (post-MVP, before realtime): **event-driven invalidation** —
   and stale feeds naturally miss.
 - Same pattern for user-scoped collections (`v:user:7`).
 
-### 5.6 Hot Counters (likes / saves) — write-behind
+### 5.6 Hot Counters (likes / saves) — write-through + self-healing cache
 
-Likes and saves are high-frequency, low-fidelity writes. Redis owns the live value:
+Likes and saves are high-frequency, low-fidelity writes. Postgres holds the durable rows and
+Redis holds the live membership sets:
 
 ```
-POST /boards/:id/like  →  SADD likes:board:{id} {userId}  +  ZINCRBY trending:boards 1
-GET  /boards/:id       →  read SCARD likes:board:{id} (fallback: Postgres counter column)
+POST /boards/:id/like  →  INSERT/DELETE likes row  →  SADD likes:board:{id} {userId}
+                                            (+ EXPIRE 7d, stamp counters:stamp:likes:{id})
+GET  /boards/:id       →  SCARD likes:board:{id} (fallback: Postgres count)
 ```
 
-- **Flush to Postgres:** `@nestjs/schedule` cron every N minutes snapshots dirty counters
-  (`counters:*` keys) into Postgres. On flush, decrement a dirty flag so partial failures can
-  retry; a full Postgres recount remains the ultimate recovery path.
+- **Write-through:** every toggle writes the Postgres row first — Redis is never the only copy.
+- **Freshness stamp:** a set with no members does not exist in Redis, so the stamp
+  (`counters:stamp:*`, same TTL) is what says "this set was rebuilt recently". A read that finds
+  no stamp rebuilds the set from Postgres before answering.
+- **Reconcile cron:** every 5 minutes the dirty boards (`counters:dirty`) are rebuilt from
+  Postgres and the trending scoreboard is recomputed — the recovery path for a Redis flush.
 - Keeps like/save taps off Postgres write load while staying correct under crash.
 
 ### 5.7 Trending (sorted sets)
 
-`ZINCRBY trending:boards 1 {boardId}` on like/save/comment; `ZRANGE` top-N for the trending
-tab; TTL 5m window or decay factor on read. Fully disposable — rebuilt from Postgres on cache
-loss.
+`ZINCRBY trending:boards 1 {boardId}` on like (TTL 24h, refreshed on write); `ZRANGE` top-N for
+the trending tab. Fully disposable — the reconcile cron rebuilds it from Postgres, and a read
+that finds an empty scoreboard falls back to a Postgres `GROUP BY count(*)` query.
 
 ### 5.8 Distributed Rate Limiting (throttler + Upstash)
 

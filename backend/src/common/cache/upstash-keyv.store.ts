@@ -7,6 +7,15 @@ interface SetEntry {
 }
 
 /**
+ * Fallback TTL for cache entries written without one.
+ *
+ * AGENTS §6: every cache write carries a TTL, so a forgotten TTL can never
+ * leave an unbounded key behind. 24h matches the longest TTL we use today
+ * (Google Places responses).
+ */
+const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
  * Keyv-compatible store adapter backed by Upstash Redis (HTTP/REST).
  *
  * Plugs into `@nestjs/cache-manager` (cache-manager v7) as the shared L2 store
@@ -34,13 +43,10 @@ export class UpstashKeyvStore {
   async set(key: string, value: unknown, ttlMs?: number): Promise<boolean> {
     const k = this.k(key);
     const serialized = value === undefined ? null : JSON.stringify(value);
-    if (ttlMs && ttlMs > 0) {
-      await this.redis.set(k, serialized, {
-        ex: Math.max(1, Math.round(ttlMs / 1000)),
-      });
-    } else {
-      await this.redis.set(k, serialized);
-    }
+    const ttl = ttlMs && ttlMs > 0 ? ttlMs : DEFAULT_TTL_MS;
+    await this.redis.set(k, serialized, {
+      ex: Math.max(1, Math.round(ttl / 1000)),
+    });
     return true;
   }
 
@@ -53,19 +59,11 @@ export class UpstashKeyvStore {
     await setPipeline.exec();
 
     const ttlPipeline = this.redis.pipeline();
-    let hasTtl = false;
     for (const e of entries) {
-      if (e.ttl && e.ttl > 0) {
-        hasTtl = true;
-        ttlPipeline.expire(
-          this.k(e.key),
-          Math.max(1, Math.round(e.ttl / 1000)),
-        );
-      }
+      const ttl = e.ttl && e.ttl > 0 ? e.ttl : DEFAULT_TTL_MS;
+      ttlPipeline.expire(this.k(e.key), Math.max(1, Math.round(ttl / 1000)));
     }
-    if (hasTtl) {
-      await ttlPipeline.exec();
-    }
+    await ttlPipeline.exec();
   }
   async get<Value>(key: string): Promise<Value | undefined> {
     const raw = await this.redis.get<string>(this.k(key));

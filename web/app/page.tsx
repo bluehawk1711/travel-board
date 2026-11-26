@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ExploreFeed } from "@/components/explore-feed";
-import { FEED_PAGE_SIZE, fetchExploreFeed } from "@/lib/api";
+import { FEED_PAGE_SIZE } from "@/lib/api";
+import { getCachedExploreFeed } from "@/lib/cached";
 import type { FeedSort } from "@/lib/types";
 import { APP, UI_MESSAGES } from "@travel-board/shared";
 
 // Cache Components (PPR) is enabled: the page shell prerenders, and the feed
 // streams in at request time behind <Suspense>. `next build` must never depend
 // on the API being up, and the API already serves its own 60s Redis-cached feed.
+// The feed itself is cached again in the Next layer (`use cache`) — it is
+// public data, so one entry serves every visitor.
 
 export const metadata: Metadata = {
   title: UI_MESSAGES.EXPLORE.TITLE,
@@ -34,7 +37,11 @@ async function ExploreFeedContent({
   const params = await searchParams;
   const sort: FeedSort = params.sort === "trending" ? "trending" : "newest";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
-  const feed = await fetchExploreFeed(sort, FEED_PAGE_SIZE, (page - 1) * FEED_PAGE_SIZE);
+  const feed = await getCachedExploreFeed(
+    sort,
+    FEED_PAGE_SIZE,
+    (page - 1) * FEED_PAGE_SIZE,
+  );
 
   return <ExploreFeed feed={feed} sort={sort} page={page} />;
 }

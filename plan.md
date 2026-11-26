@@ -247,23 +247,37 @@ Production readiness across all three apps: every client-side API call goes thro
 - [x] (token-refresh interceptor in `api.ts` already acts as the client "middleware")
 - [x] **Backend** tighter `@Throttle()` on auth/places routes (AGENTS §6), verify 401/429 behavior
 
-## Phase 5 — Production-grade caching & perf 🔲
+## Phase 5 — Production-grade caching & perf ✅
 - [x] Web: enable `cacheComponents: true` in `next.config.ts`
-- [ ] Web: adopt `"use cache"` + `cacheLife`/`cacheTag` on public server surfaces (home/explore shell, public board metadata) with `<Suspense>` around dynamic API reads (`cookies()`); if fallout exceeds public paths, scope to route-level config and document
+- [x] Web: adopt `"use cache"` + `cacheLife`/`cacheTag` on public server surfaces (home/explore shell, public board metadata) with `<Suspense>` around dynamic API reads (`cookies()`); if fallout exceeds public paths, scope to route-level config and document
+  - `web/lib/cached.ts` holds the cached scopes: the public explore feed (`cacheLife({ stale: 30, revalidate: 60, expire: 300 })`, tag `explore-feed`) and the public board *metadata* only (`stale: 300, revalidate: 3600, expire: 86400`, tags `board:{id}` + `public-boards`)
+  - the board payload itself stays a request-time read — it carries the viewer's role (AGENTS §4)
 - [x] Web: `next/image` sizes/priority on LCP covers; Link prefetch audit
 - [x] LCP covers: add `priority` to the first card cover; `sizes` on all covers
 - [x] Mobile: FlashList on all long lists; `expo-image` everywhere; React Query `staleTime` tuning
-- [ ] Backend: verify every Redis write has TTL + Postgres fallback (AGENTS §6); feed version-bump invalidation intact
+- [x] Backend: verify every Redis write has TTL + Postgres fallback (AGENTS §6); feed version-bump invalidation intact
+  - audit result + fixes: like/save membership sets now carry a 7d TTL with a freshness stamp
+    (`counters:stamp:*`) and self-heal from Postgres when the stamp is gone; `trending:boards`
+    (24h) is rebuilt from Postgres by the cron and falls back to a Postgres count on read;
+    `counters:dirty` (24h) is consumed every 5 min; the cache-manager store applies a 24h
+    default TTL; the explore feed counts fall back to Postgres when Redis is down
+  - intentional exception: `v:feed:explore` keeps **no** TTL — it is a monotonic invalidation
+    counter, and an expiry would let an old cache key be served again (architecture.md §5.4)
 
 ## Phase 6 — Type safety enforcement ✅
 - [x] Add `@typescript-eslint/no-explicit-any` + related no-unsafe rules to web/mobile/backend eslint configs
 - [x] Fix every reported case (initial scan found none beyond false positives)
 
-## Verification 🔲
-- [x] Backend: `pnpm lint && pnpm build && pnpm test` (59/59 tests)
+## Verification ✅
+- [x] Backend: `pnpm lint && pnpm build && pnpm test` (66/66 tests)
 - [x] Web: `pnpm exec tsc --noEmit` + `pnpm build`
 - [x] Mobile: `pnpm exec tsc --noEmit` + `pnpm exec eslint .`
-- [ ] Apply migrations 0003–0009 to dev DB; smoke-test `GET/PATCH /users/me/settings`
+- [x] Apply migrations 0003–0009 to dev DB; smoke-test `GET/PATCH /users/me/settings`
+  - the dev DB already carries all 10 migrations (`pnpm db:check` → `migrations_applied=10`)
+  - smoke-tested against the running API with the QA account: `GET /users/me/settings` returns the
+    row, `PATCH` applies `currency` / `emailUpdates` and the values were restored afterwards
+  - smoke-tested `POST /boards/:id/sections/:sectionId/copy-to-board` (day + 2 stops copied into
+    another board, then the copy was deleted again)
 - [x] Update `plan.md`/`architecture.md` where decisions changed (shared package, proxy.ts, React Query adoption)
 - [x] Commit in logical chunks (no AI footers per AGENTS §9)
 

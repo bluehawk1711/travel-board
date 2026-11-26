@@ -3,9 +3,12 @@ import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import { BoardDetailView } from "@/components/board-detail";
 import { ApiError, fetchBoard } from "@/lib/api";
+import { getCachedBoardMetadata } from "@/lib/cached";
 
 // Cache Components: the board fetch streams at request time behind the
 // segment's loading.tsx Suspense boundary; metadata streams with it.
+// The metadata itself comes from the public cache (`use cache`) — only the
+// fields every visitor may see are cached, never the viewer's role.
 
 /** Cookie header forwarded to the API so it can authorize private boards. */
 async function requestCookieHeader(): Promise<string> {
@@ -22,15 +25,16 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  try {
-    const board = await fetchBoard(id, await requestCookieHeader());
-    return {
-      title: board.title,
-      description: board.description ?? undefined,
-    };
-  } catch {
+  // Public metadata only — a private board has none, and the fallback keeps
+  // the title generic instead of leaking that the board exists.
+  const metadata = await getCachedBoardMetadata(id);
+  if (!metadata) {
     return { title: "Board" };
   }
+  return {
+    title: metadata.title,
+    description: metadata.description ?? undefined,
+  };
 }
 
 export default async function BoardPage({

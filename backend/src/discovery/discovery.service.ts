@@ -6,7 +6,14 @@ import type { Redis } from '@upstash/redis';
 import type { Cache } from 'cache-manager';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
-import { boardItems, boards, follows, users } from '../db/schema';
+import {
+  boardItems,
+  boardSaves,
+  boards,
+  follows,
+  likes,
+  users,
+} from '../db/schema';
 import { REDIS_CLIENT } from '../common/redis/redis.constants';
 import { CountersService } from '../counters/counters.service';
 
@@ -202,22 +209,9 @@ export class DiscoveryService {
       itemCounts.map((r) => [r.boardId, Number(r.count)]),
     );
 
-    // Batch like/save counts via Redis pipeline (M4).
-    const pipeline = this.redis.pipeline();
-    for (const id of boardIds) {
-      pipeline.scard(`likes:board:${id}`);
-      pipeline.scard(`saves:board:${id}`);
-    }
-    const counts = await pipeline.exec();
-    const countsById = new Map<
-      string,
-      { likeCount: number; saveCount: number }
-    >();
-    for (let i = 0; i < boardIds.length; i++) {
-      const likeCount = Number(counts[i * 2] ?? 0);
-      const saveCount = Number(counts[i * 2 + 1] ?? 0);
-      countsById.set(boardIds[i], { likeCount, saveCount });
-    }
+    // Batch like/save counts via Redis pipeline (M4). Redis is disposable —
+    // when it is down the counts come from Postgres instead (AGENTS §2).
+    const countsById = await this.counterCounts(boardIds);
 
     return rows.map((board) => {
       const owner = ownerById.get(board.ownerId);
@@ -242,5 +236,64 @@ export class DiscoveryService {
         endDate: board.endDate ?? null,
       };
     });
+  }
+
+  /**
+   * Like/save counts for a list of boards.
+   *
+   * Redis answers with one pipeline; when Redis is unreachable the counts
+   * come from Postgres (Redis is a disposable cache — AGENTS §2).
+   */
+  private async counterCounts(
+    boardIds: string[],
+  ): Promise<Map<string, { likeCount: number; saveCount: number }>> {
+    const counts = new Map<string, { likeCount: number; saveCount: number }>();
+
+    try {
+      const pipeline = this.redis.pipeline();
+      for (const id of boardIds) {
+        pipeline.scard(`likes:board:${id}`);
+        pipeline.scard(`saves:board:${id}`);
+      }
+      const results = await pipeline.exec();
+      for (let i = 0; i < boardIds.length; i++) {
+        counts.set(boardIds[i], {
+          likeCount: Number(results[i * 2] ?? 0),
+          saveCount: Number(results[i * 2 + 1] ?? 0),
+        });
+      }
+      return counts;
+    } catch {
+      // Redis is down — count in Postgres instead.
+      return this.counterCountsFromDb(boardIds);
+    }
+  }
+
+  /** Postgres fallback for the counter counts (Redis unreachable). */
+  private async counterCountsFromDb(
+    boardIds: string[],
+  ): Promise<Map<string, { likeCount: number; saveCount: number }>> {
+    const counts = new Map<string, { likeCount: number; saveCount: number }>();
+    const [likeRows, saveRows] = await Promise.all([
+      this.db
+        .select({ boardId: likes.boardId, count: sql<number>`count(*)` })
+        .from(likes)
+        .where(inArray(likes.boardId, boardIds))
+        .groupBy(likes.boardId),
+      this.db
+        .select({ boardId: boardSaves.boardId, count: sql<number>`count(*)` })
+        .from(boardSaves)
+        .where(inArray(boardSaves.boardId, boardIds))
+        .groupBy(boardSaves.boardId),
+    ]);
+    const likeById = new Map(likeRows.map((r) => [r.boardId, Number(r.count)]));
+    const saveById = new Map(saveRows.map((r) => [r.boardId, Number(r.count)]));
+    for (const id of boardIds) {
+      counts.set(id, {
+        likeCount: likeById.get(id) ?? 0,
+        saveCount: saveById.get(id) ?? 0,
+      });
+    }
+    return counts;
   }
 }

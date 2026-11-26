@@ -10,8 +10,24 @@ import { REDIS_CLIENT } from '../common/redis/redis.constants';
 
 const likesKey = (boardId: string) => `likes:board:${boardId}`;
 const savesKey = (boardId: string) => `saves:board:${boardId}`;
+/**
+ * Freshness markers for the membership sets. The stamp outlives an empty set
+ * (a set with no members does not exist in Redis), so "the stamp is there" is
+ * the reliable signal that the set was rebuilt from Postgres recently.
+ */
+const likesStampKey = (boardId: string) => `counters:stamp:likes:${boardId}`;
+const savesStampKey = (boardId: string) => `counters:stamp:saves:${boardId}`;
 const dirtyKey = 'counters:dirty';
 const trendingKey = 'trending:boards';
+
+/** Membership sets are caches: they expire and are rebuilt from Postgres. */
+const COUNTER_SET_TTL_SECONDS = 7 * 24 * 60 * 60;
+/** Trending is disposable — the cron rebuilds it from Postgres. */
+const TRENDING_TTL_SECONDS = 24 * 60 * 60;
+/** Dirty markers are consumed by the cron every 5 minutes. */
+const DIRTY_SET_TTL_SECONDS = 24 * 60 * 60;
+/** How many boards a trending rebuild keeps. */
+const TRENDING_REBUILD_LIMIT = 200;
 
 /**
  * Hot like/save counters (architecture.md §5.6).
@@ -19,8 +35,14 @@ const trendingKey = 'trending:boards';
  * Postgres rows (likes / board_saves) are the durable source of truth and are
  * written through on every toggle. Redis holds membership sets for O(1) reads
  * (SCARD = count, SISMEMBER = "did I like?") plus the trending scoreboard.
- * The scheduled job reconciles Redis from Postgres so a Redis eviction can
- * never permanently corrupt a counter.
+ *
+ * Every Redis key here carries a TTL (AGENTS §6) and every read falls back to
+ * Postgres:
+ *
+ * - The membership set and its freshness stamp expire after a week. A read
+ *   that finds no stamp rebuilds the set from Postgres before answering.
+ * - The trending scoreboard is rebuilt from Postgres by the cron job.
+ * - Losing Redis can therefore never corrupt a counter (AGENTS §2).
  */
 @Injectable()
 export class CountersService {
@@ -56,27 +78,46 @@ export class CountersService {
 
     if (liked) {
       await this.redis.sadd(likesKey(boardId), userId);
-      await this.redis.zincrby(trendingKey, 1, boardId);
     } else {
       await this.redis.srem(likesKey(boardId), userId);
-      await this.redis.zincrby(trendingKey, -1, boardId);
     }
+    await this.touchCounterKeys(boardId, 'likes');
+    await this.redis.zincrby(trendingKey, liked ? 1 : -1, boardId);
+    await this.redis.expire(trendingKey, TRENDING_TTL_SECONDS);
     await this.markDirty(boardId);
     return { liked, likeCount: await this.likeCount(boardId) };
   }
 
   /** Redis SCARD with a Postgres fallback when Redis is unreachable. */
   async likeCount(boardId: string): Promise<number> {
-    try {
-      return await this.redis.scard(likesKey(boardId));
-    } catch {
-      return this.dbCount(likes, boardId);
-    }
+    return this.memberCount(
+      likes,
+      likesKey(boardId),
+      likesStampKey(boardId),
+      boardId,
+    );
   }
 
   async didUserLike(boardId: string, userId: string): Promise<boolean> {
     try {
-      return (await this.redis.sismember(likesKey(boardId), userId)) === 1;
+      const pipeline = this.redis.pipeline();
+      pipeline.exists(likesStampKey(boardId));
+      pipeline.sismember(likesKey(boardId), userId);
+      const [stamp, member] = await pipeline.exec();
+      if (Number(stamp) === 1) {
+        return Number(member) === 1;
+      }
+      // The set expired — rebuild it before answering.
+      await this.rebuildForBoard(
+        likes,
+        likesKey(boardId),
+        likesStampKey(boardId),
+        boardId,
+      );
+      const row = await this.db.query.likes.findFirst({
+        where: and(eq(likes.boardId, boardId), eq(likes.userId, userId)),
+      });
+      return Boolean(row);
     } catch {
       const row = await this.db.query.likes.findFirst({
         where: and(eq(likes.boardId, boardId), eq(likes.userId, userId)),
@@ -116,36 +157,43 @@ export class CountersService {
     } else {
       await this.redis.srem(savesKey(boardId), userId);
     }
+    await this.touchCounterKeys(boardId, 'saves');
     await this.markDirty(boardId);
     return { saved, saveCount: await this.saveCount(boardId) };
   }
 
   async saveCount(boardId: string): Promise<number> {
-    try {
-      return await this.redis.scard(savesKey(boardId));
-    } catch {
-      return this.dbCount(boardSaves, boardId);
-    }
+    return this.memberCount(
+      boardSaves,
+      savesKey(boardId),
+      savesStampKey(boardId),
+      boardId,
+    );
   }
 
   // ── Trending (Redis sorted set) ───────────────────────────
 
+  /** Trending ids — Redis first, Postgres when the scoreboard is gone. */
   async trendingBoardIds(limit = 20): Promise<string[]> {
     try {
       const ids = await this.redis.zrange(trendingKey, 0, limit - 1, {
         rev: true,
       });
-      return ids as string[];
+      if (ids.length > 0) {
+        return ids as string[];
+      }
     } catch {
-      return [];
+      // Redis is down — fall through to Postgres.
     }
+    return this.trendingFromDb(limit);
   }
 
   // ── Scheduled reconcile (architecture.md §5.6) ────────────
 
   /**
-   * Rebuilds Redis membership sets from Postgres for boards mutated since the
-   * last run. Redis lock ensures a single flusher when the API is scaled out.
+   * Rebuilds the Redis membership sets from Postgres for boards mutated since
+   * the last run and refreshes the trending scoreboard. A Redis lock ensures a
+   * single flusher when the API is scaled out.
    */
   @Cron(CronExpression.EVERY_5_MINUTES)
   async reconcileCounters(): Promise<void> {
@@ -165,10 +213,21 @@ export class CountersService {
     try {
       const dirty = await this.redis.smembers(dirtyKey);
       for (const boardId of dirty) {
-        await this.rebuildForBoard(likes, likesKey(boardId), boardId);
-        await this.rebuildForBoard(boardSaves, savesKey(boardId), boardId);
+        await this.rebuildForBoard(
+          likes,
+          likesKey(boardId),
+          likesStampKey(boardId),
+          boardId,
+        );
+        await this.rebuildForBoard(
+          boardSaves,
+          savesKey(boardId),
+          savesStampKey(boardId),
+          boardId,
+        );
         await this.redis.srem(dirtyKey, boardId);
       }
+      await this.rebuildTrending();
       if (dirty.length > 0) {
         this.logger.log(`Reconciled counters for ${dirty.length} board(s)`);
       }
@@ -177,24 +236,95 @@ export class CountersService {
     }
   }
 
+  /** SCARD with a Postgres fallback and a self-healing rebuild. */
+  private async memberCount(
+    table: typeof likes | typeof boardSaves,
+    setKey: string,
+    stampKey: string,
+    boardId: string,
+  ): Promise<number> {
+    try {
+      const pipeline = this.redis.pipeline();
+      pipeline.exists(stampKey);
+      pipeline.scard(setKey);
+      const [stamp, count] = await pipeline.exec();
+      if (Number(stamp) === 1) {
+        return Number(count ?? 0);
+      }
+      // The set expired (or was never built) — rebuild it from Postgres.
+      await this.rebuildForBoard(table, setKey, stampKey, boardId);
+      return this.dbCount(table, boardId);
+    } catch {
+      return this.dbCount(table, boardId);
+    }
+  }
+
+  /** Refreshes the TTLs of a membership set and its freshness stamp. */
+  private async touchCounterKeys(
+    boardId: string,
+    kind: 'likes' | 'saves',
+  ): Promise<void> {
+    const setKey = kind === 'likes' ? likesKey(boardId) : savesKey(boardId);
+    const stampKey =
+      kind === 'likes' ? likesStampKey(boardId) : savesStampKey(boardId);
+    await this.redis.expire(setKey, COUNTER_SET_TTL_SECONDS);
+    await this.redis.set(stampKey, '1', { ex: COUNTER_SET_TTL_SECONDS });
+  }
+
+  /** Rebuilds one membership set (and its stamp) from Postgres. */
   private async rebuildForBoard(
     table: typeof likes | typeof boardSaves,
-    key: string,
+    setKey: string,
+    stampKey: string,
     boardId: string,
   ): Promise<void> {
     const rows = await this.db
       .select({ userId: table.userId })
       .from(table)
       .where(eq(table.boardId, boardId));
-    await this.redis.del(key);
+    const pipeline = this.redis.pipeline();
+    pipeline.del(setKey);
     const userIds = rows.map((r) => r.userId);
     if (userIds.length > 0) {
-      await this.redis.sadd(key, userIds[0], ...userIds.slice(1));
+      pipeline.sadd(setKey, userIds[0], ...userIds.slice(1));
     }
+    pipeline.expire(setKey, COUNTER_SET_TTL_SECONDS);
+    pipeline.set(stampKey, '1', { ex: COUNTER_SET_TTL_SECONDS });
+    await pipeline.exec();
+  }
+
+  /** Rebuilds the trending scoreboard from Postgres (the recovery path). */
+  private async rebuildTrending(): Promise<void> {
+    const rows = await this.db
+      .select({ boardId: likes.boardId, count: sql<number>`count(*)` })
+      .from(likes)
+      .groupBy(likes.boardId)
+      .orderBy(sql`count(*) desc`)
+      .limit(TRENDING_REBUILD_LIMIT);
+
+    const pipeline = this.redis.pipeline();
+    pipeline.del(trendingKey);
+    for (const row of rows) {
+      pipeline.zincrby(trendingKey, Number(row.count), row.boardId);
+    }
+    pipeline.expire(trendingKey, TRENDING_TTL_SECONDS);
+    await pipeline.exec();
+  }
+
+  /** Trending ids straight from Postgres (Redis is down or empty). */
+  private async trendingFromDb(limit: number): Promise<string[]> {
+    const rows = await this.db
+      .select({ boardId: likes.boardId })
+      .from(likes)
+      .groupBy(likes.boardId)
+      .orderBy(sql`count(*) desc`)
+      .limit(limit);
+    return rows.map((row) => row.boardId);
   }
 
   private async markDirty(boardId: string): Promise<void> {
     await this.redis.sadd(dirtyKey, boardId);
+    await this.redis.expire(dirtyKey, DIRTY_SET_TTL_SECONDS);
   }
 
   private async dbCount(
