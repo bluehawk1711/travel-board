@@ -12,10 +12,12 @@ import {
 } from 'react-native';
 
 import { Dissolve } from '@/components/premium/motion';
+import { ImageEditSheet } from '@/components/image-edit-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import type { EditableImage } from '@/lib/image-edit';
 import { prepareImageForUpload } from '@/lib/image-upload';
 import { UI_MESSAGES } from '@travel-board/shared';
 
@@ -109,6 +111,8 @@ export function BoardForm({
     initialValues?.coverImageUrl ?? null,
   );
   const [localError, setLocalError] = useState<string | null>(null);
+  /** Cover photo waiting for the in-app crop/rotate step (Phase 2.5). */
+  const [editImage, setEditImage] = useState<EditableImage | null>(null);
 
   // Cover upload runs through a React Query mutation.
   const coverMutation = useMutation({
@@ -132,24 +136,40 @@ export function BoardForm({
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [16, 9],
         quality: 0.8,
       });
       if (result.canceled || !result.assets?.[0]) return;
 
       const asset = result.assets[0];
-      // Scale huge camera photos down before the upload.
-      const prepared = await prepareImageForUpload(asset);
-      coverMutation.mutate({
-        uri: prepared.uri,
-        name: asset.fileName ?? 'cover.jpg',
-        type: asset.mimeType ?? 'image/jpeg',
+      // The in-app editor takes over the crop (no system crop on Android).
+      setEditImage({
+        uri: asset.uri,
+        width: asset.width,
+        height: asset.height,
       });
     } catch {
       setLocalError(UI_MESSAGES.BOARDS.COVER_UPLOAD_FAILED);
     }
-  }, [coverMutation]);
+  }, []);
+
+  /** Uploads the cover the user settled on in the editor. */
+  const uploadCover = useCallback(
+    async (edited: EditableImage) => {
+      setEditImage(null);
+      try {
+        // Scale huge camera photos down before the upload.
+        const prepared = await prepareImageForUpload(edited);
+        coverMutation.mutate({
+          uri: prepared.uri,
+          name: 'cover.jpg',
+          type: 'image/jpeg',
+        });
+      } catch {
+        setLocalError(UI_MESSAGES.BOARDS.COVER_UPLOAD_FAILED);
+      }
+    },
+    [coverMutation],
+  );
 
   const submit = useCallback(() => {
     if (!title.trim()) {
@@ -190,6 +210,7 @@ export function BoardForm({
   const shownError = error ?? localError;
 
   return (
+    <>
     <View style={styles.form}>
       {/* Cover hero picker */}
       <Pressable
@@ -396,6 +417,13 @@ export function BoardForm({
         )}
       </Pressable>
     </View>
+    <ImageEditSheet
+      visible={editImage != null}
+      asset={editImage}
+      onCancel={() => setEditImage(null)}
+      onApply={(edited) => void uploadCover(edited)}
+    />
+    </>
   );
 }
 

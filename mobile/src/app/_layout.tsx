@@ -14,6 +14,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { installLogger } from '@/lib/logger';
 import { useOnboardingStore } from '@/lib/onboarding-store';
 import { useThemeStore } from '@/lib/theme-store';
+import { useTipsStore } from '@/lib/tips-store';
 import { queryClient } from '@/lib/query-client';
 import {
   asyncStoragePersister,
@@ -33,12 +34,14 @@ export default function RootLayout() {
   const hydrate = useAuthStore((state) => state.hydrate);
   const hydrateOnboarding = useOnboardingStore((state) => state.hydrate);
   const hydrateTheme = useThemeStore((state) => state.hydrate);
+  const hydrateTips = useTipsStore((state) => state.hydrate);
 
   useEffect(() => {
     void hydrate();
     void hydrateOnboarding();
     void hydrateTheme();
-  }, [hydrate, hydrateOnboarding, hydrateTheme]);
+    void hydrateTips();
+  }, [hydrate, hydrateOnboarding, hydrateTheme, hydrateTips]);
 
   // Route guard: redirects between the auth and app groups based on session.
   useAuthGuard();

@@ -16,11 +16,13 @@ import {
 } from 'react-native';
 
 import { FadeInScale } from '@/components/premium/motion';
+import { ImageEditSheet } from '@/components/image-edit-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, placePhotoUrl } from '@/lib/api';
 import { track } from '@/lib/analytics';
+import type { EditableImage } from '@/lib/image-edit';
 import { prepareImageForUpload } from '@/lib/image-upload';
 import { queryKeys } from '@/lib/query-keys';
 import type {
@@ -165,6 +167,8 @@ export function ItemFormModal({
   const [manualPlace, setManualPlace] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addedCount, setAddedCount] = useState(0);
+  /** Photo waiting for the in-app crop/rotate step (Phase 2.5). */
+  const [editImage, setEditImage] = useState<EditableImage | null>(null);
   const titleRef = useRef<TextInput>(null);
 
   // Places search goes through React Query: identical searches are deduped and
@@ -367,22 +371,38 @@ export function ItemFormModal({
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
         quality: 0.8,
       });
       if (result.canceled || !result.assets?.[0]) return;
-      const asset = result.assets[0];
-      // Scale huge camera photos down before the upload.
-      const prepared = await prepareImageForUpload(asset);
-      uploadMutation.mutate({
-        uri: prepared.uri,
-        name: asset.fileName ?? 'item.jpg',
-        type: asset.mimeType ?? 'image/jpeg',
+      // The in-app editor takes over the crop (no system crop on Android).
+      setEditImage({
+        uri: result.assets[0].uri,
+        width: result.assets[0].width,
+        height: result.assets[0].height,
       });
     } catch {
       setError(UI_MESSAGES.BOARDS.IMAGE_UPLOAD_FAILED);
     }
-  }, [uploadMutation]);
+  }, []);
+
+  /** Uploads the photo the user settled on in the editor. */
+  const uploadEditedImage = useCallback(
+    async (edited: EditableImage) => {
+      setEditImage(null);
+      try {
+        // Scale huge camera photos down before the upload.
+        const prepared = await prepareImageForUpload(edited);
+        uploadMutation.mutate({
+          uri: prepared.uri,
+          name: 'item.jpg',
+          type: 'image/jpeg',
+        });
+      } catch {
+        setError(UI_MESSAGES.BOARDS.IMAGE_UPLOAD_FAILED);
+      }
+    },
+    [uploadMutation],
+  );
 
   const applyPlace = useCallback((place: PlaceResult) => {
     setTitle(place.name);
@@ -515,6 +535,7 @@ export function ItemFormModal({
   };
 
   return (
+    <>
     <Modal visible={visible} transparent animationType="fade">
       <Pressable style={styles.overlay} onPress={onClose}>
         <FadeInScale>
@@ -1097,9 +1118,15 @@ export function ItemFormModal({
         </FadeInScale>
       </Pressable>
     </Modal>
+    <ImageEditSheet
+      visible={editImage != null}
+      asset={editImage}
+      onCancel={() => setEditImage(null)}
+      onApply={(edited) => void uploadEditedImage(edited)}
+    />
+    </>
   );
 }
-
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,

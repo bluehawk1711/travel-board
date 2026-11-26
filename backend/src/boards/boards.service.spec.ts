@@ -826,4 +826,147 @@ describe('BoardsService', () => {
       expect(mockDb.transaction).not.toHaveBeenCalled();
     });
   });
+
+  describe('copySectionToBoard (copy a day into another board)', () => {
+    const owner = {
+      id: 'owner-1',
+      email: 'owner@test.com',
+      name: 'Owner',
+      bio: null,
+      avatarUrl: null,
+    };
+    const viewer = {
+      id: 'user-2',
+      email: 'viewer@test.com',
+      name: 'Viewer',
+      bio: null,
+      avatarUrl: null,
+    };
+
+    it('copies the day and its stops into the target board', async () => {
+      mockDb.query.boardSections.findFirst.mockResolvedValue({
+        id: 'sec-1',
+        boardId: 'board-1',
+        title: 'Day 1',
+        position: 0,
+        color: '#E86A4C',
+      });
+      // Source board: owned by the caller. Target board: owned by the caller.
+      mockDb.query.boards.findFirst.mockResolvedValue({
+        id: 'board-1',
+        ownerId: 'owner-1',
+      });
+      mockDb.select
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              orderBy: jest
+                .fn()
+                .mockResolvedValue([
+                  { id: 'item-1', type: 'PLACE', title: 'Stop', position: 0 },
+                ]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              orderBy: jest.fn().mockReturnValue({
+                limit: jest.fn().mockResolvedValue([{ position: 2 }]),
+              }),
+            }),
+          }),
+        });
+
+      const insertSection = jest.fn().mockReturnValue({
+        returning: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'sec-copy', boardId: 'board-2', title: 'Day 1', position: 3 },
+          ]),
+      });
+      const insertItems = jest.fn().mockReturnValue(undefined);
+      const tx = {
+        select: jest.fn().mockReturnValue({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              orderBy: jest.fn().mockReturnValue({
+                limit: jest.fn().mockResolvedValue([{ position: 2 }]),
+              }),
+            }),
+          }),
+        }),
+        insert: jest
+          .fn()
+          .mockReturnValueOnce({ values: insertSection })
+          .mockReturnValueOnce({ values: insertItems }),
+      };
+      mockDb.transaction.mockImplementation(
+        (cb: (t: typeof tx) => Promise<unknown>) => cb(tx),
+      );
+
+      const result = await service.copySectionToBoard(
+        'board-1',
+        'sec-1',
+        owner,
+        { boardId: 'board-2' },
+      );
+
+      expect(result).toMatchObject({ id: 'sec-copy', boardId: 'board-2' });
+      expect(result.itemCount).toBe(1);
+      expect(insertItems).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            boardId: 'board-2',
+            sectionId: 'sec-copy',
+            title: 'Stop',
+          }),
+        ]),
+      );
+    });
+
+    it('rejects a viewer of the destination board', async () => {
+      mockDb.query.boardSections.findFirst.mockResolvedValue({
+        id: 'sec-1',
+        boardId: 'board-1',
+        title: 'Day 1',
+        position: 0,
+      });
+      // Source board: public and not owned by the caller. Target: viewer.
+      mockDb.query.boards.findFirst
+        .mockResolvedValueOnce({ id: 'board-1', ownerId: 'someone-else' })
+        .mockResolvedValueOnce({
+          id: 'board-1',
+          ownerId: 'someone-else',
+          visibility: 'PUBLIC',
+        })
+        .mockResolvedValueOnce({ id: 'board-2', ownerId: 'someone-else' });
+      mockDb.query.boardMembers.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue({ userId: 'viewer', role: 'VIEWER' });
+
+      await expect(
+        service.copySectionToBoard('board-1', 'sec-1', viewer, {
+          boardId: 'board-2',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockDb.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects a day from another board', async () => {
+      mockDb.query.boardSections.findFirst.mockResolvedValue({
+        id: 'sec-1',
+        boardId: 'other-board',
+        title: 'Day 1',
+        position: 0,
+      });
+
+      await expect(
+        service.copySectionToBoard('board-1', 'sec-1', owner, {
+          boardId: 'board-2',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockDb.transaction).not.toHaveBeenCalled();
+    });
+  });
 });

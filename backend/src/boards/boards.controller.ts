@@ -22,6 +22,7 @@ import { ReorderItemsDto } from './dto/reorder-items.dto';
 import { MoveItemDto } from './dto/move-item.dto';
 import { BatchItemsDto } from './dto/batch-items.dto';
 import { SaveItemToBoardDto } from './dto/save-item.dto';
+import { CopySectionToBoardDto } from './dto/copy-section.dto';
 import { ReorderSectionsDto } from './dto/reorder-sections.dto';
 import { AddMemberDto, UpdateMemberRoleDto } from './dto/member.dto';
 import { UpdateCanvasNodesDto } from './dto/canvas.dto';
@@ -143,6 +144,32 @@ export class BoardsController {
     this.broadcast({
       type: 'section:created',
       boardId: id,
+      actorId: user.id,
+      section,
+    });
+    return section;
+  }
+
+  /**
+   * Copies a day with all of its stops into another board
+   * (EDITOR_V2_PLAN.md Phase 4.2). The source board keeps the day.
+   */
+  @Post(':id/sections/:sectionId/copy-to-board')
+  async copySectionToBoard(
+    @Param('id') id: string,
+    @Param('sectionId') sectionId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CopySectionToBoardDto,
+  ) {
+    const section = await this.boardsService.copySectionToBoard(
+      id,
+      sectionId,
+      user,
+      dto,
+    );
+    this.broadcast({
+      type: 'section:created',
+      boardId: dto.boardId,
       actorId: user.id,
       section,
     });

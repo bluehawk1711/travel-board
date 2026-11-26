@@ -32,6 +32,7 @@ import { ReorderItemsDto } from './dto/reorder-items.dto';
 import { MoveItemDto } from './dto/move-item.dto';
 import { BatchItemsDto } from './dto/batch-items.dto';
 import { SaveItemToBoardDto } from './dto/save-item.dto';
+import { CopySectionToBoardDto } from './dto/copy-section.dto';
 import { ReorderSectionsDto } from './dto/reorder-sections.dto';
 import { AddMemberDto, UpdateMemberRoleDto } from './dto/member.dto';
 import { UpdateCanvasNodesDto } from './dto/canvas.dto';
@@ -495,6 +496,96 @@ export class BoardsService {
         await tx.insert(boardItems).values(
           items.map((item) => ({
             boardId,
+            sectionId: created.id,
+            type: item.type,
+            placeId: item.placeId,
+            title: item.title,
+            description: item.description,
+            imageUrl: item.imageUrl,
+            url: item.url,
+            position: item.position,
+            lat: item.lat,
+            lng: item.lng,
+            date: item.date,
+            startTime: item.startTime,
+            metadata: item.metadata,
+            canvasX: item.canvasX,
+            canvasY: item.canvasY,
+            canvasW: item.canvasW,
+            canvasH: item.canvasH,
+            rotation: item.rotation,
+            zIndex: item.zIndex,
+          })),
+        );
+      }
+
+      return { ...created, itemCount: items.length };
+    });
+  }
+
+  /**
+   * Copies a day (section) with all of its stops into another board
+   * (EDITOR_V2_PLAN.md Phase 4.2 — "move/copy a day to another board").
+   *
+   * The copy is non-destructive: the source board keeps the day. The viewer
+   * needs edit access to the destination board and at least read access to
+   * the source board.
+   */
+  async copySectionToBoard(
+    boardId: string,
+    sectionId: string,
+    user: AuthUser,
+    dto: CopySectionToBoardDto,
+  ) {
+    const source = await this.requireSection(sectionId);
+    if (source.boardId !== boardId) {
+      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+    }
+
+    // The source day must be visible to the viewer (public, or one they are
+    // a member of) — a private board's days never leak.
+    const sourceRole = await this.getRole(boardId, user.id);
+    if (!sourceRole) {
+      const sourceBoard = await this.db.query.boards.findFirst({
+        where: eq(boards.id, boardId),
+      });
+      if (!sourceBoard || sourceBoard.visibility !== 'PUBLIC') {
+        throw new ForbiddenException(MESSAGES.BOARDS.COPY_SOURCE_NOT_PUBLIC);
+      }
+    }
+
+    // The destination board must be editable by the viewer.
+    const targetRole = await this.getRole(dto.boardId, user.id);
+    this.assertCanEdit(targetRole);
+
+    const items = await this.db
+      .select()
+      .from(boardItems)
+      .where(eq(boardItems.sectionId, sectionId))
+      .orderBy(asc(boardItems.position));
+
+    return this.db.transaction(async (tx) => {
+      const last = await tx
+        .select({ position: boardSections.position })
+        .from(boardSections)
+        .where(eq(boardSections.boardId, dto.boardId))
+        .orderBy(desc(boardSections.position))
+        .limit(1);
+
+      const [created] = await tx
+        .insert(boardSections)
+        .values({
+          boardId: dto.boardId,
+          title: dto.title?.trim() || source.title,
+          position: (last[0]?.position ?? -1) + 1,
+          color: source.color,
+        })
+        .returning();
+
+      if (items.length > 0) {
+        await tx.insert(boardItems).values(
+          items.map((item) => ({
+            boardId: dto.boardId,
             sectionId: created.id,
             type: item.type,
             placeId: item.placeId,

@@ -28,6 +28,8 @@ import { BoardCanvas } from '@/components/board/board-canvas';
 import { StopSelectionBar } from '@/components/board/stop-selection-bar';
 import { StopActionSheet } from '@/components/board/stop-action-sheet';
 import { BudgetSheet } from '@/components/board/budget-sheet';
+import { BoardPickerModal } from '@/components/board/board-picker-modal';
+import { FirstRunTip } from '@/components/board/first-run-tip';
 import { StopCard } from '@/components/board/stop-card';
 import { ItemFormModal } from '@/components/item-form-modal';
 import { FloatingActionMenu, type FloatingAction } from '@/components/premium/floating-menu';
@@ -455,6 +457,9 @@ export default function BoardDetailScreen() {
   const [actionItem, setActionItem] = useState<BoardItem | null>(null);
   /** Budget breakdown sheet (EDITOR_V2_PLAN.md Phase 4.1). */
   const [budgetOpen, setBudgetOpen] = useState(false);
+  /** Day that is about to be copied into another board (Phase 4.2). */
+  const [copyDaySection, setCopyDaySection] = useState<BoardSection | null>(null);
+  const [copyingToBoard, setCopyingToBoard] = useState<string | null>(null);
 
   // The query cache is the only client copy of the board (no shadow `live`
   // state): optimistic edits and socket events patch the same object.
@@ -788,6 +793,34 @@ export default function BoardDetailScreen() {
           ? err.message
           : UI_MESSAGES.BOARDS.DUPLICATE_DAY_FAILED,
       );
+    }
+  };
+
+  /**
+   * Copies a day with all of its stops into another board (the source board
+   * keeps the day) — EDITOR_V2_PLAN.md Phase 4.2.
+   */
+  const handleCopyDayToBoard = async (targetBoardId: string) => {
+    if (!board || !copyDaySection) return;
+    setCopyingToBoard(targetBoardId);
+    try {
+      await api.copySectionToBoard(board.id, copyDaySection.id, targetBoardId);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
+      const target = (myBoardsQuery.data ?? []).find((b) => b.id === targetBoardId);
+      setCopyDaySection(null);
+      showToast(
+        UI_MESSAGES.BOARDS.DAY_COPIED(target?.title ?? ''),
+        'success',
+      );
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.BOARDS.COPY_DAY_FAILED,
+        'error',
+      );
+    } finally {
+      setCopyingToBoard(null);
     }
   };
 
@@ -1528,6 +1561,16 @@ export default function BoardDetailScreen() {
 
   const footer = board && !deleted ? (
     <View>
+      {/* First-run tips (EDITOR_V2_PLAN.md Phase 5) — one per board state. */}
+      {canEdit && board.sections.length === 0 ? (
+        <FirstRunTip tipId="board-first-day" text={UI_MESSAGES.BOARDS.TIP_FIRST_DAY} />
+      ) : null}
+      {canEdit && board.sections.length > 0 && allItems.length === 0 ? (
+        <FirstRunTip tipId="board-first-stop" text={UI_MESSAGES.BOARDS.TIP_FIRST_STOP} />
+      ) : null}
+      {board.memberCount > 1 ? (
+        <FirstRunTip tipId="trip-room" text={UI_MESSAGES.BOARDS.TIP_TRIP_ROOM} icon="chatbubbles-outline" />
+      ) : null}
       {board.sections.length === 0 ? (
         <View style={[styles.emptyCard, { borderColor: theme.borderSubtle }]}>
           <Ionicons name="calendar-outline" size={28} color={theme.textSecondary} />
@@ -1708,6 +1751,14 @@ export default function BoardDetailScreen() {
                             <Ionicons name="copy-outline" size={14} color={theme.textSecondary} />
                           </Pressable>
                           <Pressable
+                            onPress={() => setCopyDaySection(row.section)}
+                            hitSlop={6}
+                            accessibilityLabel="Copy day to another board"
+                            style={[styles.sectionIcon, { backgroundColor: theme.backgroundElement }]}
+                          >
+                            <Ionicons name="albums-outline" size={14} color={theme.textSecondary} />
+                          </Pressable>
+                          <Pressable
                             onPress={() => handleMoveSection(row.section.id, -1)}
                             disabled={row.index === 0}
                             hitSlop={6}
@@ -1825,6 +1876,15 @@ export default function BoardDetailScreen() {
                 cursors={cursors}
                 onCursorMove={handleCursorMove}
               />
+              {canEdit && allItems.length > 0 ? (
+                <View style={styles.canvasTip}>
+                  <FirstRunTip
+                    tipId="canvas-arrange"
+                    text={UI_MESSAGES.BOARDS.TIP_CANVAS_ARRANGE}
+                    icon="move-outline"
+                  />
+                </View>
+              ) : null}
             </View>
           ) : (
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -1995,6 +2055,19 @@ export default function BoardDetailScreen() {
           onClose={() => setBudgetOpen(false)}
         />
       ) : null}
+      {board ? (
+        <BoardPickerModal
+          visible={copyDaySection != null}
+          heading={UI_MESSAGES.BOARDS.COPY_DAY_TITLE}
+          boards={(myBoardsQuery.data ?? [])
+            .filter((b) => b.id !== board.id)
+            .map((b) => ({ id: b.id, title: b.title }))}
+          emptyText={UI_MESSAGES.BOARDS.NO_OTHER_BOARDS}
+          busyBoardId={copyingToBoard}
+          onClose={() => setCopyDaySection(null)}
+          onPick={(targetBoardId) => void handleCopyDayToBoard(targetBoardId)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -2005,6 +2078,12 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   scrollContent: { paddingBottom: 140 },
   canvasScreen: { flex: 1 },
+  canvasTip: {
+    position: 'absolute',
+    left: Spacing.three,
+    right: Spacing.three,
+    bottom: Spacing.three,
+  },
   canvasBar: {
     flexDirection: 'row',
     alignItems: 'center',

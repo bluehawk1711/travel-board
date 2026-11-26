@@ -98,6 +98,19 @@ export function duplicateSection(
   });
 }
 
+/** Copies a day with all of its stops into another board (source keeps it). */
+export function copySectionToBoard(
+  boardId: string,
+  sectionId: string,
+  targetBoardId: string,
+  title?: string,
+): Promise<BoardSection & { itemCount: number }> {
+  return authFetch(`/boards/${boardId}/sections/${sectionId}/copy-to-board`, {
+    method: "POST",
+    body: JSON.stringify({ boardId: targetBoardId, title }),
+  });
+}
+
 /** Body shared by the item create/update calls. */
 export interface ItemWriteBody {
   type?: BoardItemType;

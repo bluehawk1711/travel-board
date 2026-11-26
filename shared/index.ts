@@ -216,6 +216,17 @@ export const UI_MESSAGES = {
     BACK: '← Back',
     CLOSE: 'Close',
   },
+  /** In-app photo editor (EDITOR_V2_PLAN.md Phase 2.5). */
+  IMAGES: {
+    EDIT_TITLE: 'Edit photo',
+    ROTATE_LEFT: 'Rotate left',
+    ROTATE_RIGHT: 'Rotate right',
+    CROP_ORIGINAL: 'Original',
+    CROP_SQUARE: 'Square',
+    CROP_4_3: '4:3',
+    CROP_16_9: '16:9',
+    USE_PHOTO: 'Use photo',
+  },
   /** Bottom navigation destinations. */
   NAV: {
     HOME: 'Home',
@@ -319,6 +330,12 @@ export const UI_MESSAGES = {
     /** Duplicating a day with all of its stops (EDITOR_V2_PLAN.md Phase 4.2). */
     DAY_DUPLICATED: 'Day duplicated',
     DUPLICATE_DAY_FAILED: 'Could not duplicate the day',
+    /** Copying a day into another board (EDITOR_V2_PLAN.md Phase 4.2). */
+    COPY_DAY_TITLE: 'Copy day to another board',
+    DAY_COPIED: (boardTitle: string) =>
+      boardTitle ? `Day copied to “${boardTitle}”` : 'Day copied',
+    COPY_DAY_FAILED: 'Could not copy the day',
+    NO_OTHER_BOARDS: 'You have no other boards yet',
     /** Budget roll-up (EDITOR_V2_PLAN.md Phase 4.1) — mixed currencies. */
     EXPENSE_COUNT: (count: number) => `${count} expenses`,
     /** Expenses without a category are grouped here. */
@@ -326,6 +343,14 @@ export const UI_MESSAGES = {
     /** Budget breakdown sheet (EDITOR_V2_PLAN.md Phase 4.1). */
     BUDGET_TITLE: 'Budget',
     BUDGET_TOTAL: 'Trip total',
+    /** First-run tips (EDITOR_V2_PLAN.md Phase 5). */
+    TIP_FIRST_DAY: 'Add a day to start planning — every stop belongs to one.',
+    TIP_FIRST_STOP:
+      'Add your first stop: search a place, or write a note and drop it into a day.',
+    TIP_CANVAS_ARRANGE:
+      'Drag a card to move it, pinch to zoom, and drop it inside a day frame.',
+    TIP_TRIP_ROOM:
+      'Open the trip room to talk with the people planning this board with you.',
     /** Board map (EDITOR_V2_PLAN.md Phase 4.3 — add a place from the map). */
     MAP_SEARCH: 'Find',
     MAP_SEARCH_PLACEHOLDER: 'Search a place to add',

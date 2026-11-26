@@ -1,8 +1,16 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import Draggable, { type DraggableData } from "react-draggable";
-import { GripVertical, Copy, Layers, Plus, Settings2, Trash2 } from "lucide-react";
+import {
+  GripVertical,
+  Copy,
+  FolderInput,
+  Layers,
+  Plus,
+  Settings2,
+  Trash2,
+} from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import TabsScrollSwitch, {
   type Tabs07Tab,
@@ -45,6 +53,7 @@ import {
   updateItem,
   updateSection,
   batchMoveItems,
+  copySectionToBoard,
   fetchMyBoards,
   saveItemToBoard,
   type MyBoard,
@@ -190,6 +199,14 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
   const [savingToBoard, setSavingToBoard] = useState(false);
   const [saveToBoardError, setSaveToBoardError] = useState<string | null>(null);
   const [saveToBoardDone, setSaveToBoardDone] = useState<string | null>(null);
+  /** Day whose "copy to another board" picker is open. */
+  const [copyDaySectionId, setCopyDaySectionId] = useState<string | null>(null);
+
+  /** My boards except the one being edited — the copy destinations. */
+  const otherBoards = useMemo(
+    () => (myBoards ?? []).filter((row) => row.id !== board.id),
+    [myBoards, board.id],
+  );
 
   // Details form state.
   const [title, setTitle] = useState(board.title);
@@ -548,6 +565,23 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
     }
   };
 
+  /** Copies a whole day into another board (the source board keeps it). */
+  const copyDayToBoard = async (sectionId: string, targetBoardId: string) => {
+    setBatchBusy(true);
+    setSaveToBoardError(null);
+    try {
+      await copySectionToBoard(board.id, sectionId, targetBoardId);
+      const target = myBoards?.find((row) => row.id === targetBoardId);
+      setSaveToBoardDone(
+        target ? `Day copied to “${target.title}”.` : "Day copied.",
+      );
+    } catch {
+      setSaveToBoardError("Could not copy this day into that board.");
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
   // react-draggable: swap the dragged section with whichever block its center
   // lands on, then persist the new positions.
   const handleSectionDragStop = (
@@ -709,6 +743,49 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
         </div>
       ) : null}
 
+      {/* Copy a day into another board (EDITOR_V2_PLAN.md Phase 4.2). */}
+      {copyDaySectionId ? (
+        <div className="mb-4 rounded-xl border border-border bg-muted/40 p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Copy day to…
+            </p>
+            <button
+              type="button"
+              className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setCopyDaySectionId(null)}
+            >
+              Cancel
+            </button>
+          </div>
+          {myBoards === null ? (
+            <p className="text-sm text-muted-foreground">Loading boards…</p>
+          ) : otherBoards.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              You have no other boards yet.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {otherBoards.map((row) => (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    disabled={batchBusy}
+                    className="w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-60"
+                    onClick={() => {
+                      setCopyDaySectionId(null);
+                      void copyDayToBoard(copyDaySectionId, row.id);
+                    }}
+                  >
+                    {row.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+
       <TabsScrollSwitch
         tabs={tabs}
         renderContent={(tab) =>
@@ -754,6 +831,20 @@ export function BoardEditor({ board, onChange, onExit }: BoardEditorProps) {
                           onClick={() => void copySection(section.id)}
                         >
                           <Copy className="size-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          className="cursor-pointer"
+                          aria-label="Copy day to another board"
+                          onClick={() => {
+                            setSaveToBoardError(null);
+                            setSaveToBoardDone(null);
+                            setCopyDaySectionId(section.id);
+                            void loadMyBoards();
+                          }}
+                        >
+                          <FolderInput className="size-4" />
                         </Button>
                         <Button
                           variant="ghost"

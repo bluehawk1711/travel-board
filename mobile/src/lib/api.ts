@@ -441,6 +441,22 @@ export const api = {
     });
   },
 
+  /**
+   * Copies a day with all of its stops into another board (the source board
+   * keeps the day). The caller must be able to edit the destination board.
+   */
+  copySectionToBoard(
+    boardId: string,
+    sectionId: string,
+    targetBoardId: string,
+    title?: string,
+  ): Promise<BoardSection & { itemCount: number }> {
+    return apiFetch(`/boards/${boardId}/sections/${sectionId}/copy-to-board`, {
+      method: 'POST',
+      body: JSON.stringify({ boardId: targetBoardId, title }),
+    });
+  },
+
   deleteSection(boardId: string, sectionId: string): Promise<{ deleted: boolean }> {
     return apiFetch(`/boards/sections/${sectionId}`, {
       method: 'DELETE',

@@ -260,7 +260,10 @@ see each other's changes in < 1 s; no `GET /boards/:id` after a mutation; `tsc`,
 3. ✅ Stops are added from the existing sheet (FAB / timeline) **and from the canvas** — a canvas add menu ("Add stop" / "Add day") sits top-left, mirrored from the itinerary editor.
 4. ✅ Resize (corner handle), rotate (two-finger), z-order (front/back), duplicate, 8 px snapping,
    local undo/redo (nodes, z-order and frame moves) and drop-inside-a-frame → `moveItem`.
-5. ◐ Image editing: uploads are downscaled to ≤1600 px before they leave the device (`lib/image-upload.ts`) and the system picker crops/rotates; an in-app crop/rotate step is still open.
+5. ✅ Image editing: uploads are downscaled to ≤1600 px before they leave the device (`lib/image-upload.ts`)
+   and an **in-app crop/rotate step** runs before every upload (`components/image-edit-sheet.tsx`:
+   rotate in 90° steps, crop presets Original / Square / 4:3 / 16:9 — `lib/image-edit.ts` holds the
+   geometry). It replaces the system picker crop, which Android does not have.
 6. ✅ Persist on gesture end: optimistic cache patch (`setItemGeometry` / `setSectionFrame`) then one
    batch `PATCH`; socket `canvas:nodes` / `item:updated` apply through `applyBoardChange`.
    Dragging a day header moves its stops with it in the same gesture (frame + node batch).
@@ -305,8 +308,10 @@ Evidence-led, in this order:
    a per-day and a trip total (`expenseTotals` in `board-display.ts`) and a **per-category
    breakdown** (`expenseBreakdown` + `components/board/budget-sheet.tsx`).
 2. **Section actions:** collapse ✅, color ✅, insert day before/after ✅, **duplicate a day with all
-   of its stops** ✅ (`POST /boards/:id/sections/:sectionId/duplicate`); 🔲 moving a day between
-   boards.
+   of its stops** ✅ (`POST /boards/:id/sections/:sectionId/duplicate`) and ✅ **copy a day into
+   another board** (`POST /boards/:id/sections/:sectionId/copy-to-board` — the source board keeps the
+   day; mobile: day header → "Copy to another board" picker, web: the same action in the section
+   header).
 3. **Map ↔ day:** ✅ "add to day" from a pin (`explore.tsx` → "Save to day"), ✅ "open in map" from a
    card (`stop-action-sheet.tsx` → "Show on board map") and ✅ **adding a new place straight from the
    board's own map screen** (`board/[id]/map.tsx` — Places search → "Add to Day N").
@@ -320,7 +325,9 @@ both editors; totals match a hand-computed sum; all new strings in `MESSAGES`/`U
 
 ### Phase 5 — Polish, tours, parity (est. 5 days)
 
-- Reactions/chat/editor empty states and first-run tips (Wanderlog pattern, `REA_FINDINGS.md §4`).
+- ✅ Reactions/chat/editor empty states and **first-run tips** (Wanderlog pattern, `REA_FINDINGS.md §4`)
+  — `lib/tips-store.ts` (AsyncStorage, one tip per install) + `components/board/first-run-tip.tsx`:
+  "add a day", "add your first stop", "arrange the canvas" and "open the trip room".
 - ✅ Analytics events named after `analytics_events.txt` (`clickRearrangeSections`,
   `clickMenuMoveBlock`, `clickReactionButton`, …) — `mobile/src/lib/analytics.ts` holds the
   ~50-name catalogue with a pluggable sink; the board, map, chat, comment, reaction, auth and
@@ -330,7 +337,7 @@ both editors; totals match a hand-computed sum; all new strings in `MESSAGES`/`U
   per-item date + time, move a stop to another day, duplicate a day, per-day budget roll-up
   (`web/components/board-editor.tsx`, `web/lib/board-edit.ts`) + ✅ multi-select with bulk
   move/copy/delete (`PATCH /boards/:id/items/batch`) and ✅ the "save stop into one of my boards"
-  picker in the item sheet.
+  picker in the item sheet + ✅ "copy day to another board" picker in the section header.
 - ✅ Offline read-through cache for the last board — `PersistQueryClientProvider` +
   `lib/query-persister.ts` (AsyncStorage, session queries excluded).
 
