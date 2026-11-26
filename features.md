@@ -149,6 +149,6 @@ Auth (email + Google) → create/edit board → sections → items (place/image/
 **Deliberately deferred:**
 AI trip builder, monetization (ads/premium), comments/notifications, PDF export, budget tracking, CRDT/OT conflict resolution (start with last-write-wins).
 
-**Shipped since the first cut (editor v2):** cross-day moves and bulk move/copy/delete of stops, a freeform canvas editor beside the itinerary editor, typed blocks (reservation / expense / checklist) with per-item time, emoji reactions, manual place entry, "save this stop into one of my boards", and an inline create-new-board in the save-to-board picker.
+**Shipped since the first cut (editor v2):** cross-day moves and bulk move/copy/delete of stops, a freeform canvas editor beside the itinerary editor, typed blocks (reservation / expense / checklist) with per-item time, emoji reactions, manual place entry, "save this stop into one of my boards" with an inline create-new-board, duplicate a day and copy a day into another board, a per-day/trip/per-category budget breakdown, live collaborator cursors and presence, an in-app photo crop/rotate step, first-run tips, a product-analytics event catalogue, and the same bulk actions plus the save-to-board picker on web.
 
 This keeps the first Play Store release focused on the core loop — *create a board, make it visual, share it, let people save and collaborate on it* — without the complexity of AI generation or ad integration slowing down launch.
