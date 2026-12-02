@@ -7,9 +7,10 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Shadows, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { UI_MESSAGES } from '@travel-board/shared';
 
@@ -20,6 +21,7 @@ import { UI_MESSAGES } from '@travel-board/shared';
  */
 export function StopSelectionBar({
   count,
+  busy,
   days,
   onMove,
   onCopy,
@@ -28,6 +30,7 @@ export function StopSelectionBar({
 }: {
   /** How many stops are selected. */
   count: number;
+  busy: boolean;
   /** Days of the board — the destination picker lists these. */
   days: { id: string; title: string }[];
   /** Move every selected stop into a day. */
@@ -39,7 +42,9 @@ export function StopSelectionBar({
   onCancel: () => void;
 }) {
   const theme = useTheme();
+  const { bottom } = useSafeAreaInsets();
   const [picker, setPicker] = useState<'move' | 'copy' | null>(null);
+  const disabled = count === 0 || busy;
 
   return (
     <>
@@ -49,58 +54,71 @@ export function StopSelectionBar({
           {
             backgroundColor: theme.surfaceCard,
             borderColor: theme.borderSubtle,
+            bottom: bottom + Spacing.two,
           },
           Shadows.nav,
         ]}
       >
-        <View style={styles.countWrap}>
-          <ThemedText type="smallBold">
+        <View style={styles.summary}>
+          <ThemedText type="smallBold" accessibilityLiveRegion="polite">
             {UI_MESSAGES.BOARDS.SELECTION_COUNT(count)}
           </ThemedText>
+          <Pressable
+            onPress={onCancel}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={UI_MESSAGES.COMMON.CANCEL}
+            style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+          >
+            <Ionicons name="close" size={20} color={theme.textSecondary} />
+          </Pressable>
         </View>
-        <Pressable
-          onPress={() => setPicker('move')}
-          style={({ pressed }) => [
-            styles.action,
-            { backgroundColor: theme.backgroundElement },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="swap-horizontal-outline" size={16} color={theme.text} />
-          <ThemedText type="smallBold">{UI_MESSAGES.BOARDS.MOVE_TO_DAY}</ThemedText>
-        </Pressable>
-        <Pressable
-          onPress={() => setPicker('copy')}
-          style={({ pressed }) => [
-            styles.action,
-            { backgroundColor: theme.backgroundElement },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="copy-outline" size={16} color={theme.text} />
-          <ThemedText type="smallBold">{UI_MESSAGES.BOARDS.COPY_TO_DAY}</ThemedText>
-        </Pressable>
-        <Pressable
-          onPress={onDelete}
-          style={({ pressed }) => [
-            styles.action,
-            { backgroundColor: theme.backgroundElement },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="trash-outline" size={16} color={theme.danger} />
-          <ThemedText type="smallBold" style={{ color: theme.danger }}>
-            {UI_MESSAGES.BOARDS.DELETE_SELECTED}
-          </ThemedText>
-        </Pressable>
-        <Pressable
-          onPress={onCancel}
-          hitSlop={8}
-          accessibilityLabel={UI_MESSAGES.COMMON.CANCEL}
-          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-        >
-          <Ionicons name="close" size={18} color={theme.textSecondary} />
-        </Pressable>
+        <View style={styles.actions}>
+          <Pressable
+            onPress={() => setPicker('move')}
+            disabled={disabled}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.action,
+              { backgroundColor: theme.backgroundElement },
+              disabled && styles.disabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons name="swap-horizontal-outline" size={16} color={theme.text} />
+            <ThemedText type="smallBold">{UI_MESSAGES.BOARDS.MOVE_TO_DAY}</ThemedText>
+          </Pressable>
+          <Pressable
+            onPress={() => setPicker('copy')}
+            disabled={disabled}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.action,
+              { backgroundColor: theme.backgroundElement },
+              disabled && styles.disabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons name="copy-outline" size={16} color={theme.text} />
+            <ThemedText type="smallBold">{UI_MESSAGES.BOARDS.COPY_TO_DAY}</ThemedText>
+          </Pressable>
+          <Pressable
+            onPress={onDelete}
+            disabled={disabled}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.action,
+              { backgroundColor: theme.backgroundElement },
+              disabled && styles.disabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons name="trash-outline" size={16} color={theme.danger} />
+            <ThemedText type="smallBold" style={{ color: theme.danger }}>
+              {UI_MESSAGES.BOARDS.DELETE_SELECTED}
+            </ThemedText>
+          </Pressable>
+        </View>
       </View>
 
       <Modal
@@ -148,28 +166,30 @@ export function StopSelectionBar({
 const styles = StyleSheet.create({
   bar: {
     position: 'absolute',
-    left: Spacing.three,
-    right: Spacing.three,
-    bottom: Spacing.four,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one + Spacing.half,
+    width: '94%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    gap: Spacing.one,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     borderRadius: Radius.lg,
     borderWidth: 1,
   },
-  countWrap: { paddingRight: Spacing.one },
+  summary: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   action: {
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: Spacing.one,
     paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
+    minHeight: 44,
     borderRadius: Radius.md,
   },
-  close: { padding: Spacing.one },
+  close: { width: 44, height: 36, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.65 },
+  disabled: { opacity: 0.45 },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.35)',

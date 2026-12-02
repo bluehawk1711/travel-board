@@ -4,6 +4,22 @@
  * everywhere. Modules import { MESSAGES } instead of inlining strings.
  */
 export const MESSAGES = {
+  ADMIN: {
+    ACCESS_REQUIRED: 'Admin access is required',
+    REPORT_NOT_FOUND: 'Board report not found',
+    REPORT_ALREADY_REVIEWED: 'This report has already been reviewed',
+    BOOTSTRAP_REQUIRED:
+      'Only a deployment administrator can manage staff access',
+    PROTECTED_ACCOUNT: 'Remove staff access before restricting this account',
+    ACCOUNT_CONFIRMATION:
+      'Confirm the account ID to permanently delete this account',
+    MEMBER_NOT_FOUND: 'Board collaborator not found',
+    SUSPENDED_ACCOUNT: 'This account is suspended',
+  },
+  REPORTS: {
+    BOARD_UNAVAILABLE: 'This board is unavailable for reporting',
+    SUBMITTED: 'Report sent for review',
+  },
   AUTH: {
     EMAIL_EXISTS: 'An account with this email already exists',
     INVALID_CREDENTIALS: 'Invalid credentials',

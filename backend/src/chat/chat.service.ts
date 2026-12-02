@@ -211,39 +211,44 @@ export class ChatService {
    * works for anyone who can already read the board.
    */
   async getOrCreateBoardConversation(userId: string, boardId: string) {
-    const board = await this.db.query.boards.findFirst({
-      columns: { id: true, visibility: true },
-      where: eq(boards.id, boardId),
-    });
-    if (!board) {
-      throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
-    }
-    const membership = await this.db.query.boardMembers.findFirst({
-      where: and(
-        eq(boardMembers.boardId, boardId),
-        eq(boardMembers.userId, userId),
-      ),
-    });
-    if (!membership && board.visibility !== 'PUBLIC') {
-      throw new ForbiddenException(MESSAGES.CHAT.NOT_BOARD_MEMBER);
-    }
+    const conversationId = await this.db.transaction(async (tx) => {
+      const [board] = await tx
+        .select({
+          id: boards.id,
+          ownerId: boards.ownerId,
+          visibility: boards.visibility,
+        })
+        .from(boards)
+        .where(eq(boards.id, boardId))
+        .for('update');
+      if (!board) throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
 
-    const existing = await this.db.query.conversations.findFirst({
-      where: and(
-        eq(conversations.type, 'BOARD'),
-        eq(conversations.boardId, boardId),
-      ),
-    });
-    if (existing) {
-      // Anyone newly allowed in (added member, public viewer) joins the room.
-      await this.db
-        .insert(conversationMembers)
-        .values({ conversationId: existing.id, userId })
-        .onConflictDoNothing();
-      return this.getConversationDetail(userId, existing.id);
-    }
+      if (board.visibility === 'PRIVATE' && board.ownerId !== userId) {
+        const membership = await tx.query.boardMembers.findFirst({
+          columns: { userId: true },
+          where: and(
+            eq(boardMembers.boardId, boardId),
+            eq(boardMembers.userId, userId),
+          ),
+        });
+        if (!membership)
+          throw new ForbiddenException(MESSAGES.CHAT.NOT_BOARD_MEMBER);
+      }
 
-    const conv = await this.db.transaction(async (tx) => {
+      const existing = await tx.query.conversations.findFirst({
+        where: and(
+          eq(conversations.type, 'BOARD'),
+          eq(conversations.boardId, boardId),
+        ),
+      });
+      if (existing) {
+        await tx
+          .insert(conversationMembers)
+          .values({ conversationId: existing.id, userId })
+          .onConflictDoNothing();
+        return existing.id;
+      }
+
       const [created] = await tx
         .insert(conversations)
         .values({ type: 'BOARD', boardId, createdBy: userId })
@@ -252,7 +257,7 @@ export class ChatService {
         .select({ userId: boardMembers.userId })
         .from(boardMembers)
         .where(eq(boardMembers.boardId, boardId));
-      const memberIds = new Set(members.map((m) => m.userId));
+      const memberIds = new Set(members.map((member) => member.userId));
       memberIds.add(userId);
       await tx.insert(conversationMembers).values(
         [...memberIds].map((id) => ({
@@ -260,12 +265,10 @@ export class ChatService {
           userId: id,
         })),
       );
-      return created;
+      return created.id;
     });
-    return this.getConversationDetail(userId, conv.id);
+    return this.getConversationDetail(userId, conversationId);
   }
-
-  // ── Messages ──────────────────────────────────────────────
 
   async listMessages(
     userId: string,

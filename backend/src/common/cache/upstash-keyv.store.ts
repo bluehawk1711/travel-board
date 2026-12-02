@@ -51,19 +51,17 @@ export class UpstashKeyvStore {
   }
 
   async setMany(entries: SetEntry[]): Promise<void> {
-    // Pipeline mset for atomicity, then set TTLs in a second pipeline.
-    const setPipeline = this.redis.pipeline();
-    for (const e of entries) {
-      setPipeline.set(this.k(e.key), JSON.stringify(e.value ?? null));
-    }
-    await setPipeline.exec();
-
-    const ttlPipeline = this.redis.pipeline();
+    // One pipeline, one `SET ... EX` per key: the TTL is applied by the same
+    // command that writes the value, so a key can never be visible without an
+    // expiry (the old mset-then-expire left a window with no TTL).
+    const pipeline = this.redis.pipeline();
     for (const e of entries) {
       const ttl = e.ttl && e.ttl > 0 ? e.ttl : DEFAULT_TTL_MS;
-      ttlPipeline.expire(this.k(e.key), Math.max(1, Math.round(ttl / 1000)));
+      pipeline.set(this.k(e.key), JSON.stringify(e.value ?? null), {
+        ex: Math.max(1, Math.round(ttl / 1000)),
+      });
     }
-    await ttlPipeline.exec();
+    await pipeline.exec();
   }
   async get<Value>(key: string): Promise<Value | undefined> {
     const raw = await this.redis.get<string>(this.k(key));

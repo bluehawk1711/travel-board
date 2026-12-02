@@ -9,7 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import { PG_CONNECTION } from '../db/dbProvider';
@@ -92,19 +92,39 @@ export class AuthService {
   async refresh(refreshToken: string): Promise<TokensResponse> {
     const payload = await this.verifyRefreshToken(refreshToken);
     const tokenHash = this.hashToken(refreshToken);
-    const stored = await this.db.query.refreshTokens.findFirst({
-      where: and(
-        eq(refreshTokens.tokenHash, tokenHash),
-        eq(refreshTokens.userId, payload.sub),
-        isNull(refreshTokens.revokedAt),
-      ),
+    return this.db.transaction(async (tx) => {
+      // Serialize rotation with account-wide revocation and other rotations.
+      const [account] = await tx
+        .select({
+          sessionVersion: users.sessionVersion,
+          suspendedAt: users.suspendedAt,
+        })
+        .from(users)
+        .where(eq(users.id, payload.sub))
+        .for('update');
+      if (
+        !account ||
+        account.suspendedAt ||
+        account.sessionVersion !== (payload.ver ?? 0)
+      ) {
+        throw new UnauthorizedException(MESSAGES.AUTH.INVALID_REFRESH_TOKEN);
+      }
+      const stored = await tx.query.refreshTokens.findFirst({
+        where: and(
+          eq(refreshTokens.tokenHash, tokenHash),
+          eq(refreshTokens.userId, payload.sub),
+          isNull(refreshTokens.revokedAt),
+        ),
+      });
+      if (!stored || stored.expiresAt.getTime() < Date.now()) {
+        throw new UnauthorizedException(MESSAGES.AUTH.INVALID_REFRESH_TOKEN);
+      }
+      await tx
+        .update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(eq(refreshTokens.id, stored.id));
+      return this.issueTokens(stored.userId, tx);
     });
-    if (!stored || stored.expiresAt.getTime() < Date.now()) {
-      throw new UnauthorizedException(MESSAGES.AUTH.INVALID_REFRESH_TOKEN);
-    }
-
-    await this.revokeRefreshToken(stored.id);
-    return this.issueTokens(stored.userId);
   }
 
   async logout(refreshToken: string): Promise<void> {
@@ -174,28 +194,49 @@ export class AuthService {
     return this.issueTokens(user.id);
   }
 
-  async getUserById(id: string): Promise<AuthUser> {
-    const user = await this.db.query.users.findFirst({
+  async getUserById(id: string, sessionVersion = 0): Promise<AuthUser> {
+    const user = await this.requireActiveAccount(id, this.db);
+    if ((user.sessionVersion ?? 0) !== sessionVersion) {
+      throw new UnauthorizedException(MESSAGES.AUTH.INVALID_CREDENTIALS);
+    }
+    return this.toAuthUser(user);
+  }
+
+  private async requireActiveAccount(
+    id: string,
+    db: Pick<NodePgDatabase<typeof schema>, 'query'>,
+  ) {
+    const user = await db.query.users.findFirst({
       where: eq(users.id, id),
     });
     if (!user) {
       throw new UnauthorizedException(MESSAGES.AUTH.USER_NOT_FOUND);
     }
-    return this.toAuthUser(user);
+    if (user.suspendedAt)
+      throw new UnauthorizedException(MESSAGES.ADMIN.SUSPENDED_ACCOUNT);
+    return user;
   }
 
-  async issueTokens(userId: string): Promise<TokensResponse> {
-    const user = await this.getUserById(userId);
-    const accessToken = await this.jwtService.signAsync({ sub: userId });
+  async issueTokens(
+    userId: string,
+    db: Pick<NodePgDatabase<typeof schema>, 'insert' | 'query'> = this.db,
+  ): Promise<TokensResponse> {
+    const account = await this.requireActiveAccount(userId, db);
+    const user = this.toAuthUser(account);
+    const accessToken = await this.jwtService.signAsync({
+      sub: userId,
+      ver: account.sessionVersion ?? 0,
+    });
     const refreshToken = await this.jwtService.signAsync(
-      { sub: userId },
+      { sub: userId, ver: account.sessionVersion ?? 0 },
       {
         secret: this.configService.getOrThrow('JWT_REFRESH_SECRET'),
         expiresIn: '7d',
+        jwtid: randomUUID(),
       },
     );
 
-    await this.db.insert(refreshTokens).values({
+    await db.insert(refreshTokens).values({
       userId,
       tokenHash: this.hashToken(refreshToken),
       expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
@@ -271,11 +312,14 @@ export class AuthService {
 
   private async verifyRefreshToken(
     refreshToken: string,
-  ): Promise<{ sub: string }> {
+  ): Promise<{ sub: string; ver?: number }> {
     try {
-      return await this.jwtService.verifyAsync<{ sub: string }>(refreshToken, {
-        secret: this.configService.getOrThrow('JWT_REFRESH_SECRET'),
-      });
+      return await this.jwtService.verifyAsync<{ sub: string; ver?: number }>(
+        refreshToken,
+        {
+          secret: this.configService.getOrThrow('JWT_REFRESH_SECRET'),
+        },
+      );
     } catch {
       throw new UnauthorizedException(MESSAGES.AUTH.INVALID_REFRESH_TOKEN);
     }

@@ -12,6 +12,7 @@ import {
 import MapView, { Marker } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MapAttribution, MapTiles, mapType } from '@/components/map-tiles';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -184,6 +185,7 @@ export default function BoardMapScreen() {
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
+        mapType={mapType}
         initialRegion={
           first
             ? {
@@ -195,6 +197,7 @@ export default function BoardMapScreen() {
             : DEFAULT_REGION
         }
       >
+        <MapTiles />
         {located.map(({ item }) => (
           <Marker
             key={item.id}
@@ -206,6 +209,7 @@ export default function BoardMapScreen() {
           />
         ))}
       </MapView>
+      <MapAttribution />
 
       <SafeAreaView style={styles.overlay} pointerEvents="box-none">
         <View style={styles.topRow}>

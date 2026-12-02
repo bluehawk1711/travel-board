@@ -13,6 +13,7 @@ import { REDIS_CLIENT } from '../common/redis/redis.constants';
 import { createJwtSocketAuth, SocketData } from '../common/ws/jwt-socket-auth';
 import type { BoardItem, BoardSection } from '../db/schema';
 import { BoardsService } from './boards.service';
+import { AuthService } from '../auth/auth.service';
 
 const activeKey = (boardId: string): string => `board:${boardId}:active`;
 
@@ -30,6 +31,7 @@ export type BoardChangeType =
   | 'item:moved'
   | 'items:moved'
   | 'item:removed'
+  | 'items:removed'
   | 'items:reordered'
   | 'sections:reordered'
   | 'canvas:nodes';
@@ -100,6 +102,7 @@ export class BoardsGateway implements OnGatewayDisconnect {
     private readonly jwtService: JwtService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly configService: ConfigService,
+    private readonly authService: AuthService,
   ) {}
 
   /** Last cursor broadcast per `board:user` — keeps the relay at ~20 Hz. */
@@ -110,7 +113,11 @@ export class BoardsGateway implements OnGatewayDisconnect {
   }
 
   onModuleInit(): void {
-    this.server.use(createJwtSocketAuth(this.jwtService));
+    this.server.use(
+      createJwtSocketAuth(this.jwtService, (id, version) =>
+        this.authService.getUserById(id, version),
+      ),
+    );
   }
 
   /** Clean up presence for every board room this socket had joined. */
@@ -141,6 +148,10 @@ export class BoardsGateway implements OnGatewayDisconnect {
         return { ok: false };
       }
       await socket.join(BoardsGateway.room(payload.boardId));
+      if (!(await this.boardsService.canView(payload.boardId, userId))) {
+        await socket.leave(BoardsGateway.room(payload.boardId));
+        return { ok: false };
+      }
       await this.redis
         .sadd(activeKey(payload.boardId), userId)
         .catch(() => undefined);
@@ -192,7 +203,11 @@ export class BoardsGateway implements OnGatewayDisconnect {
     const data = socket.data as SocketData;
     if (!userId || !payload?.boardId) return;
     // Only members of the board may publish a cursor into its room.
-    if (!data.boards?.has(payload.boardId)) return;
+    if (
+      !data.boards?.has(payload.boardId) ||
+      !socket.rooms.has(BoardsGateway.room(payload.boardId))
+    )
+      return;
     if (
       typeof payload.x !== 'number' ||
       typeof payload.y !== 'number' ||
@@ -215,6 +230,53 @@ export class BoardsGateway implements OnGatewayDisconnect {
       nodeId: payload.nodeId ?? null,
       at: new Date().toISOString(),
     });
+  }
+
+  /** Recheck existing room access after a board becomes private. */
+  async disconnectAccount(userId: string): Promise<void> {
+    if (!this.server) return;
+    const sockets = await this.server.fetchSockets();
+    for (const socket of sockets) {
+      if ((socket.data as SocketData).userId === userId)
+        socket.disconnect(true);
+    }
+  }
+
+  async evictAccountFromRooms(userId: string, rooms: string[]): Promise<void> {
+    if (!this.server) return;
+    for (const room of rooms) {
+      const sockets = await this.server.in(room).fetchSockets();
+      for (const socket of sockets) {
+        if ((socket.data as SocketData).userId === userId) socket.leave(room);
+      }
+    }
+    const boardRoom = rooms.find((room) => room.startsWith('board:'));
+    if (boardRoom) {
+      const boardId = boardRoom.slice('board:'.length);
+      await this.redis.srem(activeKey(boardId), userId).catch(() => undefined);
+      await this.broadcastPresence(boardId);
+    }
+  }
+
+  async restrictBoardRoom(boardId: string): Promise<void> {
+    if (!this.server) return;
+    const room = BoardsGateway.room(boardId);
+    const sockets = await this.server.in(room).fetchSockets();
+    await Promise.all(
+      sockets.map(async (socket) => {
+        const { userId } = socket.data as SocketData;
+        const allowed = userId
+          ? await this.boardsService.canView(boardId, userId).catch(() => false)
+          : false;
+        if (allowed) return;
+        socket.leave(room);
+        if (userId)
+          await this.redis
+            .srem(activeKey(boardId), userId)
+            .catch(() => undefined);
+      }),
+    );
+    await this.broadcastPresence(boardId);
   }
 
   /** Server → room broadcast after any board mutation (incl. REST writes). */

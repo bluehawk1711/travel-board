@@ -196,6 +196,10 @@ export class UpstashKeyvStore implements KeyvStoreAdapter {
 > Construct the `@upstash/redis` client with `automaticDeserialization: false` when used as a
 > Keyv store, so Keyv's own serialization owns the value format.
 
+> **Shipped implementation:** `backend/src/common/cache/upstash-keyv.store.ts`. Every write carries
+> a TTL — `set` and `setMany` both use `SET … EX` (the batch write is a single pipeline, so a key
+> is never visible without an expiry) and a 24h default applies when no TTL is given (AGENTS §6).
+
 ### 5.3 Cache Key Naming
 
 Namespaced, hierarchical: `{domain}:{resource}:{id}:{field?}`
@@ -309,12 +313,49 @@ export class ThrottlerStorageUpstash implements ThrottlerStorage {
 
 ## 7. Web (Next.js) Architecture
 
-- **App Router, client components for interactive surfaces** (feed, board editor, save flow).
+The `/admin` workspace uses authenticated NestJS reads for platform totals and
+paginated account and board directories. `ADMIN_USER_IDS` is an optional
+comma-separated allowlist of existing account UUIDs configured on the API.
+The global JWT guard authenticates callers before the admin guard authorizes
+them. Admin responses use private, no-store caching and project only the
+directory fields. Admin access is independent of board membership.
+
+Signed-in users can report public boards through `POST /board-reports`. Postgres
+stores one open report per account and board. The admin report queue filters by
+status. A review transitions an open report to resolved or dismissed and records
+the authenticated reviewer, timestamp and decision note in the same write.
+These decisions close the report. Visibility and account access are managed
+separately through the product's existing permissions. Deploy migration
+`0010_board_reports` before enabling the reporting workflow.
+
+The operations console also reads UTC daily counts for accounts, boards and
+reports over 7, 30 or 90 days. Allowlisted staff can edit profile and board
+metadata, make a public board private, revoke active refresh sessions and
+remove public comments. Management writes log the action, actor and target.
+Refresh rotation and account-wide revocation serialize on the account row.
+
+Migration `0011_admin_controls` adds delegated staff, account state, token
+versions and a persistent admin audit history. Account lifecycle controls
+protect staff and deployment administrators. Bootstrap administrators from
+`ADMIN_USER_IDS` grant and revoke delegated staff access. Suspension revokes
+refresh sessions, invalidates access tokens and disconnects active sockets.
+Deletion follows the existing account foreign-key rules, which cascade owned
+boards and retain shared chat messages with their sender reference cleared.
+Collaborator changes protect the board owner and remove linked chat membership
+when staff revoke access.
+
+- **Read-only board surface (2026-11-26):** the web app browses, likes, saves, copies, chats and
+  manages members. **Board editing lives in the mobile app** — the web client only calls
+  board-level endpoints (`web/lib/boards.ts`); the item/section/canvas write endpoints are used
+  by the mobile client only.
+- **App Router, client components for interactive surfaces** (feed, board detail, save flow).
 - **Data fetching:** fetch from the NestJS API (`API_URL` env), not from Postgres.
 - **Server components** for public/SEO surfaces (board detail, profile) with `fetch`
   revalidation aligned to API TTLs.
-- **Auth:** JWT in httpOnly cookie (set by API or web); API validates via Passport JWT.
-- **Ads (later):** AdSense only on explore/feed and board detail — never the editor.
+- **Auth:** JWT in httpOnly cookie (set by API or web); API validates via Passport JWT. The Google
+  OAuth callback sets the cookies and redirects **without** a token in the URL; the web callback
+  page exchanges the refresh cookie for an access token and keeps it in memory only.
+- **Ads (later):** AdSense only on explore/feed and board detail — never the (mobile) editor.
 - **Caching at the edge (later):** Vercel CDN / ISR for public board pages.
 
 ## 8. Mobile (Expo) Architecture
@@ -351,7 +392,12 @@ export class ThrottlerStorageUpstash implements ThrottlerStorage {
 - **Secrets** (DATABASE_URL, UPSTASH_*, Google keys, R2 keys, AI keys) live only in the API's
   env — never in web/mobile bundles.
 - **CORS** restricted to web origin; mobile sends `Authorization` header (no CORS).
-- **helmet + compression** already wired in `main.ts`; CSRF for cookie-based web auth.
+- **helmet + compression** already wired in `main.ts`; cookie-based web auth uses `SameSite=Lax`
+  httpOnly cookies and a `tb_auth` marker cookie for the edge guard, so cross-site form posts
+  cannot carry the session.
+- **OAuth callback** redirects without a token in the URL — query strings leak into browser
+  history, proxy logs and `Referer` headers. The web client exchanges the refresh cookie for an
+  access token instead (`web/app/auth/callback/page.tsx`).
 - **Private boards:** membership/permission check server-side (owner/editor/viewer); cache
   layer must not serve private boards to non-members (cache key includes viewer only when
   authorized, or skip caching for private boards).

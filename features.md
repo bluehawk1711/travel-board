@@ -132,7 +132,7 @@ Prioritized using MoSCoW: **Must** (MVP, can't launch without), **Should** (impo
 
 | Feature | Priority |
 |---|---|
-| Web app (Next.js) | Must |
+| Web app (Next.js) — read-only board surface; board editing lives in the mobile app | Must |
 | Mobile app — iOS & Android (React Native/Expo) | Must |
 | Image upload & storage (Cloudflare R2/S3) | Must |
 | Push notifications (mobile) | Should |
@@ -149,6 +149,8 @@ Auth (email + Google) → create/edit board → sections → items (place/image/
 **Deliberately deferred:**
 AI trip builder, monetization (ads/premium), comments/notifications, PDF export, budget tracking, CRDT/OT conflict resolution (start with last-write-wins).
 
-**Shipped since the first cut (editor v2):** cross-day moves and bulk move/copy/delete of stops, a freeform canvas editor beside the itinerary editor, typed blocks (reservation / expense / checklist) with per-item time, emoji reactions, manual place entry, "save this stop into one of my boards" with an inline create-new-board, duplicate a day and copy a day into another board, a per-day/trip/per-category budget breakdown, live collaborator cursors and presence, an in-app photo crop/rotate step, first-run tips, a product-analytics event catalogue, and the same bulk actions plus the save-to-board picker on web.
+**Shipped since the first cut (editor v2):** cross-day moves and bulk move/copy/delete of stops, a freeform canvas editor beside the itinerary editor, typed blocks (reservation / expense / checklist) with per-item time, emoji reactions, manual place entry, "save this stop into one of my boards" with an inline create-new-board, duplicate a day and copy a day into another board, a per-day/trip/per-category budget breakdown, live collaborator cursors and presence, an in-app photo crop/rotate step, first-run tips, a product-analytics event catalogue, and HTTP-level (e2e) API tests.
+
+**Platform split (2026-11-26):** the **mobile app owns board editing** (itinerary + canvas); the **web app is a read-only surface** — browse, like, save, copy, chat, members — and shows the same data (typed blocks, per-stop date/time, canvas viewer) without edit controls. Editing on web was removed on purpose, so the web client only calls board-level endpoints.
 
 This keeps the first Play Store release focused on the core loop — *create a board, make it visual, share it, let people save and collaborate on it* — without the complexity of AI generation or ad integration slowing down launch.

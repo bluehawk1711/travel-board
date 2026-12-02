@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsInt,
   IsOptional,
@@ -51,4 +52,13 @@ export class BatchItemsDto {
   @ValidateNested({ each: true })
   @Type(() => BatchItemMoveDto)
   copies?: BatchItemMoveDto[];
+}
+
+export class BulkDeleteItemsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  itemIds!: string[];
 }

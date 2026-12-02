@@ -10,7 +10,7 @@ import { AutoGrowTextarea } from "@/components/shadcn-space/textarea/textarea-05
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createBoard, type CreateBoardPayload } from "@/lib/board-edit";
+import { createBoard, type CreateBoardPayload } from "@/lib/boards";
 import { useDestinationOptions } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { UI_MESSAGES } from "@travel-board/shared";

@@ -24,3 +24,7 @@ rd*.json
 # runtime uploads (multer disk storage)
 uploads/
 .refs/
+
+tmp-rea-clone/*
+/tmp-rea-clone/
+/tmp-patch-issues.ps1

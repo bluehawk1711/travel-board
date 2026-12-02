@@ -31,9 +31,12 @@ export function getAccessToken(): string | null {
   return accessToken;
 }
 
-export function storeTokens(access: string, _refresh: string): void {
+/**
+ * Stores the access token in memory. The refresh token is never handed to
+ * JavaScript — it lives in the httpOnly cookie.
+ */
+export function storeTokens(access: string): void {
   accessToken = access;
-  // Refresh token is in the httpOnly cookie — we never store it in JS.
   setSessionMarker(true);
 }
 
@@ -77,7 +80,7 @@ export async function refreshAccessToken(): Promise<string | null> {
         accessToken: string;
         refreshToken: string;
       };
-      storeTokens(data.accessToken, data.refreshToken);
+      storeTokens(data.accessToken);
       return data.accessToken;
     } catch {
       clearTokens();

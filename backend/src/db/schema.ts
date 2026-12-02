@@ -52,6 +52,19 @@ export const boardMemberRoleEnum = pgEnum('board_member_role', [
   'VIEWER',
 ]);
 
+export const boardReportReasonEnum = pgEnum('board_report_reason', [
+  'SPAM',
+  'PRIVACY',
+  'INAPPROPRIATE',
+  'OTHER',
+]);
+
+export const boardReportStatusEnum = pgEnum('board_report_status', [
+  'OPEN',
+  'RESOLVED',
+  'DISMISSED',
+]);
+
 /** Follows are polymorphic: a user can follow a user or a board. */
 export const followTargetTypeEnum = pgEnum('follow_target_type', [
   'USER',
@@ -79,6 +92,9 @@ export const users = pgTable(
     name: text('name').notNull(),
     avatarUrl: text('avatar_url'),
     bio: text('bio'),
+    adminStaff: boolean('admin_staff').notNull().default(false),
+    suspendedAt: timestamp('suspended_at', { withTimezone: true }),
+    sessionVersion: integer('session_version').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -514,6 +530,65 @@ export type NewReaction = typeof reactions.$inferInsert;
 // Note: `follows.targetId` is polymorphic (users or boards) and has no FK,
 // so only the follower side gets a typed relation.
 
+export const boardReports = pgTable(
+  'board_reports',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    boardId: uuid('board_id').references(() => boards.id, {
+      onDelete: 'set null',
+    }),
+    reporterId: uuid('reporter_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    reason: boardReportReasonEnum('reason').notNull(),
+    details: text('details').notNull(),
+    status: boardReportStatusEnum('status').notNull().default('OPEN'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewNote: text('review_note'),
+  },
+  (table) => [
+    uniqueIndex('board_reports_open_reporter_board_idx')
+      .on(table.boardId, table.reporterId)
+      .where(sql`${table.status} = 'OPEN'`),
+    index('board_reports_status_created_idx').on(table.status, table.createdAt),
+  ],
+);
+
+export const adminActions = pgTable(
+  'admin_actions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    actorId: uuid('actor_id').notNull(),
+    targetId: uuid('target_id').notNull(),
+    action: text('action').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index('admin_actions_created_idx').on(table.createdAt, table.id)],
+);
+
+export const boardReportsRelations = relations(boardReports, ({ one }) => ({
+  board: one(boards, {
+    fields: [boardReports.boardId],
+    references: [boards.id],
+  }),
+  reporter: one(users, {
+    fields: [boardReports.reporterId],
+    references: [users.id],
+  }),
+  reviewer: one(users, {
+    fields: [boardReports.reviewedBy],
+    references: [users.id],
+  }),
+}));
+
 export const usersRelations = relations(users, ({ many }) => ({
   boards: many(boards),
   memberships: many(boardMembers),
@@ -785,8 +860,12 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
+export type AdminAction = typeof adminActions.$inferSelect;
+export type NewAdminAction = typeof adminActions.$inferInsert;
 export type Board = typeof boards.$inferSelect;
 export type NewBoard = typeof boards.$inferInsert;
+export type BoardReport = typeof boardReports.$inferSelect;
+export type NewBoardReport = typeof boardReports.$inferInsert;
 export type BoardMember = typeof boardMembers.$inferSelect;
 export type BoardSection = typeof boardSections.$inferSelect;
 export type BoardItem = typeof boardItems.$inferSelect;

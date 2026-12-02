@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { DrizzleModule } from '../db/dbProvider';
+import { AuthModule } from '../auth/auth.module';
 import { BoardsController } from './boards.controller';
 import { BoardsGateway } from './boards.gateway';
 import { BoardsService } from './boards.service';
@@ -9,6 +10,7 @@ import { BoardsService } from './boards.service';
 @Module({
   imports: [
     DrizzleModule,
+    AuthModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

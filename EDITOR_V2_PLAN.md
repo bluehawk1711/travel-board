@@ -334,12 +334,13 @@ both editors; totals match a hand-computed sum; all new strings in `MESSAGES`/`U
   `clickMenuMoveBlock`, `clickReactionButton`, …) — `mobile/src/lib/analytics.ts` holds the
   ~50-name catalogue with a pluggable sink; the board, map, chat, comment, reaction, auth and
   discovery flows call it.
-- Web: ✅ read-only canvas viewer (`web/components/board-canvas-viewer.tsx` — pan/zoom, day frames,
-  cards) + ✅ itinerary editor parity: typed blocks (booking / expense / checklist with metadata),
-  per-item date + time, move a stop to another day, duplicate a day, per-day budget roll-up
-  (`web/components/board-editor.tsx`, `web/lib/board-edit.ts`) + ✅ multi-select with bulk
-  move/copy/delete (`PATCH /boards/:id/items/batch`) and ✅ the "save stop into one of my boards"
-  picker in the item sheet + ✅ "copy day to another board" picker in the section header.
+- Web: ✅ read-only board surface by product decision (2026-11-26) — the web app browses, likes,
+  saves, copies, chats and manages members, but **does not edit boards**. The itinerary/canvas
+  editor and its write-endpoint client were removed (`web/components/board-editor.tsx`,
+  `web/lib/board-edit.ts` → `web/lib/boards.ts`, board-level CRUD only). What remains:
+  ✅ read-only canvas viewer (`web/components/board-canvas-viewer.tsx` — pan/zoom, day frames,
+  cards) and ✅ read-only typed blocks (booking / expense / checklist with metadata) plus the
+  per-item date + time on each stop card.
 - ✅ Offline read-through cache for the last board — `PersistQueryClientProvider` +
   `lib/query-persister.ts` (AsyncStorage, session queries excluded).
 

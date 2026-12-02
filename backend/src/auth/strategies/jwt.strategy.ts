@@ -7,6 +7,7 @@ import { AuthService, AuthUser } from '../auth.service';
 
 interface JwtPayload {
   sub: string;
+  ver?: number;
 }
 
 /** Cookie map (cookie-parser does not augment express types here). */
@@ -34,7 +35,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
   async validate(payload: JwtPayload): Promise<AuthUser> {
     try {
-      return await this.authService.getUserById(payload.sub);
+      return await this.authService.getUserById(payload.sub, payload.ver);
     } catch {
       throw new UnauthorizedException();
     }

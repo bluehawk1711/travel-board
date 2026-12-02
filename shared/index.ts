@@ -1,10 +1,9 @@
 /**
- * Travel Board — shared brand & design tokens.
+ * Outscout — shared brand & design tokens.
  *
  * Single source of truth for values that must stay in sync across the
  * NestJS API, the Next.js web app, and the Expo mobile app: app identity,
- * version, and the Terra Nova Travel design language
- * (see `stitch_travel_board_ui/terra_nova_travel/DESIGN.md`).
+ * version, and the Outscout design language (`docs/BRAND_IDENTITY.md`).
  *
  * Platform-specific token *implementations* (CSS variables in
  * `web/app/globals.css`, React Native objects in `mobile/src/constants/theme.ts`)
@@ -12,39 +11,50 @@
  */
 
 export const APP = {
-  name: 'Travel Board',
+  name: 'Outscout',
   /** Plural form used in marketing copy, headers and SEO titles. */
-  namePlural: 'Travel Boards',
-  tagline: 'Discover, plan, and share trips together',
+  namePlural: 'Outscouts',
+  tagline: 'Discover · Plan · Go Together',
   description:
-    'Travel Board is a Pinterest-style social platform where people discover, create, save, and collaboratively plan trips through shareable travel boards.',
+    'Outscout is a social travel planner: discover boards, plan trips together, and keep every place, reservation and day in one shareable itinerary.',
   /** Semantic version, mirrored in mobile/app.json and web/package.json. */
   version: '1.0.0',
-  companyName: 'Travel Board',
-  supportEmail: 'support@travelboard.app',
+  companyName: 'Outscout',
+  supportEmail: 'support@outscout.app',
   urls: {
-    web: 'https://travelboard.app',
-    privacy: 'https://travelboard.app/privacy',
-    terms: 'https://travelboard.app/terms',
+    web: 'https://outscout.app',
+    privacy: 'https://outscout.app/privacy',
+    terms: 'https://outscout.app/terms',
   },
 } as const;
 
 /**
- * Terra Nova Travel core palette. Hex values here are the *light mode*
- * canonical colors; dark variants live in each platform's theme
- * implementation (globals.css / theme.ts) but must map 1:1 to these keys.
+ * Outscout core palette (`docs/BRAND_IDENTITY.md` §2).
+ *
+ * Four brand colours, in the order the identity sheet presents them:
+ * Charcoal (ink + logo), Sage (nature/confirmed), Sand (surfaces),
+ * Terracotta (accent + primary actions). Anything not in this list is a
+ * derived tint, never a new brand colour.
  */
 export const BRAND_COLORS = {
+  /** Ink, logo mark and body text. */
+  charcoal: '#111111',
+  /** Secondary nature tone — success, presence, map accents. */
+  sage: '#7A8F7A',
+  /** Warm paper surface for cards, sheets and empty states. */
+  sand: '#EDE6D9',
+  /** Brand accent — primary actions, active tabs, highlights. */
+  terracotta: '#E58B68',
   /** Canvas — warm parchment page background. */
-  background: '#FAF9F6',
-  /** Primary text — warm slate. */
-  text: '#191716',
-  /** Terracotta — the brand accent. */
-  primary: '#FA5438',
-  primaryDark: '#D93D22',
-  primaryContainer: '#FFECE8',
+  background: '#FAF8F3',
+  /** Primary text — charcoal. */
+  text: '#111111',
+  /** Primary action colour. */
+  primary: '#E58B68',
+  primaryDark: '#C9714F',
+  primaryContainer: '#F9E4DA',
   /** Confirmed/success green (trip status, live presence). */
-  tertiary: '#0E7453',
+  tertiary: '#5F7A62',
   /** Destructive / error red. */
   danger: '#BA1A1A',
 } as const;
@@ -60,52 +70,51 @@ export const BRAND_COLORS = {
  */
 export const THEME = {
   colors: {
-    /** Page/screen background. */
-    background: { light: '#FAF9F6', dark: '#141210' },
-    /** Primary foreground text. */
-    foreground: { light: '#191716', dark: '#FAF9F6' },
+    /** Page/screen background — warm parchment (Sand-adjacent). */
+    background: { light: '#FAF8F3', dark: '#121110' },
+    /** Primary foreground text — Charcoal. */
+    foreground: { light: '#111111', dark: '#F5F1E8' },
     /** Card/popover surface. */
-    surface: { light: '#FFFFFF', dark: '#1C1917' },
+    surface: { light: '#FFFFFF', dark: '#1B1A18' },
     /** Slightly elevated surface (nested cards, inputs). */
-    surfaceElevated: { light: '#F4F2ED', dark: '#221F1D' },
-    /** Primary action color (terracotta). Same in both modes. */
-    primary: { light: '#FA5438', dark: '#FA5438' },
+    surfaceElevated: { light: '#F3EEE4', dark: '#232120' },
+    /** Primary actions and links — Terracotta with charcoal ink. */
+    primary: { light: '#E58B68', dark: '#F0A283' },
     /** Deeper terracotta — hover/pressed states, gradient bottoms. */
-    primaryDark: { light: '#D93D22', dark: '#FF8A73' },
-    /** Primary foreground on primary (white). */
-    primaryForeground: { light: '#FFFFFF', dark: '#FFFFFF' },
+    primaryDark: { light: '#C9714F', dark: '#F5BBA3' },
+    primaryForeground: { light: '#1A0F0A', dark: '#2A1209' },
     /** Primary container (tinted terracotta for hover/selected). */
-    primaryContainer: { light: '#FFECE8', dark: '#3A1A13' },
-    /** Secondary/muted surface. */
-    secondary: { light: '#F4F2ED', dark: '#221F1D' },
-    secondaryForeground: { light: '#191716', dark: '#FAF9F6' },
+    primaryContainer: { light: '#F9E4DA', dark: '#3A241B' },
+    /** Secondary/muted surface — Sand. */
+    secondary: { light: '#EDE6D9', dark: '#242220' },
+    secondaryForeground: { light: '#111111', dark: '#F5F1E8' },
     /** Muted text / placeholder. */
-    muted: { light: '#F4F2ED', dark: '#221F1D' },
-    mutedForeground: { light: '#6A645D', dark: '#A8A29B' },
+    muted: { light: '#F3EEE4', dark: '#242220' },
+    mutedForeground: { light: '#6B6660', dark: '#B4ADA3' },
     /** Accent (hover/selected tinted terracotta). */
-    accent: { light: '#FFECE8', dark: '#3A1A13' },
-    accentForeground: { light: '#D93D22', dark: '#FFB4A6' },
+    accent: { light: '#F9E4DA', dark: '#3A241B' },
+    accentForeground: { light: '#A9542F', dark: '#F5BBA3' },
     /** Destructive/red. */
     destructive: { light: '#BA1A1A', dark: '#FFB4AB' },
     destructiveForeground: { light: '#FFFFFF', dark: '#690005' },
-    /** Success/green (trip status, presence). */
-    success: { light: '#0E7453', dark: '#4FB98C' },
-    successForeground: { light: '#FFFFFF', dark: '#002113' },
-    successContainer: { light: '#E3F7EE', dark: '#12352A' },
+    /** Success/presence — Sage, darkened for AA contrast on cream. */
+    success: { light: '#5F7A62', dark: '#9DB79B' },
+    successForeground: { light: '#FFFFFF', dark: '#15240F' },
+    successContainer: { light: '#E4EDE3', dark: '#1E2A1E' },
     /** Golden hour — ratings, bookmark saves, editor picks. */
-    golden: { light: '#E08722', dark: '#F0A94B' },
-    /** Ocean cyan — maps, transit, AI assistant, info toasts/badges. */
-    info: { light: '#1C7ED6', dark: '#5AA3E8' },
+    golden: { light: '#B98336', dark: '#E0B36B' },
+    /** Deep sage-teal — maps, transit, AI assistant, info badges. */
+    info: { light: '#4E7268', dark: '#8FB8AD' },
     /** Pure white for text/icons composited over photography. */
     onImage: { light: '#FFFFFF', dark: '#FFFFFF' },
     /** Hairline borders / dividers. */
-    border: { light: '#ECE8E1', dark: '#2E2A27' },
+    border: { light: '#E4DCCD', dark: '#302D29' },
     /** Input background. */
-    input: { light: '#ECE8E1', dark: '#2E2A27' },
-    /** Focus ring. */
-    ring: { light: '#FA5438', dark: '#FA5438' },
+    input: { light: '#EFE9DD', dark: '#302D29' },
+    /** Focus ring — Terracotta. */
+    ring: { light: '#E58B68', dark: '#F0A283' },
     /** Overlay/scrim on top of photography. */
-    scrim: { light: 'rgba(25, 23, 22, 0.55)', dark: 'rgba(0, 0, 0, 0.6)' },
+    scrim: { light: 'rgba(17, 17, 17, 0.55)', dark: 'rgba(0, 0, 0, 0.62)' },
   },
   /** Corner radii (px). */
   radii: {
@@ -154,8 +163,8 @@ export const THEME = {
       dark: '0 12px 36px -4px rgba(0, 0, 0, 0.5), 0 2px 8px 0 rgba(0, 0, 0, 0.3)',
     },
     fab: {
-      light: '0 10px 24px -2px rgba(250, 84, 56, 0.42)',
-      dark: '0 10px 24px -2px rgba(250, 84, 56, 0.5)',
+      light: '0 10px 24px -2px rgba(229, 139, 104, 0.42)',
+      dark: '0 10px 24px -2px rgba(229, 139, 104, 0.5)',
     },
   },
   /**
@@ -163,9 +172,9 @@ export const THEME = {
    * them inside the CSS strings above). Warm-tinted, never neutral gray.
    */
   shadowColors: {
-    card: '#1C1410',
-    nav: '#231712',
-    fab: '#FA5438',
+    card: '#1B1613',
+    nav: '#231C18',
+    fab: '#E58B68',
   },
   /** Minimum touch target (dp). */
   touchTarget: 48,
@@ -202,7 +211,33 @@ export interface UserSettings {
  * NOT duplicated here — the NestJS API owns those and returns them in its
  * response bodies (see `backend/src/common/messages.ts`).
  */
+export const REPORT_REASONS = {
+  SPAM: 'Spam or scams',
+  PRIVACY: 'Personal information',
+  INAPPROPRIATE: 'Inappropriate content',
+  OTHER: 'Something else',
+} as const;
+
+export type ReportReason = keyof typeof REPORT_REASONS;
+
 export const UI_MESSAGES = {
+  REPORTS: {
+    TITLE: 'Report board',
+    DESCRIPTION: 'Choose what the moderation team should review.',
+    REASON: 'Reason',
+    DETAILS: 'Details (optional)',
+    SEND: 'Send report',
+    SENT: 'Report sent for review.',
+    SEND_FAILED: 'The report could not be sent. Try again.',
+  },
+  /** Chat composer and trip-room copy. */
+  CHAT: {
+    MENTION_BOARD: 'Mention a board',
+    MENTION_BOARD_TITLE: 'Mention a board',
+    MENTION_EMPTY: 'You have no boards to mention yet',
+    TYPE_MESSAGE: 'Type a message…',
+    SEND: 'Send',
+  },
   COMMON: {
     GENERIC_ERROR: 'Something went wrong - try again',
     NETWORK_ERROR: 'Check your connection and try again',
@@ -240,6 +275,8 @@ export const UI_MESSAGES = {
     PASSWORD_TOO_SHORT: 'Password must be at least 8 characters',
     INVALID_RESET_LINK: 'Invalid reset link - please request a new one',
     GOOGLE_FAILED: 'Google sign-in failed - try again',
+    /** OAuth callback screen while the cookie is exchanged for a token. */
+    SIGNING_IN: 'Signing you in…',
     PASSWORDS_MISMATCH: 'Passwords do not match',
     ALL_FIELDS_REQUIRED: 'All fields are required',
     EMAIL_REQUIRED: 'Enter your email',
@@ -279,6 +316,12 @@ export const UI_MESSAGES = {
     NEW_TAGLINE: 'Start a travel board - you can edit it live with collaborators.',
     /** Failure copy for POST /boards/:id/copy. */
     COPY_FAILED: 'Could not copy this board',
+    /** Read-only block labels — the web shows blocks, only mobile edits them. */
+    BLOCK_BOOKING: 'Booking',
+    BLOCK_EXPENSE: 'Expense',
+    BLOCK_CHECKLIST: 'Checklist',
+    /** Shown to board members on the web, where editing is not available. */
+    EDIT_ON_MOBILE: 'Editing this board happens in the mobile app.',
     /** Typed blocks (EDITOR_V2_PLAN.md Phase 4.1). */
     INVALID_TIME: 'Use a 24-hour time like 09:30',
     INVALID_AMOUNT: 'Enter an amount like 42.50',
@@ -302,6 +345,22 @@ export const UI_MESSAGES = {
     CANVAS_ADD: 'Add to canvas',
     CANVAS_ADD_STOP: 'Add stop',
     CANVAS_ADD_DAY: 'Add day',
+    CANVAS_ADD_PLACE: 'Place',
+    CANVAS_ADD_NOTE: 'Note',
+    CANVAS_ADD_IMAGE: 'Image',
+    /** Legend shown under the radial menu while it is open. */
+    CANVAS_ADD_HINT: 'Place · Note · Image · Day',
+    /** Title of the section created on demand for a canvas insert. */
+    CANVAS_FIRST_SECTION: 'Canvas',
+    CANVAS_FIRST_DAY: 'Day 1',
+    CANVAS_IMAGE_TITLE: 'Photo',
+    CANVAS_DAY_TITLE: (day: number) => `Day ${day}`,
+    CANVAS_INSERT_FAILED: 'Could not add that to the canvas',
+    CANVAS_ADDED: 'Added to the canvas',
+    CANVAS_IMAGE_DENIED: 'Allow photo access to add images to the canvas',
+    CANVAS_HINT_EDIT:
+      'Drag cards · drag a day header to move it · pinch to zoom',
+    CANVAS_HINT_VIEW: 'Pinch to zoom · drag to pan',
     /** Places search came back empty — offer manual entry instead. */
     PLACES_NO_MATCH: 'No places matched that search',
     /** Multi-select of stops (EDITOR_V2_PLAN.md Phase 4.4). */
@@ -312,6 +371,12 @@ export const UI_MESSAGES = {
     DELETE_SELECTED: 'Delete',
     SELECT_DAY_TITLE: 'Choose a day',
     BATCH_MOVE_FAILED: 'Could not move the selected stops',
+    BATCH_COPY_FAILED: 'Could not copy the selected stops',
+    BATCH_DELETE_FAILED: 'Could not delete the selected stops',
+    BATCH_DELETE_TITLE: 'Delete selected stops?',
+    BATCH_DELETE_CONFIRM: (count: number) =>
+      `This permanently removes ${count} ${count === 1 ? 'stop' : 'stops'} from the board.`,
+    BATCH_SELECTION_LIMIT: 'Select up to 50 stops per operation.',
     /** Save-to-board picker (features.md §4 — inline create-new-board). */
     SAVE_TO_BOARD: 'Save to board',
     SAVE_TO_DAY: 'Save to day',

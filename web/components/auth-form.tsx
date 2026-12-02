@@ -39,7 +39,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     onSuccess: (tokens) => {
       // Access token stored in memory for Socket.IO; refresh token is in an
       // httpOnly cookie set by the API.
-      storeTokens(tokens.accessToken, "");
+      storeTokens(tokens.accessToken);
       notifyAuthChanged("login");
       router.push("/");
       router.refresh();

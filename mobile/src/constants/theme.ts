@@ -1,9 +1,10 @@
 /**
- * Terra Nova Travel design tokens (see
- * `stitch_travel_board_ui/terra_nova_travel/DESIGN.md`).
+ * Outscout design tokens (see `docs/BRAND_IDENTITY.md`).
  *
- * Warm parchment surfaces, terracotta accents, photography-forward cards.
- * The colors are defined in the light and dark mode.
+ * Charcoal ink, Sage for nature/success, Sand surfaces and Terracotta accents
+ * on a warm parchment canvas. Every value here is derived from
+ * `THEME.colors` in `@travel-board/shared`, so the web app and admin panel
+ * stay in lockstep.
  */
 
 import '@/global.css';

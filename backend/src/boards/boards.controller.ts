@@ -20,7 +20,7 @@ import { CreateSectionDto, UpdateSectionDto } from './dto/section.dto';
 import { CreateItemDto, UpdateItemDto } from './dto/item.dto';
 import { ReorderItemsDto } from './dto/reorder-items.dto';
 import { MoveItemDto } from './dto/move-item.dto';
-import { BatchItemsDto } from './dto/batch-items.dto';
+import { BatchItemsDto, BulkDeleteItemsDto } from './dto/batch-items.dto';
 import { SaveItemToBoardDto } from './dto/save-item.dto';
 import { CopySectionToBoardDto } from './dto/copy-section.dto';
 import { ReorderSectionsDto } from './dto/reorder-sections.dto';
@@ -67,6 +67,9 @@ export class BoardsController {
     @Body() dto: UpdateBoardDto,
   ) {
     const board = await this.boardsService.update(id, user, dto);
+    if (dto.visibility === 'PRIVATE') {
+      await this.boardsGateway.restrictBoardRoom(id);
+    }
     this.broadcast({
       type: 'board:updated',
       boardId: id,
@@ -318,6 +321,28 @@ export class BoardsController {
       actorId: user.id,
       itemIds: [...result.moved, ...result.copied],
     });
+    return result;
+  }
+
+  @Patch(':id/items/bulk-delete')
+  async bulkDeleteItems(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: BulkDeleteItemsDto,
+  ) {
+    const result = await this.boardsService.bulkDeleteItems(
+      id,
+      user,
+      dto.itemIds,
+    );
+    if (result.deletedIds.length > 0) {
+      this.broadcast({
+        type: 'items:removed',
+        boardId: id,
+        actorId: user.id,
+        itemIds: result.deletedIds,
+      });
+    }
     return result;
   }
 

@@ -9,6 +9,7 @@ import { KeyvCacheableMemory } from 'cacheable';
 import { Redis } from '@upstash/redis';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AdminModule } from './admin/admin.module';
 import { PlacesModule } from './places/places.module';
 import { AuthModule } from './auth/auth.module';
 import { BoardsModule } from './boards/boards.module';
@@ -41,6 +42,14 @@ const CACHE_L1_LRU_SIZE = 5_000;
       useFactory: (config: ConfigService) => ({
         pinoHttp: {
           level: config.get<string>('LOG_LEVEL', 'info'),
+          redact: {
+            paths: [
+              'req.headers.authorization',
+              'req.headers.cookie',
+              'res.headers["set-cookie"]',
+            ],
+            remove: true,
+          },
           transport:
             config.get<string>('NODE_ENV') !== 'production'
               ? { target: 'pino/file', options: { destination: 1 } }
@@ -82,6 +91,7 @@ const CACHE_L1_LRU_SIZE = 5_000;
     }),
     PlacesModule,
     AuthModule,
+    AdminModule,
     CountersModule,
     BoardsModule,
     DiscoveryModule,

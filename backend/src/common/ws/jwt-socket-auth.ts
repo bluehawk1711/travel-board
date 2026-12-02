@@ -17,7 +17,10 @@ export interface SocketData {
  * the user id to `socket.data`. Used by every realtime gateway so auth is
  * enforced consistently regardless of which gateway a client connects to.
  */
-export function createJwtSocketAuth(jwtService: JwtService) {
+export function createJwtSocketAuth(
+  jwtService: JwtService,
+  validate: (id: string, version?: number) => Promise<unknown>,
+) {
   return (socket: Socket, next: (err?: Error) => void): void => {
     const token = (socket.handshake.auth?.token as string | undefined) ?? '';
     if (!token) {
@@ -25,8 +28,9 @@ export function createJwtSocketAuth(jwtService: JwtService) {
       return;
     }
     jwtService
-      .verifyAsync<{ sub: string }>(token)
-      .then((payload) => {
+      .verifyAsync<{ sub: string; ver?: number }>(token)
+      .then(async (payload) => {
+        await validate(payload.sub, payload.ver);
         (socket.data as SocketData).userId = payload.sub;
         next();
       })

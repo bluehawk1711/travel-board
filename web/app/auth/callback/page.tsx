@@ -1,34 +1,45 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { storeTokens } from "@/lib/auth";
+import { useEffect, useState } from "react";
+import { notifyAuthChanged, refreshAccessToken } from "@/lib/auth";
+import { UI_MESSAGES } from "@travel-board/shared";
 
 /**
  * Target of the API's Google OAuth redirect (`FRONTEND_URL/auth/callback`).
- * The API sets httpOnly cookies for both tokens and also includes the access
- * token as a query param so we can store it in memory (for Socket.IO handshake).
- * We immediately clean the URL to remove the token from browser history.
+ *
+ * The API sets httpOnly cookies for both tokens and redirects *without* a
+ * token in the URL (query strings leak into history, logs and Referer
+ * headers). We exchange the refresh cookie for an access token, keep it in
+ * memory only, and continue into the app.
  */
 export default function AuthCallbackPage() {
   const router = useRouter();
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const accessToken = params.get("access_token");
-    if (accessToken) {
-      // Store access token in memory (refresh token is in httpOnly cookie).
-      storeTokens(accessToken, "");
-      // Clean the URL so the token isn't in browser history.
-      window.history.replaceState({}, "", "/auth/callback");
-    }
-    router.replace("/");
+    let cancelled = false;
+
+    void refreshAccessToken().then((token) => {
+      if (cancelled) return;
+      if (!token) {
+        setFailed(true);
+        router.replace("/login");
+        return;
+      }
+      notifyAuthChanged("login");
+      router.replace("/");
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   return (
     <main className="flex flex-1 items-center justify-center">
       <p className="text-sm text-zinc-500 dark:text-zinc-400">
-        Signing you in…
+        {failed ? UI_MESSAGES.AUTH.GOOGLE_FAILED : UI_MESSAGES.AUTH.SIGNING_IN}
       </p>
     </main>
   );

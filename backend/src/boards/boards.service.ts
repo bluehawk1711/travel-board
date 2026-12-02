@@ -97,7 +97,7 @@ export class BoardsService {
   }
 
   /** Feed version bump — invalidates cached explore feeds (architecture.md §5.5). */
-  private async bumpFeedVersion(): Promise<void> {
+  async bumpFeedVersion(): Promise<void> {
     await this.redis.incr('v:feed:explore').catch(() => undefined);
   }
 
@@ -436,16 +436,46 @@ export class BoardsService {
   async createSection(boardId: string, user: AuthUser, dto: CreateSectionDto) {
     const role = await this.getRole(boardId, user.id);
     this.assertCanEdit(role);
-    const [section] = await this.db
-      .insert(boardSections)
-      .values({
-        boardId,
-        title: dto.title,
-        position: dto.position ?? 0,
-        color: dto.color || null,
-      })
-      .returning();
-    return section;
+
+    return this.db.transaction(async (tx) => {
+      await tx
+        .select({ id: boards.id })
+        .from(boards)
+        .where(eq(boards.id, boardId))
+        .for('update');
+      const siblings = await tx
+        .select({ id: boardSections.id, position: boardSections.position })
+        .from(boardSections)
+        .where(eq(boardSections.boardId, boardId))
+        .orderBy(
+          asc(boardSections.position),
+          asc(boardSections.createdAt),
+          asc(boardSections.id),
+        )
+        .for('update');
+      const at = Math.min(dto.position ?? siblings.length, siblings.length);
+
+      for (const [index, sibling] of siblings.entries()) {
+        const position = index < at ? index : index + 1;
+        if (position !== sibling.position) {
+          await tx
+            .update(boardSections)
+            .set({ position })
+            .where(eq(boardSections.id, sibling.id));
+        }
+      }
+
+      const [section] = await tx
+        .insert(boardSections)
+        .values({
+          boardId,
+          title: dto.title,
+          position: at,
+          color: dto.color || null,
+        })
+        .returning();
+      return section;
+    });
   }
 
   /**
@@ -785,6 +815,17 @@ export class BoardsService {
     this.assertCanEdit(role);
     await this.db.delete(boardItems).where(eq(boardItems.id, itemId));
     return { deleted: true };
+  }
+
+  async bulkDeleteItems(boardId: string, user: AuthUser, itemIds: string[]) {
+    this.assertCanEdit(await this.getRole(boardId, user.id));
+    const rows = await this.db
+      .delete(boardItems)
+      .where(
+        and(eq(boardItems.boardId, boardId), inArray(boardItems.id, itemIds)),
+      )
+      .returning({ id: boardItems.id });
+    return { deletedIds: rows.map((row) => row.id) };
   }
 
   /**

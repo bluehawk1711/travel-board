@@ -10,6 +10,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * when the web app and API live on different hosts.
  */
 const PROTECTED_PREFIXES = [
+  "/admin",
   "/boards",
   "/settings",
   "/following",
@@ -44,6 +45,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/admin/:path*",
     "/boards/:path*",
     "/settings/:path*",
     "/following/:path*",

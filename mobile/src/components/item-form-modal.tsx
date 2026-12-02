@@ -117,6 +117,8 @@ export function ItemFormModal({
   item,
   showDate = false,
   days,
+  initialType = 'PLACE',
+  canvasPoint,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -130,6 +132,10 @@ export function ItemFormModal({
   showDate?: boolean;
   /** Days of an itinerary board — lets a new stop target any day directly. */
   days?: { id: string; title: string }[];
+  /** Type preselected for a create — the canvas add menu opens on Place or Note. */
+  initialType?: BoardItemType;
+  /** Where the card lands on the canvas (create only, FREEFORM boards). */
+  canvasPoint?: { x: number; y: number } | null;
 }) {
   const theme = useTheme();
   const isEdit = !!item;
@@ -337,7 +343,7 @@ export function ItemFormModal({
         );
         setChecklistDraft('');
       } else {
-        setType('PLACE');
+        setType(initialType);
         setTitle('');
         setDescription('');
         setUrl('');
@@ -501,11 +507,16 @@ export function ItemFormModal({
           lng: coords?.lng,
           date: date.trim() || undefined,
           startTime: clock || undefined,
+          // A canvas insert keeps the spot the menu was opened at.
+          ...(item || !canvasPoint
+            ? {}
+            : { canvasX: canvasPoint.x, canvasY: canvasPoint.y }),
           metadata: buildMetadata(),
         },
       });
     },
     [
+      canvasPoint,
       title,
       description,
       url,

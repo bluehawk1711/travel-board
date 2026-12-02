@@ -151,12 +151,12 @@ export class AuthController {
     const tokens = await this.authService.issueTokens(user.id);
     const frontendUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
 
-    // Set httpOnly cookies instead of URL query params (H3).
+    // Both tokens travel in httpOnly cookies. Nothing is put in the URL:
+    // query strings end up in browser history, proxy logs and Referer headers.
     this.setAuthCookies(res, tokens);
 
-    // Redirect with access token in body via a short-lived fragment (JS reads it).
+    // The web callback exchanges the refresh cookie for an access token.
     const url = new URL('/auth/callback', frontendUrl);
-    url.searchParams.set('access_token', tokens.accessToken);
     res.redirect(url.toString());
   }
 

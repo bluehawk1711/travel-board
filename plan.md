@@ -1,5 +1,37 @@
 # Mobile App Completion Plan
 
+## Product finish plan
+
+The Stitch Terra Nova references establish the shared parchment surfaces, terracotta
+actions and photo-forward trip cards. The itinerary reference adds day navigation,
+a focused timeline, and persistent editing tools. Mobile remains the editor, with
+the web app serving board detail and a new desktop-friendly operations console.
+
+1. Unify web and mobile color roles through the shared theme and check contrast on
+   primary controls. Use each platform's existing components and typography.
+2. Improve the mobile editing workspace around day selection, stop discovery and
+   bulk edits. Preserve the existing canvas, bookings, budgets, checklists, chat
+   and permission rules. Validate real trips on iOS and Android.
+3. Deliver an authenticated operations console with live totals, searchable
+   account and board catalogs, and a persistent board report queue. Allow
+   signed-in users to report public boards from web and mobile. Restrict
+   decisions to authorized staff and store the outcome, reviewer, time and note.
+4. Verify build, lint and tests across clients and API. Exercise authenticated
+   editor and admin scenarios with seeded data before release.
+
+The mobile itinerary workspace, shared theme, admin directories and report
+workflow are implemented. Release verification includes an iOS and Android
+device pass for drag-and-drop, bulk actions and the report sheet. Apply
+`0010_board_reports` and `0011_admin_controls` in the release database and set
+`ADMIN_USER_IDS` to deployment administrator UUIDs before opening the console.
+
+The admin overview includes time series and board visibility breakdowns.
+Management controls cover public comment removal, board metadata and privacy,
+profile metadata, refresh-session revocation, suspension, restoration, account
+deletion, collaborator management and report review. Deployment administrators
+can manage delegated staff from the accounts directory. The console records
+administrative mutations in a persistent audit history.
+
 **Goal:** Bring the Expo (React Native) mobile client (`mobile/`) from its current partial state to full coverage of the app's MVP + "Should"-priority features from `features.md`, reusing the existing single NestJS API and the shared Socket.IO gateway.
 
 **Status:** Draft · **Target:** `mobile/` only (backend dependencies called out explicitly).
@@ -268,8 +300,30 @@ Production readiness across all three apps: every client-side API call goes thro
 - [x] Add `@typescript-eslint/no-explicit-any` + related no-unsafe rules to web/mobile/backend eslint configs
 - [x] Fix every reported case (initial scan found none beyond false positives)
 
+## Phase 7 — Cleanup pass (2026-11-26) ✅
+- [x] **Web is read-only for boards** (product decision): the itinerary/canvas editor and its
+  write-endpoint client were removed — `web/components/board-editor.tsx` and `web/lib/board-edit.ts`
+  deleted, `web/lib/boards.ts` keeps board-level CRUD only (list/create/update cover), and
+  `react-draggable` dropped from `web/package.json`
+  - the web still *shows* everything the mobile editor creates: typed blocks (booking / expense /
+    checklist), per-stop date + time, and the read-only canvas viewer
+  - board members on the web see "Editing this board happens in the mobile app."
+- [x] **OAuth redirect no longer leaks the access token** — `GET /auth/google/callback` sets the
+  httpOnly cookies and redirects to `/auth/callback` with an empty query string; the web callback
+  page exchanges the refresh cookie for an access token (`refreshAccessToken()`), keeps it in memory
+  and redirects into the app (`backend/src/auth/auth.controller.ts`, `web/app/auth/callback/page.tsx`)
+- [x] **Cache TTL race closed** — `UpstashKeyvStore.setMany` now writes every key with
+  `SET … EX` in a single pipeline instead of `mset` + a second `expire` pipeline
+- [x] **HTTP-level (e2e) API tests** — `backend/test/auth.e2e-spec.ts` and
+  `backend/test/boards.e2e-spec.ts` boot a real Nest app (global JWT guard, global validation
+  pipe, cookie parser) with a fake JWT strategy and faked services: 15 tests covering the auth
+  cookie contract, the token-free OAuth redirect, 401s on protected routes and DTO validation.
+  `pnpm test` now runs the unit suite **and** the e2e suite
+- [x] Docs synced (`features.md`, `plan.md`, `architecture.md`, `EDITOR_V2_PLAN.md`, `issues.md`,
+  `testing.md`, the three READMEs)
+
 ## Verification ✅
-- [x] Backend: `pnpm lint && pnpm build && pnpm test` (66/66 tests)
+- [x] Backend: `pnpm lint && pnpm build && pnpm test` (66 unit + 15 HTTP e2e = 81 tests)
 - [x] Web: `pnpm exec tsc --noEmit` + `pnpm build`
 - [x] Mobile: `pnpm exec tsc --noEmit` + `pnpm exec eslint .`
 - [x] Apply migrations 0003–0009 to dev DB; smoke-test `GET/PATCH /users/me/settings`

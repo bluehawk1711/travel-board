@@ -1,5 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,17 +15,20 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Socket } from 'socket.io-client';
 
+import { BoardPickerModal } from '@/components/board/board-picker-modal';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { track } from '@/lib/analytics';
+import { insertBoardMention, splitBoardMentions } from '@/lib/board-mentions';
 import { getBoardSocket } from '@/lib/socket';
 import type { ReactionSummary } from '@/lib/types';
 import { queryKeys } from '@/lib/query-keys';
+import { UI_MESSAGES } from '@travel-board/shared';
 
 interface Message {
   /** Message ids are numeric in the API but arrive as strings over JSON. */
@@ -44,10 +48,18 @@ interface Member {
 
 export default function ChatViewScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const queryClient = useQueryClient();
 
   const [input, setInput] = useState('');
+  /** Board mention picker (“@” button in the composer). */
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const myBoardsQuery = useQuery({
+    queryKey: queryKeys.boards.mine(),
+    queryFn: api.getMyBoards,
+    enabled: mentionOpen,
+  });
   /**
    * Messages received over the socket (and optimistic sends) since the query
    * snapshot was taken, tagged with their conversation so switching chats
@@ -278,6 +290,10 @@ export default function ChatViewScreen() {
         data={messages}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.messagesList}
+        // Taps on mentions/buttons must not need a second tap to dismiss the
+        // keyboard, and dragging the list should dismiss it.
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
         // Keep the visible message in place when older pages prepend at the top.
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         onContentSizeChange={() => {
@@ -319,12 +335,59 @@ export default function ChatViewScreen() {
             {item.senderName ?? getMemberName(item.senderId)}
                 </ThemedText>
               ) : null}
-              <ThemedText
-                type="small"
-                style={{ color: isMine ? theme.background : theme.text }}
-              >
-                {item.body}
-              </ThemedText>
+              <View style={styles.bodyWrap}>
+                {splitBoardMentions(item.body).map((part, partIndex) =>
+                  part.kind === 'text' ? (
+                    <ThemedText
+                      key={`t${partIndex}`}
+                      type="small"
+                      style={{ color: isMine ? theme.background : theme.text }}
+                    >
+                      {part.text}
+                    </ThemedText>
+                  ) : (
+                    <Pressable
+                      key={`b${partIndex}`}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/board/[id]',
+                          params: { id: part.boardId },
+                        })
+                      }
+                      accessibilityRole="link"
+                      accessibilityLabel={`Open board ${part.title}`}
+                      style={[
+                        styles.mention,
+                        {
+                          backgroundColor: isMine
+                            ? 'rgba(255,255,255,0.16)'
+                            : theme.primaryContainer,
+                          borderColor: isMine
+                            ? 'rgba(255,255,255,0.4)'
+                            : theme.primary,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="grid-outline"
+                        size={11}
+                        color={isMine ? theme.background : theme.primaryDark}
+                      />
+                      <ThemedText
+                        numberOfLines={1}
+                        style={[
+                          styles.mentionText,
+                          {
+                            color: isMine ? theme.background : theme.primaryDark,
+                          },
+                        ]}
+                      >
+                        {part.title}
+                      </ThemedText>
+                    </Pressable>
+                  ),
+                )}
+              </View>
             </View>
             <ReactionBar
               summary={reactions[String(item.id)]}
@@ -350,12 +413,25 @@ export default function ChatViewScreen() {
         }
       />
 
-      {/* Input */}
+      {/* Input — the composer rides above the keyboard on both platforms. */}
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={0}
+        style={styles.keyboardWrap}
       >
         <View style={[styles.inputBar, { borderTopColor: theme.backgroundSelected }]}>
+          <Pressable
+            onPress={() => setMentionOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={UI_MESSAGES.CHAT.MENTION_BOARD}
+            style={({ pressed }) => [
+              styles.mentionBtn,
+              { backgroundColor: theme.backgroundElement },
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            <Ionicons name="at" size={18} color={theme.text} />
+          </Pressable>
           <TextInput
             style={[
               styles.textInput,
@@ -365,7 +441,7 @@ export default function ChatViewScreen() {
                 color: theme.text,
               },
             ]}
-            placeholder="Type a message..."
+            placeholder={UI_MESSAGES.CHAT.TYPE_MESSAGE}
             placeholderTextColor={theme.textSecondary}
             value={input}
             onChangeText={(text) => {
@@ -393,11 +469,30 @@ export default function ChatViewScreen() {
             style={[styles.sendBtn, { backgroundColor: theme.text }, !input.trim() && { opacity: 0.5 }]}
           >
             <ThemedText type="smallBold" style={{ color: theme.background }}>
-              Send
+              {UI_MESSAGES.CHAT.SEND}
             </ThemedText>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      <BoardPickerModal
+        visible={mentionOpen}
+        heading={UI_MESSAGES.CHAT.MENTION_BOARD_TITLE}
+        boards={(myBoardsQuery.data ?? []).map((board) => ({
+          id: board.id,
+          title: board.title,
+        }))}
+        emptyText={UI_MESSAGES.CHAT.MENTION_EMPTY}
+        busyBoardId={null}
+        onClose={() => setMentionOpen(false)}
+        onPick={(boardId) => {
+          const board = myBoardsQuery.data?.find((entry) => entry.id === boardId);
+          if (board) {
+            setInput((draft) => insertBoardMention(draft, board));
+          }
+          setMentionOpen(false);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -410,6 +505,31 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
   },
   typingRow: { paddingHorizontal: Spacing.three, marginBottom: Spacing.one },
+  bodyWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+  },
+  mention: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: Spacing.one + 2,
+    paddingVertical: 2,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    maxWidth: 210,
+  },
+  mentionText: { fontSize: 12, fontWeight: '700' },
+  mentionBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: Radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyboardWrap: { width: '100%' },
   messagesList: {
     flexGrow: 1,
     paddingHorizontal: Spacing.three,

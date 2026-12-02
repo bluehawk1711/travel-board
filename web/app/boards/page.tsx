@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Plus } from "lucide-react";
-import { type MyBoard } from "@/lib/board-edit";
+import { type MyBoard } from "@/lib/boards";
 import { useMyBoards } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import FloatingPill from "@/components/shadcn-space/pagination/pagination-01";

@@ -8,7 +8,10 @@ describe('PlacesService — place details card', () => {
   const PLACE_ID = 'ChIJmO4nM45Z2oARB61u8318Z2c';
 
   const cache = { get: jest.fn(), set: jest.fn() };
-  const config = { getOrThrow: jest.fn().mockReturnValue('test-key') };
+  const config = {
+    getOrThrow: jest.fn().mockReturnValue('test-key'),
+    get: jest.fn(),
+  };
   const originalFetch = global.fetch;
   let service: PlacesService;
   let errorSpy: jest.SpyInstance;
@@ -27,6 +30,30 @@ describe('PlacesService — place details card', () => {
   afterEach(() => {
     errorSpy.mockRestore();
     global.fetch = originalFetch;
+  });
+
+  describe('provider selection', () => {
+    it('defaults to Google when PLACES_PROVIDER is unset', () => {
+      expect(service.providerName).toBe('google');
+    });
+
+    it('selects OpenStreetMap when PLACES_PROVIDER=osm', () => {
+      config.get.mockReturnValueOnce('osm');
+      const osmService = new PlacesService(
+        config as unknown as ConfigService,
+        cache as unknown as Cache,
+      );
+      expect(osmService.providerName).toBe('osm');
+    });
+
+    it('falls back to Google for an unknown provider', () => {
+      config.get.mockReturnValueOnce('mapbox');
+      const fallback = new PlacesService(
+        config as unknown as ConfigService,
+        cache as unknown as Cache,
+      );
+      expect(fallback.providerName).toBe('google');
+    });
   });
 
   const googlePayload = {
@@ -67,7 +94,7 @@ describe('PlacesService — place details card', () => {
     await expect(service.getDetails(`places/${PLACE_ID}`)).resolves.toBe(
       cached,
     );
-    expect(cache.get).toHaveBeenCalledWith(`places:details:${PLACE_ID}`);
+    expect(cache.get).toHaveBeenCalledWith(`places:details:google:${PLACE_ID}`);
     expect(global.fetch).not.toHaveBeenCalled();
     expect(cache.set).not.toHaveBeenCalled();
   });
@@ -100,7 +127,7 @@ describe('PlacesService — place details card', () => {
       publishedAt: '2025-01-01T00:00:00Z',
     });
     expect(cache.set).toHaveBeenCalledWith(
-      `places:details:${PLACE_ID}`,
+      `places:details:google:${PLACE_ID}`,
       details,
       24 * 60 * 60 * 1000,
     );

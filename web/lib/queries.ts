@@ -21,7 +21,7 @@ import {
   searchUsers,
   type BoardMember,
 } from "@/lib/api";
-import { fetchMyBoards, type MyBoard } from "@/lib/board-edit";
+import { fetchMyBoards, type MyBoard } from "@/lib/boards";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import type {
   AuthUser,

@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Socket } from "socket.io-client";
-import { Bookmark, Copy, Home, Images, MessagesSquare, Pencil, Trash2, Users } from "lucide-react";
+import { Bookmark, Copy, Home, Images, MessagesSquare, Trash2, Users } from "lucide-react";
 import { UI_MESSAGES } from "@travel-board/shared";
 import { copyBoard, deleteBoard, fetchBoard, toggleBoardLike, toggleBoardSave, uploadImage } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
-import { updateBoard } from "@/lib/board-edit";
+import { updateBoard } from "@/lib/boards";
 import {
   applyBoardChange,
+  itemMetadata,
   type BoardChangeEvent,
   type BoardDetail,
   type BoardItem,
@@ -35,8 +36,74 @@ import {
 } from "@/components/ui/sheet";
 import { BoardChat } from "./board-chat";
 import { BoardCanvasViewer } from "./board-canvas-viewer";
-import { BoardEditor } from "./board-editor";
 import { BoardMembers } from "./board-members";
+import { BoardReport } from "./board-report";
+
+/** Money of an expense block — falls back to the raw amount + code. */
+function formatMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
+
+/**
+ * Read-only preview of a typed block (booking / expense / checklist).
+ * The web app never edits these — only the mobile app does.
+ */
+function BlockPreview({ item }: { item: BoardItem }) {
+  const reservation = itemMetadata(item, "RESERVATION");
+  const expense = itemMetadata(item, "EXPENSE");
+  const checklist = itemMetadata(item, "CHECKLIST");
+
+  if (!reservation && !expense && !checklist) {
+    return null;
+  }
+
+  return (
+    <div className="mt-2 space-y-1 text-xs text-zinc-600 dark:text-zinc-300">
+      {reservation ? (
+        <p>
+          <span className="font-medium">{UI_MESSAGES.BOARDS.BLOCK_BOOKING}</span>
+          {reservation.provider ? ` · ${reservation.provider}` : ""}
+          {reservation.from && reservation.to
+            ? ` · ${reservation.from} → ${reservation.to}`
+            : ""}
+          {reservation.confirmation ? ` · #${reservation.confirmation}` : ""}
+        </p>
+      ) : null}
+      {expense ? (
+        <p>
+          <span className="font-medium">{UI_MESSAGES.BOARDS.BLOCK_EXPENSE}</span>
+          {typeof expense.amount === "number"
+            ? ` · ${formatMoney(expense.amount, expense.currency)}`
+            : ""}
+          {expense.category ? ` · ${expense.category}` : ""}
+        </p>
+      ) : null}
+      {checklist ? (
+        <div>
+          <span className="font-medium">{UI_MESSAGES.BOARDS.BLOCK_CHECKLIST}</span>
+          <ul className="mt-1 space-y-0.5">
+            {checklist.items.map((entry) => (
+              <li
+                key={entry.id}
+                className={entry.done ? "line-through opacity-60" : undefined}
+              >
+                {entry.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function ItemCard({ item }: { item: BoardItem }) {
   return (
@@ -55,11 +122,17 @@ function ItemCard({ item }: { item: BoardItem }) {
       <h4 className="font-medium text-zinc-900 dark:text-zinc-50">
         {item.title}
       </h4>
+      {(item.date || item.startTime) && (
+        <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
+          {[item.date, item.startTime].filter(Boolean).join(" · ")}
+        </p>
+      )}
       {item.description && (
         <p className="mt-1 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
           {item.description}
         </p>
       )}
+      <BlockPreview item={item} />
       {item.url && (
         <a
           href={item.url}
@@ -95,9 +168,9 @@ export function BoardDetailView({
   const queryClient = useQueryClient();
   const boardKey = queryKeys.board(initialBoard.id);
 
-  // Board detail lives in the React Query cache; socket events, the editor and
+  // Board detail lives in the React Query cache; socket events, comments and
   // the like/save mutations all write through it, so every surface (stats row,
-  // dock, editor) reads one source of truth.
+  // dock, cards) reads one source of truth.
   const { data: board } = useQuery({
     queryKey: boardKey,
     queryFn: () => fetchBoard(initialBoard.id),
@@ -118,7 +191,6 @@ export function BoardDetailView({
   const [editors, setEditors] = useState<string[]>([]);
   const [deleted, setDeleted] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   // Like/save/cover/delete are mutations that write through the cache, with an
   // optimistic flip on like/save and rollback if the request fails.
@@ -258,7 +330,11 @@ export function BoardDetailView({
             setDeleted(true);
             return;
           }
-          if (event.type === "board:updated") {
+          if (
+            event.type === "board:updated" ||
+            event.type === "section:created" ||
+            event.type === "items:removed"
+          ) {
             void queryClient.invalidateQueries({ queryKey: boardKey });
             return;
           }
@@ -512,7 +588,7 @@ export function BoardDetailView({
       </div>
 
       {/* Live indicator + copy feedback */}
-      <div className="mt-4 flex h-6 items-center gap-2">
+      <div className="mt-4 flex min-h-6 flex-wrap items-center gap-2">
         {joined && (
           <>
             <span className="relative flex h-2.5 w-2.5">
@@ -536,6 +612,9 @@ export function BoardDetailView({
             {copyMutation.error.message}
           </span>
         )}
+        {board.visibility === "PUBLIC" && board.role !== "OWNER" ? (
+          <div className="ml-auto"><BoardReport key={board.id} boardId={board.id} /></div>
+        ) : null}
       </div>
 
       {/* Description */}
@@ -577,52 +656,49 @@ export function BoardDetailView({
         </div>
       )}
 
-      {/* Edit mode */}
-      {editing ? (
-        <BoardEditor
-          board={board}
-          onChange={setBoard}
-          onExit={() => setEditing(false)}
-        />
-      ) : (
-        <>
-          {/* Canvas view of a freeform board (EDITOR_V2_PLAN.md Phase 5). */}
-          {board.boardType === "FREEFORM" ? (
-            <BoardCanvasViewer board={board} />
-          ) : null}
+      {/* Read-only board view — editing lives in the mobile app. */}
+      {/* Canvas view of a freeform board (EDITOR_V2_PLAN.md Phase 5). */}
+      {board.boardType === "FREEFORM" ? (
+        <BoardCanvasViewer board={board} />
+      ) : null}
 
-          {/* Sections + items */}
-          {board.sections.length === 0 ? (
-            <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-700">
-              <p className="text-zinc-500 dark:text-zinc-400">
-                This board has no sections yet.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-8 space-y-8">
-              {board.sections.map((section) => (
-                <section key={section.id}>
-                  <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-                    {section.title}
-                  </h2>
-                  {section.items.length === 0 ? (
-                    <p className="text-sm text-zinc-400 dark:text-zinc-500">
-                      No items in this section.
-                    </p>
-                  ) : (
-                    <div className="columns-1 gap-4 sm:columns-2">
-                      {section.items.map((item) => (
-                        <div key={item.id} className="mb-4">
-                          <ItemCard item={item} />
-                        </div>
-                      ))}
+      {/* Sections + items */}
+      {board.sections.length === 0 ? (
+        <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-700">
+          <p className="text-zinc-500 dark:text-zinc-400">
+            This board has no sections yet.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-8 space-y-8">
+          {board.sections.map((section) => (
+            <section key={section.id}>
+              <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                {section.title}
+              </h2>
+              {section.items.length === 0 ? (
+                <p className="text-sm text-zinc-400 dark:text-zinc-500">
+                  No items in this section.
+                </p>
+              ) : (
+                <div className="columns-1 gap-4 sm:columns-2">
+                  {section.items.map((item) => (
+                    <div key={item.id} className="mb-4">
+                      <ItemCard item={item} />
                     </div>
-                  )}
-                </section>
-              ))}
-            </div>
-          )}
-        </>
+                  ))}
+                </div>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
+
+      {/* The web app is read-only — point members at the mobile editor. */}
+      {(board.role === "OWNER" || board.role === "EDITOR") && (
+        <p className="mt-8 text-center text-xs text-zinc-400 dark:text-zinc-600">
+          {UI_MESSAGES.BOARDS.EDIT_ON_MOBILE}
+        </p>
       )}
 
       <p className="mt-10 text-center text-xs text-zinc-400 dark:text-zinc-600">
@@ -631,84 +707,73 @@ export function BoardDetailView({
         </Link>
       </p>
 
-      {/* Quick actions dock (hidden while editing — the editor has its own controls) */}
-      {!editing && (
-        <div className="fixed bottom-5 left-1/2 z-40 -translate-x-1/2">
-          <AppleDock iconMagnification={52} iconDistance={120}>
+      {/* Quick actions dock */}
+      <div className="fixed bottom-5 left-1/2 z-40 -translate-x-1/2">
+        <AppleDock iconMagnification={52} iconDistance={120}>
+          <AppleDockIcon
+            className="bg-sky-500/10 text-sky-500"
+            aria-label="Back to explore"
+            onClick={() => router.push("/")}
+          >
+            <Home className="size-5" />
+          </AppleDockIcon>
+          <AppleDockIcon
+            className={cn(
+              "bg-amber-400/10",
+              saved ? "text-amber-400" : "text-amber-400/70",
+            )}
+            aria-label={saved ? "Unsave board" : "Save board"}
+            onClick={() => void handleSave()}
+          >
+            <Bookmark
+              className="size-5"
+              fill={saved ? "currentColor" : "none"}
+            />
+          </AppleDockIcon>
+          {!board.role && (
             <AppleDockIcon
-              className="bg-sky-500/10 text-sky-500"
-              aria-label="Back to explore"
-              onClick={() => router.push("/")}
+              className="bg-rose-400/10 text-rose-400/80"
+              aria-label="Copy board to my boards"
+              onClick={() => void handleCopy()}
             >
-              <Home className="size-5" />
+              <Copy className="size-5" />
             </AppleDockIcon>
+          )}
+          {board.role && (
             <AppleDockIcon
               className={cn(
-                "bg-amber-400/10",
-                saved ? "text-amber-400" : "text-amber-400/70",
+                "bg-teal-400/10",
+                chatOpen ? "text-teal-400" : "text-teal-400/70",
               )}
-              aria-label={saved ? "Unsave board" : "Save board"}
-              onClick={() => void handleSave()}
+              aria-label="Open trip chat"
+              onClick={() => setChatOpen(true)}
             >
-              <Bookmark
-                className="size-5"
-                fill={saved ? "currentColor" : "none"}
-              />
+              <MessagesSquare className="size-5" />
             </AppleDockIcon>
-            {!board.role && (
-              <AppleDockIcon
-                className="bg-rose-400/10 text-rose-400/80"
-                aria-label="Copy board to my boards"
-                onClick={() => void handleCopy()}
-              >
-                <Copy className="size-5" />
-              </AppleDockIcon>
-            )}
-            {(board.role === "OWNER" || board.role === "EDITOR") && (
-              <AppleDockIcon
-                className="bg-violet-500/10 text-violet-500"
-                aria-label="Edit board"
-                onClick={() => setEditing(true)}
-              >
-                <Pencil className="size-5" />
-              </AppleDockIcon>
-            )}
-            {board.role && (
-              <AppleDockIcon
-                className={cn(
-                  "bg-teal-400/10",
-                  chatOpen ? "text-teal-400" : "text-teal-400/70",
-                )}
-                aria-label="Open trip chat"
-                onClick={() => setChatOpen(true)}
-              >
-                <MessagesSquare className="size-5" />
-              </AppleDockIcon>
-            )}
-            {board.role && (
-              <AppleDockIcon
-                className={cn(
-                  "bg-sky-400/10",
-                  membersOpen ? "text-sky-400" : "text-sky-400/70",
-                )}
-                aria-label="Board members"
-                onClick={() => setMembersOpen(true)}
-              >
-                <Users className="size-5" />
-              </AppleDockIcon>
-            )}
-            {board.role === "OWNER" && (
-              <AppleDockIcon
-                className="bg-red-500/10 text-red-500/70"
-                aria-label="Delete board"
-                onClick={() => void handleDelete()}
-              >
-                <Trash2 className="size-5" />
-              </AppleDockIcon>
-            )}
-          </AppleDock>
-        </div>
-      )}
+          )}
+          {board.role && (
+            <AppleDockIcon
+              className={cn(
+                "bg-sky-400/10",
+                membersOpen ? "text-sky-400" : "text-sky-400/70",
+              )}
+              aria-label="Board members"
+              onClick={() => setMembersOpen(true)}
+            >
+              <Users className="size-5" />
+            </AppleDockIcon>
+          )}
+          {board.role === "OWNER" && (
+            <AppleDockIcon
+              className="bg-red-500/10 text-red-500/70"
+              aria-label="Delete board"
+              onClick={() => void handleDelete()}
+            >
+              <Trash2 className="size-5" />
+            </AppleDockIcon>
+          )}
+        </AppleDock>
+      </div>
 
       {/* Board chat (board members only) */}
       <Sheet open={chatOpen} onOpenChange={setChatOpen}>

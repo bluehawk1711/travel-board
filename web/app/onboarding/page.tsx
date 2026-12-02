@@ -10,7 +10,7 @@ import IconAutocomplete from "@/components/shadcn-space/autocomplete/autocomplet
 import RangeCalendar from "@/components/shadcn-space/calendar/calendar-14";
 import { ValidationInputField } from "@/components/shadcn-space/input/input-19";
 import { Button } from "@/components/ui/button";
-import { createBoard, type CreateBoardPayload } from "@/lib/board-edit";
+import { createBoard, type CreateBoardPayload } from "@/lib/boards";
 import { API_URL } from "@/lib/api";
 import { useDestinationOptions } from "@/lib/queries";
 

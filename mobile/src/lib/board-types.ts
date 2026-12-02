@@ -201,6 +201,7 @@ export type BoardChangeType =
   | 'item:moved'
   | 'items:moved'
   | 'item:removed'
+  | 'items:removed'
   | 'items:reordered'
   | 'sections:reordered'
   | 'canvas:nodes';

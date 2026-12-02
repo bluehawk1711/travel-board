@@ -56,7 +56,7 @@ function ResetPasswordForm() {
     setError(null);
     try {
       const data = await resetPassword(token, password);
-      storeTokens(data.accessToken, data.refreshToken);
+      storeTokens(data.accessToken);
       notifyAuthChanged("login");
       setSuccess(true);
       setTimeout(() => router.push("/"), 1500);

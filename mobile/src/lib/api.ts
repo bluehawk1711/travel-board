@@ -30,7 +30,7 @@ import type {
   TokensResponse,
   UserBoardsResult,
 } from './types';
-import type { UserSettings } from '@travel-board/shared';
+import type { ReportReason, UserSettings } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
 
@@ -516,6 +516,20 @@ export const api = {
    * Bulk move/copy of stops — "move 5 stops to Day 3" in one request, one
    * transaction and one broadcast (EDITOR_V2_PLAN.md Phase 4.4).
    */
+  reportBoard(boardId: string, reason: ReportReason, details: string): Promise<{ message: string }> {
+    return apiFetch('/board-reports', {
+      method: 'POST',
+      body: JSON.stringify({ boardId, reason, details }),
+    });
+  },
+
+  bulkDeleteItems(boardId: string, itemIds: string[]): Promise<{ deletedIds: string[] }> {
+    return apiFetch(`/boards/${boardId}/items/bulk-delete`, {
+      method: 'PATCH',
+      body: JSON.stringify({ itemIds }),
+    });
+  },
+
   batchMoveItems(
     boardId: string,
     payload: {

@@ -19,6 +19,7 @@ import type { Server, Socket } from 'socket.io';
 import { REDIS_CLIENT } from '../common/redis/redis.constants';
 import { createJwtSocketAuth, SocketData } from '../common/ws/jwt-socket-auth';
 import { ChatService, MessagePayload } from './chat.service';
+import { AuthService } from '../auth/auth.service';
 
 /**
  * Shared realtime gateway — chat now, board co-editing next (plan.md §4.5).
@@ -51,10 +52,15 @@ export class ChatGateway
     private readonly jwtService: JwtService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly configService: ConfigService,
+    private readonly authService: AuthService,
   ) {}
 
   onModuleInit(): void {
-    this.server.use(createJwtSocketAuth(this.jwtService));
+    this.server.use(
+      createJwtSocketAuth(this.jwtService, (id, version) =>
+        this.authService.getUserById(id, version),
+      ),
+    );
   }
 
   onModuleDestroy(): void {
@@ -67,7 +73,7 @@ export class ChatGateway
       // Join every conversation room the user is a member of.
       const ids = await this.chatService.getUserConversationIds(userId);
       for (const id of ids) {
-        await socket.join(ChatService.room(id));
+        await this.joinConversation(socket, id);
       }
       await this.chatService.setOnline(userId);
     } catch (err) {
@@ -95,16 +101,30 @@ export class ChatGateway
     socket: Socket,
     payload: { conversationId: string },
   ): Promise<{ ok: boolean }> {
-    const userId = this.userId(socket);
     try {
-      if (!(await this.chatService.isMember(userId, payload.conversationId))) {
-        return { ok: false };
-      }
-      await socket.join(ChatService.room(payload.conversationId));
-      return { ok: true };
+      return {
+        ok: await this.joinConversation(socket, payload.conversationId),
+      };
     } catch {
       return { ok: false };
     }
+  }
+
+  private async joinConversation(
+    socket: Socket,
+    conversationId: string,
+  ): Promise<boolean> {
+    const userId = this.userId(socket);
+    if (!(await this.chatService.isMember(userId, conversationId)))
+      return false;
+    const room = ChatService.room(conversationId);
+    await socket.join(room);
+    if (
+      await this.chatService.isMember(userId, conversationId).catch(() => false)
+    )
+      return true;
+    await socket.leave(room);
+    return false;
   }
 
   /** Persist + broadcast a message. Ack tells the sender it was saved. */

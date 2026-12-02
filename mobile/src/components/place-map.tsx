@@ -1,6 +1,7 @@
 import MapView, { Marker, PROVIDER_DEFAULT, type Region } from 'react-native-maps';
 import { StyleSheet, View } from 'react-native';
 
+import { MapAttribution, MapTiles, mapType } from '@/components/map-tiles';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -40,12 +41,14 @@ export function PlaceMap({
       <MapView
         style={StyleSheet.absoluteFill}
         provider={PROVIDER_DEFAULT}
+        mapType={mapType}
         region={region ?? undefined}
         onRegionChangeComplete={onRegionChangeComplete}
         showsUserLocation
         showsMyLocationButton={false}
         toolbarEnabled={false}
       >
+        <MapTiles />
         {places.map((place) => {
           const selected = place.placeId === selectedId;
           return (
@@ -88,6 +91,7 @@ export function PlaceMap({
           );
         })}
       </MapView>
+      <MapAttribution />
     </View>
   );
 }

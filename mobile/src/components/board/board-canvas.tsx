@@ -9,9 +9,11 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -454,6 +456,91 @@ function DayFrame({
   );
 }
 
+/** Where a menu-created card lands, in world coordinates. */
+export interface CanvasInsertPoint {
+  x: number;
+  y: number;
+  /** Day frame under the point, or null when the insert is outside every frame. */
+  sectionId: string | null;
+}
+
+type AddKind = 'place' | 'note' | 'image' | 'day';
+
+/** Quarter fan, 90° = straight up from the FAB. */
+const ADD_FAN = [
+  { kind: 'place', angle: 90, icon: 'location-outline', label: 'Place' },
+  { kind: 'note', angle: 60, icon: 'document-text-outline', label: 'Note' },
+  { kind: 'image', angle: 30, icon: 'image-outline', label: 'Image' },
+  { kind: 'day', angle: 0, icon: 'calendar-outline', label: 'Day' },
+] as const satisfies readonly {
+  kind: AddKind;
+  angle: number;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+}[];
+
+const ADD_RADIUS = 138;
+
+/**
+ * One rung of the radial add menu. The buttons fan out from the FAB on a
+ * shared open progress, so opening and closing is a single spring instead of
+ * four independent animations.
+ */
+function RadialAddItem({
+  open,
+  active,
+  angle,
+  icon,
+  label,
+  onPress,
+}: {
+  open: SharedValue<number>;
+  /** Closed items sit under the FAB — keep them out of the touch tree. */
+  active: boolean;
+  angle: number;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const radians = (angle * Math.PI) / 180;
+  const dx = Math.cos(radians) * ADD_RADIUS;
+  const dy = -Math.sin(radians) * ADD_RADIUS;
+
+  const style = useAnimatedStyle(() => ({
+    opacity: open.value,
+    transform: [
+      { translateX: interpolate(open.value, [0, 1], [0, dx]) },
+      { translateY: interpolate(open.value, [0, 1], [0, dy]) },
+      { scale: interpolate(open.value, [0, 1], [0.4, 1]) },
+    ],
+  }));
+
+  return (
+    <Animated.View
+      pointerEvents={active ? 'auto' : 'none'}
+      style={[styles.addItemWrap, style]}
+    >
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={({ pressed }) => [
+          styles.addItem,
+          {
+            backgroundColor: theme.surfaceCard,
+            borderColor: theme.borderSubtle,
+          },
+          Shadows.card,
+          pressed && { opacity: 0.7 },
+        ]}
+      >
+        <Ionicons name={icon} size={19} color={theme.text} />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 function ToolButton({
   icon,
   label,
@@ -511,7 +598,9 @@ export function BoardCanvas({
   onMoveToSection,
   onDuplicateItem,
   onDeleteItem,
-  onAddStop,
+  onAddPlace,
+  onAddNote,
+  onAddImage,
   onAddDay,
   cursors = [],
   onCursorMove,
@@ -526,10 +615,11 @@ export function BoardCanvas({
   onMoveToSection: (item: BoardItem, sectionId: string) => void;
   onDuplicateItem: (item: BoardItem) => void;
   onDeleteItem: (item: BoardItem) => void;
-  /** Opens the stop sheet so a card can be added straight from the canvas. */
-  onAddStop?: () => void;
-  /** Opens the day sheet so a frame can be added straight from the canvas. */
-  onAddDay?: () => void;
+  /** Radial add menu — each handler receives the world point to insert at. */
+  onAddPlace?: (point: CanvasInsertPoint) => void;
+  onAddNote?: (point: CanvasInsertPoint) => void;
+  onAddImage?: (point: CanvasInsertPoint) => void;
+  onAddDay?: (point: CanvasInsertPoint) => void;
   /** Collaborators' pointers on the canvas (live cursors). */
   cursors?: BoardCursor[];
   /**
@@ -805,6 +895,51 @@ export function BoardCanvas({
 
   const ordered = [...items].sort((a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0));
 
+  /**
+   * World point at the middle of the viewport, snapped to the grid, plus the
+   * day frame it lands in. The radial menu creates cards here — the canvas
+   * centre is always visible, so a new card never appears off screen.
+   */
+  const insertPoint = (): CanvasInsertPoint => {
+    const zoom = Math.max(scale.get(), MIN_SCALE);
+    const worldX = (viewport.width / 2 - tx.get()) / zoom;
+    const worldY = (viewport.height / 2 - ty.get()) / zoom;
+    const x = snap(clamp(worldX - NODE_W / 2, 0, CANVAS_WORLD - NODE_W));
+    const y = snap(clamp(worldY - NODE_H / 2, 0, CANVAS_WORLD - NODE_H));
+    const frame = sections.find((section, index) =>
+      frameContains(
+        frameGeometry(section, index),
+        x + NODE_W / 2,
+        y + NODE_H / 2,
+      ),
+    );
+    return { x, y, sectionId: frame?.id ?? null };
+  };
+
+  const addHandlers: Record<AddKind, ((point: CanvasInsertPoint) => void) | undefined> = {
+    place: onAddPlace,
+    note: onAddNote,
+    image: onAddImage,
+    day: onAddDay,
+  };
+  const addActions = ADD_FAN.filter((action) => addHandlers[action.kind]);
+  const addProgress = useSharedValue(0);
+
+  const toggleAddMenu = () => {
+    const next = !addOpen;
+    setAddOpen(next);
+    addProgress.set(
+      withSpring(next ? 1 : 0, { damping: 16, stiffness: 240, mass: 0.7 }),
+    );
+  };
+
+  const runAdd = (kind: AddKind) => {
+    const handler = addHandlers[kind];
+    setAddOpen(false);
+    addProgress.set(withTiming(0, { duration: 120 }));
+    handler?.(insertPoint());
+  };
+
   return (
     <View
       style={[styles.viewport, { backgroundColor: theme.backgroundElement }]}
@@ -962,75 +1097,61 @@ export function BoardCanvas({
         </View>
       ) : null}
 
-      {/* Add menu: cards and day frames can be created from the canvas. */}
-      {canEdit && (onAddStop || onAddDay) ? (
-        <View style={styles.addWrap}>
-          <Pressable
-            onPress={() => setAddOpen((open) => !open)}
-            accessibilityLabel={UI_MESSAGES.BOARDS.CANVAS_ADD}
-            accessibilityState={{ expanded: addOpen }}
-            style={({ pressed }) => [
-              styles.addFab,
-              {
-                backgroundColor: theme.surfaceCard,
-                borderColor: theme.borderSubtle,
-              },
-              Shadows.card,
-              pressed && styles.addFabPressed,
-            ]}
-          >
-            <Ionicons
-              name={addOpen ? 'close' : 'add'}
-              size={20}
-              color={theme.text}
-            />
-          </Pressable>
+      {/* Radial add menu: place, note, image and day frame, created at the
+          viewport centre so the new card is always in view. */}
+      {canEdit && addActions.length > 0 ? (
+        <>
           {addOpen ? (
-            <View
-              style={[
-                styles.addMenu,
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={toggleAddMenu}
+              accessibilityLabel={UI_MESSAGES.BOARDS.CANVAS_ADD}
+            />
+          ) : null}
+          <View pointerEvents="box-none" style={styles.addWrap}>
+            {ADD_FAN.map((action) =>
+              addHandlers[action.kind] ? (
+                <RadialAddItem
+                  key={action.kind}
+                  open={addProgress}
+                  active={addOpen}
+                  angle={action.angle}
+                  icon={action.icon}
+                  label={
+                    action.kind === 'day'
+                      ? UI_MESSAGES.BOARDS.CANVAS_ADD_DAY
+                      : action.kind === 'place'
+                        ? UI_MESSAGES.BOARDS.CANVAS_ADD_PLACE
+                        : action.kind === 'note'
+                          ? UI_MESSAGES.BOARDS.CANVAS_ADD_NOTE
+                          : UI_MESSAGES.BOARDS.CANVAS_ADD_IMAGE
+                  }
+                  onPress={() => runAdd(action.kind)}
+                />
+              ) : null,
+            )}
+            <Pressable
+              onPress={toggleAddMenu}
+              accessibilityLabel={UI_MESSAGES.BOARDS.CANVAS_ADD}
+              accessibilityState={{ expanded: addOpen }}
+              style={({ pressed }) => [
+                styles.addFab,
                 {
-                  backgroundColor: theme.surfaceCard,
-                  borderColor: theme.borderSubtle,
+                  backgroundColor: addOpen ? theme.primary : theme.surfaceCard,
+                  borderColor: addOpen ? theme.primary : theme.borderSubtle,
                 },
                 Shadows.card,
+                pressed && styles.addFabPressed,
               ]}
             >
-              {onAddStop ? (
-                <Pressable
-                  onPress={() => {
-                    setAddOpen(false);
-                    onAddStop();
-                  }}
-                  style={styles.addMenuRow}
-                >
-                  <Ionicons
-                    name="add-circle-outline"
-                    size={18}
-                    color={theme.text}
-                  />
-                  <ThemedText type="smallBold">
-                    {UI_MESSAGES.BOARDS.CANVAS_ADD_STOP}
-                  </ThemedText>
-                </Pressable>
-              ) : null}
-              {onAddDay ? (
-                <Pressable
-                  onPress={() => {
-                    setAddOpen(false);
-                    onAddDay();
-                  }}
-                  style={styles.addMenuRow}
-                >
-                  <Ionicons name="sunny-outline" size={18} color={theme.text} />
-                  <ThemedText type="smallBold">
-                    {UI_MESSAGES.BOARDS.CANVAS_ADD_DAY}
-                  </ThemedText>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
+              <Ionicons
+                name={addOpen ? 'close' : 'add'}
+                size={22}
+                color={addOpen ? theme.onPrimary : theme.text}
+              />
+            </Pressable>
+          </View>
+        </>
       ) : null}
 
       <View style={styles.zoomBar}>
@@ -1060,9 +1181,11 @@ export function BoardCanvas({
         >
           <Ionicons name="hand-left-outline" size={12} color={theme.textSecondary} />
           <ThemedText style={[styles.hintText, { color: theme.textSecondary }]}>
-            {canEdit
-              ? 'Drag cards · drag a day header to move it · pinch to zoom'
-              : 'Pinch to zoom · drag to pan'}
+            {addOpen
+              ? UI_MESSAGES.BOARDS.CANVAS_ADD_HINT
+              : canEdit
+                ? UI_MESSAGES.BOARDS.CANVAS_HINT_EDIT
+                : UI_MESSAGES.BOARDS.CANVAS_HINT_VIEW}
           </ThemedText>
         </View>
       </View>
@@ -1176,37 +1299,41 @@ const styles = StyleSheet.create({
     width: 44,
     gap: Spacing.one + Spacing.half,
   },
+  // Anchor is exactly one FAB: radial items are centred on it and translated
+  // outward, so the fan stays put when a label or icon changes size.
   addWrap: {
     position: 'absolute',
     left: Spacing.three,
-    top: Spacing.three,
-    alignItems: 'flex-start',
-    gap: Spacing.two,
+    bottom: Spacing.four + 46,
+    width: 46,
+    height: 46,
   },
   addFab: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.md,
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 46,
+    height: 46,
+    borderRadius: Radius.full,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   addFabPressed: { opacity: 0.7 },
-  addMenu: {
-    width: 168,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.one,
-    gap: Spacing.one,
+  addItemWrap: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 46,
+    height: 46,
   },
-  addMenuRow: {
-    flexDirection: 'row',
+  addItem: {
+    width: 46,
+    height: 46,
+    borderRadius: Radius.full,
+    borderWidth: 1,
     alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
-    borderRadius: Radius.md,
+    justifyContent: 'center',
   },
   hintWrap: {
     position: 'absolute',

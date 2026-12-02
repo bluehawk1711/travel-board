@@ -1,11 +1,34 @@
 # Travel Board — Audit Findings & Upstash Redis Documentation
 
-> Generated: 2026-09-14
+> Generated: 2026-09-14 · **Status refresh: 2026-11-26**
 > Scope: Backend (NestJS), Web (Next.js 16), Upstash Redis integration
+>
+> Every finding below now carries a **Status** line. The Redis usage matrix was
+> rewritten to match the shipped code (TTL hardening, self-healing counters).
 
 ---
 
 ## Table of Contents
+
+### Product finish review
+
+- Mobile itinerary quick-add always targeted the first day. The editor now
+  keeps the selected day's ID through reordering and targets that day.
+- Cross-day drag calculated insertion from a list that excluded the dragged
+  stop, which collapsed every cross-day drop to position zero. The position
+  calculation now includes the dragged stop.
+- Day insertion previously created duplicate positions until a second write.
+  The API now inserts the day and updates the order in a single transaction.
+  Array validation rejects duplicate IDs in subsequent reorder requests.
+- Bulk delete sent parallel individual writes and could partially fail. The
+  editor now confirms the action and sends one board-scoped delete operation.
+- Web and mobile previously maintained separate copies of palette values.
+  Both now use the shared theme, with higher contrast primary actions.
+- HTTP logs included raw request and response headers. The logger now removes
+  authorization, cookies and Set-Cookie values before writing those records.
+- The code contained no platform administration surface. The operations
+  console now has allowlisted reads, a persistent board report queue and
+  reviewer-attributed dispositions.
 
 1. [Upstash Redis Usage Documentation](#1-upstash-redis-usage-documentation)
 2. [Critical Findings (P0)](#2-critical-findings-p0)
@@ -57,17 +80,17 @@ Client Request → ThrottlerGuard (Upstash-backed rate limiting)
 
 | Module | Key Pattern | Purpose | TTL | Fallback |
 |---|---|---|---|---|
-| **Rate Limiting** | `throttle:{key}` / `throttle:{key}:block` | Rolling window counter + block marker | Configurable (60s default) | In-memory per-instance Map |
-| **Like Counts** | `likes:board:{id}` (SET) | O(1) SCARD/SISMEMBER reads | Persistent (no TTL) | Postgres `likes` table |
-| **Save Counts** | `saves:board:{id}` (SET) | O(1) SCARD/SISMEMBER reads | Persistent (no TTL) | Postgres `board_saves` table |
-| **Trending** | `trending:boards` (ZSET) | Leaderboard sorted by like delta | Persistent | N/A (discovered from DB) |
-| **Dirty Boards** | `counters:dirty` (SET) | Tracks boards needing Redis→Postgres reconcile | Persistent (cleaned by cron) | N/A |
-| **Feed Cache** | `v:feed:explore` | Version key for cache-aside feed invalidation | Persistent (incremented) | N/A |
-| **Feed Cache** | `feed:explore:{sort}:{limit}:{offset}:{version}` (via cache-manager) | Cached explore feed results | 60s (FEED_CACHE_TTL_MS) | Postgres query |
+| **Rate Limiting** | `throttle:{key}` / `throttle:{key}:block` | Rolling window counter + block marker | Always refreshed after `INCR` (60s default window) | In-memory per-instance Map |
+| **Like Counts** | `likes:board:{id}` (SET) | O(1) SCARD/SISMEMBER reads | 7d (refreshed on write) + freshness stamp `counters:stamp:likes:board:{id}` | Postgres `likes` table (self-heals when the stamp is gone) |
+| **Save Counts** | `saves:board:{id}` (SET) | O(1) SCARD/SISMEMBER reads | 7d (refreshed on write) + freshness stamp `counters:stamp:saves:board:{id}` | Postgres `board_saves` table (self-heals when the stamp is gone) |
+| **Trending** | `trending:boards` (ZSET) | Leaderboard sorted by like delta | 24h | Rebuilt from Postgres by the cron; Postgres count on read |
+| **Dirty Boards** | `counters:dirty` (SET) | Tracks boards needing Redis→Postgres reconcile | 24h | N/A |
+| **Feed Cache** | `v:feed:explore` | Version key for cache-aside feed invalidation | **None — intentional** (a monotonic counter; expiry could resurrect a stale cache key) | N/A |
+| **Feed Cache** | `feed:explore:{sort}:{limit}:{offset}:{version}` (via cache-manager) | Cached explore feed results | 60s (FEED_CACHE_TTL_MS); empty results are not cached | Postgres query |
 | **Places Cache** | `places:text:{query}:{lat},{lng}:{radius}` (via cache-manager) | Google Places API responses | 24h (PLACES_CACHE_TTL_MS) | Google Places API |
 | **Board Presence** | `board:{id}:active` (SET) | Users currently viewing a board | Persistent (cleaned on disconnect) | N/A |
 | **Chat Presence** | `presence:{userId}` | Online status for DMs | 120s (auto-expire) | N/A |
-| **Cache Namespace** | `cache::*` (SCAN+UNLINK) | KeyvAdapter cache keys (L2 tier) | 60s (L1) / varies | Postgres query |
+| **Cache Namespace** | `cache::*` (SCAN+UNLINK) | KeyvAdapter cache keys (L2 tier) | 60s (L1) / 24h default (L2, `SET … EX` per write) | Postgres query |
 | **Cron Lock** | `lock:cron:counters-reconcile` | Distributed lock for reconcile job | 240s (auto-expire) | N/A |
 
 ### Cache Invalidation Strategy
@@ -99,7 +122,7 @@ Client Request → ThrottlerGuard (Upstash-backed rate limiting)
 
 ## 3. High Findings (P1)
 
-### H1. CSRF Protection Disabled
+### H1. CSRF Protection Disabled — ✅ Fixed
 
 **File**: `backend/src/main.ts:11`
 ```

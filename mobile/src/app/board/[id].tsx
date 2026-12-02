@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -24,7 +25,11 @@ import { UI_MESSAGES } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
 import { BoardComments } from '@/components/board-comments';
-import { BoardCanvas } from '@/components/board/board-canvas';
+import {
+  BoardCanvas,
+  type CanvasInsertPoint,
+} from '@/components/board/board-canvas';
+import { BoardReportSheet } from '@/components/board/board-report-sheet';
 import { StopSelectionBar } from '@/components/board/stop-selection-bar';
 import { StopActionSheet } from '@/components/board/stop-action-sheet';
 import { BudgetSheet } from '@/components/board/budget-sheet';
@@ -34,9 +39,10 @@ import { StopCard } from '@/components/board/stop-card';
 import { ItemFormModal } from '@/components/item-form-modal';
 import { FloatingActionMenu, type FloatingAction } from '@/components/premium/floating-menu';
 import { GlassButton } from '@/components/premium/glass';
+import { ScreenHeader } from '@/components/premium/screen-header';
 import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
-import { Chip } from '@/components/ui/pill-button';
+import { Chip, PillButton } from '@/components/ui/pill-button';
 import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import {
   markConversationRead,
@@ -45,8 +51,12 @@ import {
 import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { CANVAS_WORLD, FRAME_H, FRAME_W } from '@/lib/canvas-geometry';
+import { prepareImageForUpload } from '@/lib/image-upload';
 import { track } from '@/lib/analytics';
+import { useAuthStore } from '@/lib/auth-store';
 import {
+  addSection,
   applyBoardChange,
   moveItemToSection,
   normalizeBoard,
@@ -73,6 +83,7 @@ import {
   type BoardCursor,
   type BoardDetail,
   type BoardItem,
+  type BoardItemType,
   type BoardPresenceEvent,
   type BoardSection,
   type BoardSectionFrame,
@@ -397,6 +408,7 @@ export default function BoardDetailScreen() {
   const theme = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const viewer = useAuthStore((state) => state.user);
   const { id, day: dayParam } = useLocalSearchParams<{
     id: string;
     day?: string;
@@ -436,7 +448,9 @@ export default function BoardDetailScreen() {
   const [tab, setTab] = useState<TabKey>('itinerary');
   // Day selector (image-3 style): null = all days, otherwise a single day.
   // `?day=N` (from the board map) opens the board on that day.
-  const [dayFilter, setDayFilter] = useState<number | null>(() => parseDayParam(dayParam));
+  const [dayFilter, setDayFilter] = useState<number | string | null>(() => parseDayParam(dayParam));
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   // A fresh `?day=N` (from the board map) retargets the filter. Adjusting during
   // render is atomic for that navigation, where an effect would render the
   // previous day first.
@@ -446,7 +460,16 @@ export default function BoardDetailScreen() {
     setDayFilter(parseDayParam(dayParam));
   }
   const [itemModal, setItemModal] = useState<
-    { mode: 'create'; sectionId: string } | { mode: 'edit'; sectionId: string; item: BoardItem } | null
+    | {
+        mode: 'create';
+        sectionId: string;
+        /** Preselected type when opened from the canvas radial menu. */
+        type?: BoardItemType;
+        /** Canvas spot for a create (FREEFORM boards). */
+        canvasPoint?: { x: number; y: number };
+      }
+    | { mode: 'edit'; sectionId: string; item: BoardItem }
+    | null
   >(null);
   const [showMembers, setShowMembers] = useState(false);
   /** Multi-select of stops for bulk move/copy/delete (EDITOR_V2_PLAN.md Phase 4.4). */
@@ -467,6 +490,11 @@ export default function BoardDetailScreen() {
   const boardKey = useMemo(() => queryKeys.board(id), [id]);
 
   const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
+  const editingItinerary = workspaceOpen && canEdit && !deleted;
+  if (board && dayParam === lastDayParam && typeof dayFilter === 'number') {
+    setDayFilter(board.sections[dayFilter]?.id ?? null);
+  }
+  const activeDay = board?.sections.find((section) => section.id === dayFilter);
 
   const patchBoard = (update: (current: BoardDetail) => BoardDetail) => {
     queryClient.setQueryData<BoardDetail>(boardKey, (current) =>
@@ -657,36 +685,18 @@ export default function BoardDetailScreen() {
 
   /**
    * Append a day, or insert one after `insertAfter` (Phase 4.2 "insert day
-   * before/after"). Insertion creates at the right index, then renumbers the
-   * whole list through the existing reorder endpoint.
+   * before/after"). The API updates the order and inserts the day together.
    */
   const handleAddSection = async (title: string) => {
     if (!board) return;
     const at =
       insertAfter === null
-        ? board.sections.length
+        ? undefined
         : Math.min(insertAfter + 1, board.sections.length);
     try {
       const section = await api.createSection(board.id, title, at);
-      const created: BoardSection = {
-        ...section,
-        boardId: board.id,
-        color: section.color ?? null,
-        createdAt: section.createdAt ?? new Date().toISOString(),
-        items: [],
-      };
-      const ordered = [...board.sections];
-      ordered.splice(at, 0, created);
-      patchBoard((current) =>
-        normalizeBoard({ ...current, sections: ordered }),
-      );
-      setDayFilter(null);
-      if (at !== board.sections.length) {
-        await api.reorderSections(
-          board.id,
-          ordered.map((row) => row.id),
-        );
-      }
+      setDayFilter(section.id);
+      await queryClient.invalidateQueries({ queryKey: boardKey });
     } catch (err) {
       rollback(
         err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
@@ -834,7 +844,7 @@ export default function BoardDetailScreen() {
         onPress: async () => {
           const boardId = board.id;
           patchBoard((current) => removeSectionInBoard(current, sectionId));
-          setDayFilter(null);
+          setDayFilter((current) => current === sectionId ? null : current);
           try {
             await api.deleteSection(boardId, sectionId);
             track('clickDeleteDay', { sectionId });
@@ -854,7 +864,6 @@ export default function BoardDetailScreen() {
   const handleReorderSections = async (orderedSectionIds: string[]) => {
     if (!board) return;
     patchBoard((current) => reorderSectionsInBoard(current, orderedSectionIds));
-    setDayFilter(null);
     try {
       await api.reorderSections(board.id, orderedSectionIds);
       track('clickRearrangeSections', { count: orderedSectionIds.length });
@@ -920,6 +929,120 @@ export default function BoardDetailScreen() {
   const handleSavedItem = (saved: BoardItem) => {
     patchBoard((current) => upsertItem(current, saved));
     track('clickSaveStopChanges', { itemId: saved.id, type: saved.type });
+  };
+
+  /**
+   * Home for a canvas insert: the day frame under the point, else the first
+   * day, else a day created on demand — every item needs a section.
+   */
+  const resolveCanvasSection = async (
+    sectionId: string | null,
+  ): Promise<string | null> => {
+    if (!board) return null;
+    if (sectionId) return sectionId;
+    if (board.sections[0]) return board.sections[0].id;
+    try {
+      const created = await api.createSection(
+        board.id,
+        board.boardType === 'ITINERARY'
+          ? UI_MESSAGES.BOARDS.CANVAS_FIRST_DAY
+          : UI_MESSAGES.BOARDS.CANVAS_FIRST_SECTION,
+      );
+      patchBoard((current) => addSection(current, { ...created, items: [] }));
+      return created.id;
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.BOARDS.CANVAS_INSERT_FAILED,
+        'error',
+      );
+      return null;
+    }
+  };
+
+  /** Radial menu → Place / Note: the shared item form, preset and positioned. */
+  const handleAddCanvasItem = async (
+    type: 'PLACE' | 'NOTE',
+    point: CanvasInsertPoint,
+  ) => {
+    if (!board) return;
+    const sectionId = await resolveCanvasSection(point.sectionId);
+    if (!sectionId) return;
+    setItemModal({
+      mode: 'create',
+      sectionId,
+      type,
+      canvasPoint: { x: point.x, y: point.y },
+    });
+  };
+
+  /** Radial menu → Image: pick, downscale, upload, then place the card. */
+  const handleAddCanvasImage = async (point: CanvasInsertPoint) => {
+    if (!board) return;
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        showToast(UI_MESSAGES.BOARDS.CANVAS_IMAGE_DENIED, 'error');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const prepared = await prepareImageForUpload(asset);
+      const { url } = await api.uploadImage({
+        uri: prepared.uri,
+        name: asset.fileName ?? 'canvas.jpg',
+        type: asset.mimeType ?? 'image/jpeg',
+      });
+      const sectionId = await resolveCanvasSection(point.sectionId);
+      if (!sectionId) return;
+      const created = await api.createItem(board.id, sectionId, {
+        type: 'IMAGE',
+        title: UI_MESSAGES.BOARDS.CANVAS_IMAGE_TITLE,
+        imageUrl: url,
+        canvasX: point.x,
+        canvasY: point.y,
+      });
+      patchBoard((current) => upsertItem(current, created));
+      showToast(UI_MESSAGES.BOARDS.CANVAS_ADDED, 'success');
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.BOARDS.CANVAS_INSERT_FAILED,
+        'error',
+      );
+    }
+  };
+
+  /** Radial menu → Day: a new section with its frame at the tapped point. */
+  const handleAddCanvasDay = async (point: CanvasInsertPoint) => {
+    if (!board) return;
+    try {
+      const created = await api.createSection(
+        board.id,
+        UI_MESSAGES.BOARDS.CANVAS_DAY_TITLE(board.sections.length + 1),
+      );
+      const withFrame = await api.updateSectionFrame(board.id, created.id, {
+        canvasX: Math.min(point.x, CANVAS_WORLD - FRAME_W),
+        canvasY: Math.min(point.y, CANVAS_WORLD - FRAME_H),
+        canvasW: FRAME_W,
+        canvasH: FRAME_H,
+      });
+      patchBoard((current) => addSection(current, { ...withFrame, items: [] }));
+      showToast(UI_MESSAGES.BOARDS.CANVAS_ADDED, 'success');
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.BOARDS.CANVAS_INSERT_FAILED,
+        'error',
+      );
+    }
   };
 
   /**
@@ -1048,18 +1171,29 @@ export default function BoardDetailScreen() {
       setShowAddSection(true);
       return;
     }
-    setItemModal({ mode: 'create', sectionId: board.sections[0]!.id });
+    const section = activeDay ?? board.sections[0]!;
+    setCollapsedSections((current) => {
+      if (!current.has(section.id)) return current;
+      const next = new Set(current);
+      next.delete(section.id);
+      return next;
+    });
+    setItemModal({ mode: 'create', sectionId: section.id });
   };
 
   /** Toggle one stop in the multi-select set. */
   const toggleSelect = useCallback((item: BoardItem) => {
+    if (selectedIds.size >= 50 && !selectedIds.has(item.id)) {
+      showToast(UI_MESSAGES.BOARDS.BATCH_SELECTION_LIMIT, 'error');
+      return;
+    }
     setSelectedIds((current) => {
       const next = new Set(current);
       if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
+      else if (next.size < 50) next.add(item.id);
       return next;
     });
-  }, []);
+  }, [selectedIds, showToast]);
 
   /**
    * Copy a stop into one of my boards (features.md §4 — "Save an individual
@@ -1108,49 +1242,49 @@ export default function BoardDetailScreen() {
     setSelectedIds(new Set());
   }, []);
 
-  /**
-   * Bulk move/copy the selected stops into one day. One request, one
-   * transaction, one broadcast — then the board refetches so every day is
-   * gapless again.
-   */
-  const runBatchMove = useCallback(
-    async (sectionId: string, mode: 'move' | 'copy') => {
-      if (!board) return;
-      const ids = [...selectedIds];
-      if (ids.length === 0) return;
-      const entries = ids.map((itemId) => ({ itemId, sectionId }));
-      try {
-        await api.batchMoveItems(board.id, mode === 'move' ? { moves: entries } : { copies: entries });
-        await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
-        track(mode === 'move' ? 'clickBatchMoveStops' : 'clickBatchCopyStops', {
-          count: ids.length,
-        });
-        exitSelectMode();
-      } catch {
-        showToast(UI_MESSAGES.BOARDS.BATCH_MOVE_FAILED, 'error');
+  const batchMutation = useMutation({
+    mutationFn: async (operation:
+      | { mode: 'move' | 'copy'; itemIds: string[]; sectionId: string }
+      | { mode: 'delete'; itemIds: string[] }
+    ) => {
+      if (operation.mode === 'delete') {
+        await api.bulkDeleteItems(id, operation.itemIds);
+      } else {
+        const items = operation.itemIds.map((itemId) => ({ itemId, sectionId: operation.sectionId }));
+        await api.batchMoveItems(id, operation.mode === 'move' ? { moves: items } : { copies: items });
       }
     },
-    [board, selectedIds, queryClient, exitSelectMode, showToast],
-  );
+    onSuccess: async (_, { mode, itemIds }) => {
+      await queryClient.invalidateQueries({ queryKey: boardKey });
+      const events = { move: 'clickBatchMoveStops', copy: 'clickBatchCopyStops', delete: 'clickBatchDeleteStops' } as const;
+      track(events[mode], { count: itemIds.length });
+      exitSelectMode();
+    },
+    onError: (_, { mode }) => {
+      const messages = {
+        move: UI_MESSAGES.BOARDS.BATCH_MOVE_FAILED,
+        copy: UI_MESSAGES.BOARDS.BATCH_COPY_FAILED,
+        delete: UI_MESSAGES.BOARDS.BATCH_DELETE_FAILED,
+      };
+      showToast(messages[mode], 'error');
+    },
+  });
 
-  /** Delete every selected stop (one request per stop — no bulk delete endpoint). */
-  const runBatchDelete = useCallback(async () => {
-    if (!board) return;
-    const ids = [...selectedIds];
-    if (ids.length === 0) return;
-    const sectionOf = new Map(
-      board.sections.flatMap((section) => section.items.map((item) => [item.id, section.id] as const)),
+  const confirmBatchDelete = () => {
+    const itemIds = [...selectedIds];
+    Alert.alert(
+      UI_MESSAGES.BOARDS.BATCH_DELETE_TITLE,
+      UI_MESSAGES.BOARDS.BATCH_DELETE_CONFIRM(itemIds.length),
+      [
+        { text: UI_MESSAGES.COMMON.CANCEL, style: 'cancel' },
+        {
+          text: UI_MESSAGES.BOARDS.DELETE_SELECTED,
+          style: 'destructive',
+          onPress: () => batchMutation.mutate({ mode: 'delete', itemIds }),
+        },
+      ],
     );
-    await Promise.all(
-      ids.map((itemId) => {
-        const sectionId = sectionOf.get(itemId);
-        return sectionId ? api.deleteItem(board.id, sectionId, itemId) : Promise.resolve();
-      }),
-    );
-    await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
-    track('clickBatchDeleteStops', { count: ids.length });
-    exitSelectMode();
-  }, [board, selectedIds, queryClient, exitSelectMode]);
+  };
 
   // Realtime
   const liveRef = useRef<{ socket: Socket; handlers: { event: string; remove: () => void }[] } | null>(null);
@@ -1171,12 +1305,12 @@ export default function BoardDetailScreen() {
             setDeleted(true);
             return;
           }
-          if (event.type === 'board:updated') {
+          if (event.type === 'board:updated' || event.type === 'section:created') {
             void queryClient.invalidateQueries({ queryKey: queryKeys.board(event.boardId) });
             return;
           }
-          if (event.type === 'items:moved') {
-            // A bulk move/copy touches many rows at once — one refetch keeps
+          if (event.type === 'items:moved' || event.type === 'items:removed') {
+            // A bulk operation touches many rows at once — one refetch keeps
             // every day gapless instead of patching rows one by one.
             void queryClient.invalidateQueries({ queryKey: queryKeys.board(event.boardId) });
             return;
@@ -1273,8 +1407,7 @@ export default function BoardDetailScreen() {
       : -1;
   const dateRange = board ? formatRange(board.startDate, board.endDate) : null;
   // Ignore a stale filter (e.g. days were deleted while one was selected).
-  const safeDayFilter =
-    board && dayFilter !== null && dayFilter >= board.sections.length ? null : dayFilter;
+  const safeDayFilter = activeDay?.id ?? null;
 
   // Floating menu actions by permission.
   const floatActions: FloatingAction[] = !board
@@ -1292,7 +1425,9 @@ export default function BoardDetailScreen() {
           { key: 'members', icon: 'people-outline' as const, label: 'Members', onPress: () => setShowMembers(true) },
           { key: 'chat', icon: 'chatbubble-outline' as const, label: 'Board chat', badge: boardChatUnread, onPress: () => void handleOpenChat() },
           { key: 'edit', icon: 'create-outline' as const, label: 'Edit board', onPress: () => router.push({ pathname: '/board/edit', params: { id: board.id } }) },
-          { key: 'delete', icon: 'trash-outline' as const, label: 'Delete board', onPress: handleDeleteBoard, danger: true },
+          ...(board.role === 'OWNER'
+            ? [{ key: 'delete', icon: 'trash-outline' as const, label: 'Delete board', onPress: handleDeleteBoard, danger: true }]
+            : []),
         ]
       : board.role
         ? [
@@ -1306,13 +1441,22 @@ export default function BoardDetailScreen() {
             { key: 'share', icon: 'share-outline' as const, label: 'Share', onPress: () => void handleShare() },
           ];
 
+  if (viewer && board?.visibility === 'PUBLIC' && board.owner.id !== viewer.id) {
+    floatActions.push({
+      key: 'report',
+      icon: 'flag-outline',
+      label: UI_MESSAGES.REPORTS.TITLE,
+      onPress: () => setReportOpen(true),
+    });
+  }
+
   const editorRows: EditorRow[] = useMemo(
     () =>
       !board
         ? []
         : board.sections
             .map((section, index) => ({ section, index }))
-            .filter(({ index }) => safeDayFilter === null || index === safeDayFilter)
+            .filter(({ section }) => safeDayFilter === null || section.id === safeDayFilter)
             .flatMap(({ section, index }) => {
               const rows: EditorRow[] = [
                 { kind: 'day', key: `day-${section.id}`, section, index },
@@ -1370,7 +1514,7 @@ export default function BoardDetailScreen() {
     const ordered = data
       .filter(
         (row): row is Extract<EditorRow, { kind: 'item' }> =>
-          row.kind === 'item' && row.sectionId === targetId,
+          row.kind === 'item' && (row.sectionId === targetId || row.key === dragged.key),
       )
       .map((row) => row.item.id);
 
@@ -1384,6 +1528,22 @@ export default function BoardDetailScreen() {
       void handleMoveItemToDay(dragged.item, targetId, position);
     }
   };
+
+  const dayNavigation = board && board.sections.length > 0 ? (
+    <View style={styles.dayChipWrap}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayChipRow}>
+        <Chip label="All days" active={safeDayFilter === null} onPress={() => setDayFilter(null)} />
+        {board.sections.map((section, index) => (
+          <Chip
+            key={section.id}
+            label={`Day ${index + 1}`}
+            active={safeDayFilter === section.id}
+            onPress={() => setDayFilter(section.id)}
+          />
+        ))}
+      </ScrollView>
+    </View>
+  ) : null;
 
   const header = board ? (
     <>
@@ -1539,20 +1699,19 @@ export default function BoardDetailScreen() {
           />
 
           {/* Day selector — filters the same single list, no second scroll view. */}
-          {tab === 'itinerary' && board.sections.length > 0 ? (
-            <View style={styles.dayChipWrap}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayChipRow}>
-                <Chip label="All Days" active={safeDayFilter === null} onPress={() => setDayFilter(null)} />
-                {board.sections.map((section, i) => (
-                  <Chip
-                    key={section.id}
-                    label={`Day ${i + 1}`}
-                    active={safeDayFilter === i}
-                    onPress={() => setDayFilter(i)}
+          {tab === 'itinerary' ? (
+            <>
+              {canEdit ? (
+                <View style={styles.workspaceActions}>
+                  <PillButton
+                    label="Edit itinerary"
+                    onPress={() => setWorkspaceOpen(true)}
+                    icon={<Ionicons name="create-outline" size={17} color={theme.onPrimary} />}
                   />
-                ))}
-              </ScrollView>
-            </View>
+                </View>
+              ) : null}
+              {dayNavigation}
+            </>
           ) : null}
         </>
       )}
@@ -1594,6 +1753,40 @@ export default function BoardDetailScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+        {editingItinerary && board ? (
+          <View style={[styles.workspaceHeader, { borderColor: theme.borderSubtle }]}>
+            <ScreenHeader
+              title="Trip itinerary"
+              subtitle={board.title}
+              showBack={false}
+              actions={
+                <PillButton
+                  compact
+                  variant="secondary"
+                  label="Done"
+                  disabled={batchMutation.isPending}
+                  onPress={() => {
+                    exitSelectMode();
+                    setWorkspaceOpen(false);
+                  }}
+                />
+              }
+            />
+            <View style={styles.workspaceActions}>
+              <PillButton label={board.sections.length ? 'Add stop' : 'Add day'} compact onPress={handleQuickAddItem} />
+              {board.sections.length > 0 ? (
+                <PillButton compact variant="secondary" label="Add day" onPress={() => setShowAddSection(true)} />
+              ) : null}
+              {allItems.length > 0 && !selectMode ? (
+                <PillButton compact variant="secondary" label={UI_MESSAGES.BOARDS.SELECT_STOPS} onPress={() => setSelectMode(true)} />
+              ) : null}
+              {tripExpenses ? (
+                <PillButton compact variant="ghost" label="Budget" onPress={() => setBudgetOpen(true)} />
+              ) : null}
+            </View>
+            {dayNavigation}
+          </View>
+        ) : null}
         {query.isLoading && !board ? (
           <View style={styles.center}>
             <ActivityIndicator color={theme.textSecondary} />
@@ -1813,7 +2006,7 @@ export default function BoardDetailScreen() {
                       onActions={setActionItem}
                       reactions={itemReactions[row.item.id]}
                       selected={selectedIds.has(row.item.id)}
-                      onSelect={selectMode ? toggleSelect : undefined}
+                      onSelect={selectMode && !batchMutation.isPending ? toggleSelect : undefined}
                       onToggleCheck={canEdit ? handleToggleChecklist : undefined}
                       onReact={(emoji) =>
                         toggleItemReaction.mutate({ targetId: row.item.id, emoji })
@@ -1823,7 +2016,7 @@ export default function BoardDetailScreen() {
                 );
               }}
               onDragEnd={handleDragEnd}
-              ListHeaderComponent={header}
+              ListHeaderComponent={editingItinerary ? null : header}
               ListFooterComponent={footer}
               contentContainerStyle={styles.scrollContent}
               containerStyle={styles.list}
@@ -1864,15 +2057,17 @@ export default function BoardDetailScreen() {
                 onOpenSection={(sectionId) => {
                   const index = board?.sections.findIndex((s) => s.id === sectionId) ?? -1;
                   setTab('itinerary');
-                  if (index >= 0) setDayFilter(index);
+                  if (index >= 0) setDayFilter(board.sections[index]!.id);
                 }}
                 onCommitNodes={(patches) => void handleCanvasNodes(patches)}
                 onCommitFrame={(sectionId, frame) => void handleCanvasFrame(sectionId, frame)}
                 onMoveToSection={(item, sectionId) => void handleMoveItemToDay(item, sectionId)}
                 onDuplicateItem={(item) => void handleDuplicateItem(item)}
                 onDeleteItem={handleDeleteItem}
-                onAddStop={handleQuickAddItem}
-                onAddDay={() => setShowAddSection(true)}
+                onAddPlace={(point) => void handleAddCanvasItem('PLACE', point)}
+                onAddNote={(point) => void handleAddCanvasItem('NOTE', point)}
+                onAddImage={(point) => void handleAddCanvasImage(point)}
+                onAddDay={(point) => void handleAddCanvasDay(point)}
                 cursors={cursors}
                 onCursorMove={handleCursorMove}
               />
@@ -1965,18 +2160,19 @@ export default function BoardDetailScreen() {
       </SafeAreaView>
 
       {/* Floating action menu */}
-      {board && !deleted && !selectMode ? (
+      {board && !deleted && !selectMode && !editingItinerary ? (
         <FloatingActionMenu actions={floatActions} trigger={canEdit ? 'add' : 'ellipsis-horizontal'} />
       ) : null}
 
       {/* Bulk move/copy/delete of the selected stops */}
-      {board && !deleted && selectMode ? (
+      {board && !deleted && canEdit && selectMode ? (
         <StopSelectionBar
           count={selectedIds.size}
+          busy={batchMutation.isPending}
           days={board.sections.map((section) => ({ id: section.id, title: section.title }))}
-          onMove={(sectionId) => void runBatchMove(sectionId, 'move')}
-          onCopy={(sectionId) => void runBatchMove(sectionId, 'copy')}
-          onDelete={() => void runBatchDelete()}
+          onMove={(sectionId) => batchMutation.mutate({ mode: 'move', itemIds: [...selectedIds], sectionId })}
+          onCopy={(sectionId) => batchMutation.mutate({ mode: 'copy', itemIds: [...selectedIds], sectionId })}
+          onDelete={confirmBatchDelete}
           onCancel={exitSelectMode}
         />
       ) : null}
@@ -1995,6 +2191,9 @@ export default function BoardDetailScreen() {
           }}
           onAdd={handleAddSection}
         />
+      ) : null}
+      {board?.visibility === 'PUBLIC' && reportOpen ? (
+        <BoardReportSheet boardId={board.id} onClose={() => setReportOpen(false)} />
       ) : null}
       {colorSection ? (
         <SectionColorModal
@@ -2041,6 +2240,8 @@ export default function BoardDetailScreen() {
           boardId={board.id}
           sectionId={itemModal.sectionId}
           item={itemModal.mode === 'edit' ? itemModal.item : null}
+          initialType={itemModal.mode === 'create' ? itemModal.type : undefined}
+          canvasPoint={itemModal.mode === 'create' ? itemModal.canvasPoint : null}
           showDate={board.boardType === 'ITINERARY'}
           days={board.sections.map((section) => ({ id: section.id, title: section.title }))}
           onClose={() => setItemModal(null)}
@@ -2221,6 +2422,14 @@ const styles = StyleSheet.create({
   },
   stopRowWrap: { paddingHorizontal: Spacing.three },
   dayChipWrap: { paddingHorizontal: Spacing.three, paddingTop: Spacing.two },
+  workspaceHeader: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: Spacing.two },
+  workspaceActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
   dayHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   dayTag: {
     flexDirection: 'row',
@@ -2235,7 +2444,13 @@ const styles = StyleSheet.create({
   expenseRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   expenseText: { fontSize: 12, fontWeight: '700' },
   dayTitle: { fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.4 },
-  sectionControls: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingLeft: Spacing.one },
+  sectionControls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingLeft: Spacing.one,
+  },
   sectionCtl: {
     flexDirection: 'row',
     alignItems: 'center',
