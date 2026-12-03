@@ -7,7 +7,8 @@ Discover travel boards, build a trip itinerary or canvas, and plan together. The
 - Install dependencies in the repository root and each app directory using its checked-in lockfile.
 - Create `backend/.env` from `backend/.env.example` using development credentials. Apply `pnpm --dir backend db:migrate` to the intended development database.
 - Set `NEXT_PUBLIC_API_URL=http://localhost:4000` in `web/.env.local`. Set the corresponding API address in the Expo client for device testing.
-- Start API and web with `pnpm dev:skip-mobile`. Use `pnpm dev:mobile` when working on Expo.
+- Start everything at once with `start-dev.bat`: it opens API (:4000), Places catalog (:4001), web (:3000) and Expo/Metro (:8081) in separate windows, checks env files and ports first, and waits until the API and web respond. Flags: `-NoMobile`, `-NoPlaces`, `-Install`, `-Tunnel` (ngrok for the API), `-Check` (validate only, start nothing).
+- Prefer the terminal? `pnpm dev` runs API, web and mobile together; `pnpm dev:skip-mobile` leaves out Expo.
 - Run `pnpm --dir backend lint`, `pnpm --dir backend build`, `pnpm --dir backend test` and `pnpm --dir web build`.
 
 `backend/` is the main authenticated API. `web/` and `mobile/` consume its REST and Socket.IO endpoints. `capacitor/` packages the deployed web app as an Android demo (`app.outcasts.demo`) — see [its README](capacitor/README.md). `places-api/` is the independent Places catalog, `packages/board-schema/` defines board geometry and operations, `shared/` holds cross-client values and `stitch_travel_board_ui/` preserves design references.
