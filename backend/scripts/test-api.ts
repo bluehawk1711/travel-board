@@ -8,10 +8,10 @@
  *
  * Walks every REST route (auth, boards, sections, items, members, comments,
  * follows, discovery, chat, notifications, users, uploads, push, places),
- * records the result of each call, and rewrites `testing.md` with the run.
+ * records the result of each call in the ignored `tmp/` directory.
  */
-import { writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 const BASE_URL = process.env.API_URL ?? 'http://localhost:4000';
 
@@ -1104,7 +1104,8 @@ function writeReport(): void {
   );
   lines.push('');
 
-  const target = resolve(process.cwd(), '..', 'testing.md');
+  const target = resolve(__dirname, '..', '..', 'tmp', 'api-smoke.md');
+  mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, `${lines.join('\n')}\n`, 'utf8');
 
   console.log('');

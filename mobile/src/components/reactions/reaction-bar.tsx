@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ReactorsSheet } from '@/components/reactions/reactors-sheet';
 import { ThemedText } from '@/components/themed-text';
@@ -24,6 +24,10 @@ export function ReactionBar({
   compact = false,
   targetType,
   targetId,
+  hideAddButton = false,
+  pickerVisible,
+  onPickerClose,
+  inlinePicker = false,
 }: {
   summary?: ReactionSummary;
   onReact: (emoji: string) => void;
@@ -31,6 +35,12 @@ export function ReactionBar({
   /** When present, long-pressing a count chip lists who reacted. */
   targetType?: ReactionTarget;
   targetId?: string | null;
+  /** Chat bubbles open the picker on long press without an extra toolbar. */
+  hideAddButton?: boolean;
+  pickerVisible?: boolean;
+  onPickerClose?: () => void;
+  /** Message reactions sit in the conversation flow without a backdrop. */
+  inlinePicker?: boolean;
 }) {
   const theme = useTheme();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -38,62 +48,73 @@ export function ReactionBar({
   const data = summary ?? EMPTY_REACTIONS;
   const hasReactions = data.counts.length > 0;
   const canShowReactors = Boolean(targetType && targetId);
+  const closePicker = () => {
+    setPickerOpen(false);
+    onPickerClose?.();
+  };
 
   /** Every reaction tap is one analytics event (EDITOR_V2_PLAN.md Phase 5). */
   const react = (emoji: string) => {
-    track('clickReactionButton', { targetType, targetId: targetId ?? undefined });
+    track('clickReactionButton', {
+      targetType,
+      targetId: targetId ?? undefined,
+    });
     onReact(emoji);
   };
 
-  if (!hasReactions && compact) {
-    return (
-      <Pressable
-        onPress={() => setPickerOpen(true)}
-        hitSlop={6}
-        accessibilityLabel="Add reaction"
-        style={styles.compactAdd}
-      >
-        <Ionicons name="happy-outline" size={14} color={theme.textSecondary} />
-      </Pressable>
-    );
-  }
-
   return (
-    <View style={styles.row}>
-      {data.counts.slice(0, 4).map(({ emoji, count }) => {
-        const mine = data.mine.includes(emoji);
-        return (
-          <Pressable
-            key={emoji}
-            onPress={() => react(emoji)}
-            onLongPress={() => canShowReactors && setReactorsOpen(true)}
-            delayLongPress={280}
-            accessibilityHint="Long press to see who reacted"
-            style={[
-              styles.chip,
-              {
-                backgroundColor: mine ? theme.primaryContainer : theme.backgroundElement,
-                borderColor: mine ? theme.primary : 'transparent',
-              },
-            ]}
-          >
-            <ThemedText style={styles.emoji}>{emoji}</ThemedText>
-            <ThemedText
-              style={[styles.count, { color: mine ? theme.primaryDark : theme.textSecondary }]}
+    <View style={inlinePicker ? styles.inlineContainer : undefined}>
+      <View style={styles.row}>
+        {data.counts.slice(0, 4).map(({ emoji, count }) => {
+          const mine = data.mine.includes(emoji);
+          return (
+            <Pressable
+              key={emoji}
+              onPress={() => react(emoji)}
+              onLongPress={() => canShowReactors && setReactorsOpen(true)}
+              delayLongPress={280}
+              accessibilityHint="Long press to see who reacted"
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: mine
+                    ? theme.primaryContainer
+                    : theme.backgroundElement,
+                  borderColor: mine ? theme.primary : 'transparent',
+                },
+              ]}
             >
-              {count}
-            </ThemedText>
+              <ThemedText style={styles.emoji}>{emoji}</ThemedText>
+              <ThemedText
+                style={[
+                  styles.count,
+                  { color: mine ? theme.primaryDark : theme.textSecondary },
+                ]}
+              >
+                {count}
+              </ThemedText>
+            </Pressable>
+          );
+        })}
+        {!hideAddButton ? (
+          <Pressable
+            onPress={() => setPickerOpen(true)}
+            hitSlop={6}
+            accessibilityLabel="Add reaction"
+            style={
+              compact && !hasReactions
+                ? styles.compactAdd
+                : [styles.addBtn, { backgroundColor: theme.backgroundElement }]
+            }
+          >
+            <Ionicons
+              name="happy-outline"
+              size={14}
+              color={theme.textSecondary}
+            />
           </Pressable>
-        );
-      })}
-      <Pressable
-        onPress={() => setPickerOpen(true)}
-        hitSlop={6}
-        accessibilityLabel="Add reaction"
-        style={[styles.addBtn, { backgroundColor: theme.backgroundElement }]}
-      >
-        <Ionicons name="happy-outline" size={14} color={theme.textSecondary} />
-      </Pressable>
+        ) : null}
+      </View>
 
       {targetType && targetId ? (
         <ReactorsSheet
@@ -104,43 +125,106 @@ export function ReactionBar({
         />
       ) : null}
 
-      <Modal visible={pickerOpen} transparent animationType="fade" onRequestClose={() => setPickerOpen(false)}>
-        <Pressable style={styles.overlay} onPress={() => setPickerOpen(false)}>
-          <Pressable
-            style={[styles.picker, { backgroundColor: theme.background }, Shadows.nav]}
-            onPress={(event) => event.stopPropagation()}
+      {inlinePicker ? (
+        (pickerVisible ?? pickerOpen) ? (
+          <View
+            style={[
+              styles.inlinePicker,
+              {
+                backgroundColor: theme.chatSurface,
+                borderColor: theme.chatBorder,
+              },
+            ]}
           >
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.pickerTitle}>
-              React
-            </ThemedText>
-            <View style={styles.pickerRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
               {QUICK_EMOJIS.map((emoji) => (
                 <Pressable
                   key={emoji}
+                  accessibilityRole="button"
+                  accessibilityLabel={`React ${emoji}`}
+                  accessibilityState={{ selected: data.mine.includes(emoji) }}
                   onPress={() => {
                     react(emoji);
-                    setPickerOpen(false);
+                    closePicker();
                   }}
-                  style={[
-                    styles.pickerEmoji,
-                    data.mine.includes(emoji) && {
-                      backgroundColor: theme.primaryContainer,
+                  style={({ pressed }) => [
+                    styles.inlineEmoji,
+                    (data.mine.includes(emoji) || pressed) && {
+                      backgroundColor: theme.chatOutgoing,
                     },
                   ]}
                 >
-                  <ThemedText style={styles.pickerEmojiText}>{emoji}</ThemedText>
+                  <ThemedText style={styles.inlineEmojiText}>
+                    {emoji}
+                  </ThemedText>
                 </Pressable>
               ))}
-            </View>
+            </ScrollView>
+          </View>
+        ) : null
+      ) : (
+        <Modal
+          visible={pickerVisible ?? pickerOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={closePicker}
+        >
+          <Pressable style={styles.overlay} onPress={closePicker}>
+            <Pressable
+              style={[
+                styles.picker,
+                { backgroundColor: theme.background },
+                Shadows.nav,
+              ]}
+              onPress={(event) => event.stopPropagation()}
+            >
+              <ThemedText
+                type="smallBold"
+                themeColor="textSecondary"
+                style={styles.pickerTitle}
+              >
+                React
+              </ThemedText>
+              <View style={styles.pickerRow}>
+                {QUICK_EMOJIS.map((emoji) => (
+                  <Pressable
+                    key={emoji}
+                    onPress={() => {
+                      react(emoji);
+                      closePicker();
+                    }}
+                    style={[
+                      styles.pickerEmoji,
+                      data.mine.includes(emoji) && {
+                        backgroundColor: theme.primaryContainer,
+                      },
+                    ]}
+                  >
+                    <ThemedText style={styles.pickerEmojiText}>
+                      {emoji}
+                    </ThemedText>
+                  </Pressable>
+                ))}
+              </View>
+            </Pressable>
           </Pressable>
-        </Pressable>
-      </Modal>
+        </Modal>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, flexWrap: 'wrap' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    flexWrap: 'wrap',
+  },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -174,11 +258,39 @@ const styles = StyleSheet.create({
     minWidth: 260,
   },
   pickerTitle: { fontWeight: '700', letterSpacing: 0.3 },
-  pickerRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.one },
+  pickerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: Spacing.one,
+  },
   pickerEmoji: {
     paddingHorizontal: Spacing.one,
     paddingVertical: Spacing.one,
     borderRadius: Radius.md,
   },
   pickerEmojiText: { fontSize: 26 },
+  inlineContainer: { gap: 3, maxWidth: '100%' },
+  inlinePicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: 274,
+    maxWidth: '100%',
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 4,
+    marginTop: 2,
+    shadowColor: '#102A1D',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  inlineEmoji: {
+    width: 44,
+    height: 44,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineEmojiText: { fontSize: 23, lineHeight: 30 },
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle, Lock } from "lucide-react";
@@ -22,7 +22,16 @@ export default function ResetPasswordPage() {
 function ResetPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const token = searchParams.get("token");
+  const [fragmentToken, setFragmentToken] = useState<string | null | undefined>();
+  const readFragment = useRef(false);
+  useEffect(() => {
+    if (readFragment.current) return;
+    readFragment.current = true;
+    const secret = new URLSearchParams(window.location.hash.slice(1)).get("token");
+    queueMicrotask(() => setFragmentToken(secret));
+    if (secret) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+  const token = searchParams.get("token") ?? fragmentToken;
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -30,6 +39,9 @@ function ResetPasswordForm() {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  if (token === undefined) {
+    return <main className="mx-auto w-full max-w-md px-4 py-16" role="status">Opening reset link…</main>;
+  }
   if (!token) {
     return (
       <main className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">

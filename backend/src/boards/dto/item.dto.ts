@@ -66,6 +66,11 @@ export class CreateItemDto {
   placeId?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  placeCategory?: string | null;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   @Max(100_000)
@@ -160,6 +165,11 @@ export class UpdateItemDto {
   @IsString()
   @MaxLength(200)
   placeId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  placeCategory?: string | null;
 
   @IsOptional()
   @IsInt()

@@ -58,7 +58,7 @@ export class ReactionsController {
     };
 
     if (result.conversationId) {
-      this.chatGateway.broadcastReaction(result.conversationId, event);
+      await this.chatGateway.broadcastReaction(result.conversationId, event);
     } else if (result.boardId) {
       this.boardsGateway.broadcastReaction(result.boardId, event);
     }

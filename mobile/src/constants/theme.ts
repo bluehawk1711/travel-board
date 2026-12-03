@@ -44,6 +44,13 @@ export const Colors = {
     scrim: color('scrim', 'light'),
     overlay: 'rgba(25, 23, 22, 0.45)',
     danger: color('destructive', 'light'),
+    chatAccent: color('chatAccent', 'light'),
+    chatOnAccent: color('chatOnAccent', 'light'),
+    chatBackground: color('chatBackground', 'light'),
+    chatSurface: color('chatSurface', 'light'),
+    chatMuted: color('chatMuted', 'light'),
+    chatOutgoing: color('chatOutgoing', 'light'),
+    chatBorder: color('chatBorder', 'light'),
   },
   dark: {
     text: color('foreground', 'dark'),
@@ -65,6 +72,13 @@ export const Colors = {
     scrim: color('scrim', 'dark'),
     overlay: 'rgba(0, 0, 0, 0.5)',
     danger: color('destructive', 'dark'),
+    chatAccent: color('chatAccent', 'dark'),
+    chatOnAccent: color('chatOnAccent', 'dark'),
+    chatBackground: color('chatBackground', 'dark'),
+    chatSurface: color('chatSurface', 'dark'),
+    chatMuted: color('chatMuted', 'dark'),
+    chatOutgoing: color('chatOutgoing', 'dark'),
+    chatBorder: color('chatBorder', 'dark'),
   },
 } as const;
 

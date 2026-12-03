@@ -114,6 +114,44 @@ export const users = pgTable(
 );
 
 // ─────────────────────────────────────────────────────────────
+// board_categories  (admin-curated board/trip taxonomy)
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Trip themes shown as category chips on boards and the explore feed.
+ * Operators manage the list from the admin workspace; boards reference a
+ * category by ID so renaming a term updates every board (the taxonomy itself
+ * is live data, unlike per-item place snapshots).
+ */
+export const boardCategories = pgTable(
+  'board_categories',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    description: text('description'),
+    /** Optional lucide icon name rendered by clients. */
+    icon: text('icon'),
+    /** Optional chip tint (#rrggbb). */
+    color: text('color'),
+    displayOrder: integer('display_order').notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('board_categories_active_order_idx').on(
+      table.active,
+      table.displayOrder,
+    ),
+  ],
+);
+
+export type BoardCategory = typeof boardCategories.$inferSelect;
+export type NewBoardCategory = typeof boardCategories.$inferInsert;
+
+// ─────────────────────────────────────────────────────────────
 // boards
 // ─────────────────────────────────────────────────────────────
 
@@ -130,9 +168,19 @@ export const boards = pgTable(
     /** Free-form destination label, e.g. "Tokyo, Japan". */
     destination: text('destination'),
     boardType: boardTypeEnum('board_type').notNull().default('FREEFORM'),
+    /** Admin-curated taxonomy term (trip theme / board category). */
+    categoryId: uuid('category_id').references(() => boardCategories.id, {
+      onDelete: 'set null',
+    }),
     visibility: boardVisibilityEnum('visibility').notNull().default('PUBLIC'),
     startDate: date('start_date'),
     endDate: date('end_date'),
+    /**
+     * Set when the owner archives the trip. Archived boards keep all of their
+     * data and stay in the owner's workspace, but disappear from discovery and
+     * from public links (see `BoardsService.findOne`).
+     */
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -142,6 +190,7 @@ export const boards = pgTable(
   },
   (table) => [
     index('boards_owner_id_idx').on(table.ownerId),
+    index('boards_category_id_idx').on(table.categoryId),
     index('boards_visibility_created_idx').on(
       table.visibility,
       table.createdAt,
@@ -179,6 +228,37 @@ export const boardMembers = pgTable(
     index('board_members_user_id_idx').on(table.userId),
   ],
 );
+
+export const boardInviteRoleEnum = pgEnum('board_invite_role', [
+  'EDITOR',
+  'VIEWER',
+]);
+export const boardInvitations = pgTable(
+  'board_invitations',
+  {
+    boardId: uuid('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: boardInviteRoleEnum('role').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.boardId, table.email] })],
+);
+
+export const boardInvitationsRelations = relations(
+  boardInvitations,
+  ({ one }) => ({
+    board: one(boards, {
+      fields: [boardInvitations.boardId],
+      references: [boards.id],
+    }),
+  }),
+);
+export type BoardInvitation = typeof boardInvitations.$inferSelect;
+export type NewBoardInvitation = typeof boardInvitations.$inferInsert;
 
 // ─────────────────────────────────────────────────────────────
 // board_sections  (e.g. "Day 1", or freeform groups)
@@ -233,8 +313,9 @@ export const boardItems = pgTable(
       .notNull()
       .references(() => boardSections.id, { onDelete: 'cascade' }),
     type: boardItemTypeEnum('type').notNull(),
-    /** Google Places ID — null for NOTE / IMAGE / LINK items. */
+    /** Provider or catalog ID captured when the place is added. */
     placeId: text('place_id'),
+    placeCategory: text('place_category'),
     title: text('title').notNull(),
     description: text('description'),
     imageUrl: text('image_url'),
@@ -401,11 +482,23 @@ export const messages = pgTable(
       onDelete: 'set null',
     }),
     body: text('body').notNull(),
+    clientId: uuid('client_id'),
+    image: jsonb('image').$type<{
+      key: string;
+      contentType: string;
+      sha256: string;
+    }>(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (table) => [index('messages_conversation_id_idx').on(table.conversationId)],
+  (table) => [
+    index('messages_conversation_id_idx').on(table.conversationId),
+    uniqueIndex('messages_sender_client_id_idx').on(
+      table.senderId,
+      table.clientId,
+    ),
+  ],
 );
 
 // ─────────────────────────────────────────────────────────────
@@ -602,8 +695,19 @@ export const usersRelations = relations(users, ({ many }) => ({
   sentMessages: many(messages),
 }));
 
+export const boardCategoriesRelations = relations(
+  boardCategories,
+  ({ many }) => ({
+    boards: many(boards),
+  }),
+);
+
 export const boardsRelations = relations(boards, ({ one, many }) => ({
   owner: one(users, { fields: [boards.ownerId], references: [users.id] }),
+  category: one(boardCategories, {
+    fields: [boards.categoryId],
+    references: [boardCategories.id],
+  }),
   members: many(boardMembers),
   sections: many(boardSections),
   items: many(boardItems),

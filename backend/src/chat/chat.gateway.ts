@@ -1,4 +1,5 @@
 import {
+  HttpException,
   Inject,
   Injectable,
   Logger,
@@ -20,6 +21,7 @@ import { REDIS_CLIENT } from '../common/redis/redis.constants';
 import { createJwtSocketAuth, SocketData } from '../common/ws/jwt-socket-auth';
 import { ChatService, MessagePayload } from './chat.service';
 import { AuthService } from '../auth/auth.service';
+import { MESSAGES } from '../common/messages';
 
 /**
  * Shared realtime gateway — chat now, board co-editing next (plan.md §4.5).
@@ -70,25 +72,19 @@ export class ChatGateway
   async handleConnection(socket: Socket): Promise<void> {
     const userId = this.userId(socket);
     try {
-      // Join every conversation room the user is a member of.
-      const ids = await this.chatService.getUserConversationIds(userId);
-      for (const id of ids) {
-        await this.joinConversation(socket, id);
-      }
+      await socket.join(this.userRoom(userId));
       await this.chatService.setOnline(userId);
-    } catch (err) {
-      // Room auto-join is best-effort; explicit conversation:join re-checks
-      // membership anyway, and presence failures are logged not thrown.
-      this.logger.warn(
-        `socket room join failed for user ${userId}: ${(err as Error).message}`,
-      );
+    } catch {
+      this.logger.warn('Could not initialize chat presence.');
     }
   }
 
   async handleDisconnect(socket: Socket): Promise<void> {
     const userId = this.userId(socket);
     if (userId) {
-      await this.chatService.setOffline(userId);
+      if (!this.server.sockets.adapter.rooms.has(this.userRoom(userId))) {
+        await this.chatService.setOffline(userId);
+      }
     }
     this.sendLog.delete(socket.id);
   }
@@ -135,20 +131,25 @@ export class ChatGateway
   ): Promise<{ ok: boolean; message?: MessagePayload; error?: string }> {
     const userId = this.userId(socket);
     if (this.isFlooding(socket.id)) {
-      return { ok: false, error: 'Slow down — too many messages' };
+      return { ok: false, error: MESSAGES.CHAT.SEND_LIMIT };
     }
     try {
-      const message = await this.chatService.sendMessage(
+      const { message, recipients } = await this.chatService.sendMessage(
         userId,
         payload.conversationId,
         payload.body,
+        payload.clientId,
       );
-      this.server
-        .to(ChatService.room(payload.conversationId))
-        .emit('message:new', { ...message, clientId: payload.clientId });
+      this.broadcastMessage(message, recipients);
       return { ok: true, message };
     } catch (err) {
-      return { ok: false, error: (err as Error).message };
+      return {
+        ok: false,
+        error:
+          err instanceof HttpException
+            ? err.message
+            : MESSAGES.CHAT.SEND_FAILED,
+      };
     }
   }
 
@@ -163,10 +164,17 @@ export class ChatGateway
       if (!(await this.chatService.isMember(userId, payload.conversationId))) {
         return { ok: false };
       }
-      socket.to(ChatService.room(payload.conversationId)).emit('user:typing', {
-        conversationId: payload.conversationId,
-        userId,
-      });
+      const recipients = await this.chatService.getRecipientIds(
+        payload.conversationId,
+      );
+      this.emitToRecipients(
+        recipients.filter((id) => id !== userId),
+        'user:typing',
+        {
+          conversationId: payload.conversationId,
+          userId,
+        },
+      );
       return { ok: true };
     } catch {
       return { ok: false };
@@ -181,45 +189,71 @@ export class ChatGateway
   ): Promise<{ ok: boolean }> {
     const userId = this.userId(socket);
     try {
-      await this.chatService.markRead(
+      const { readThrough } = await this.chatService.markRead(
         userId,
         payload.conversationId,
         payload.lastMessageId,
       );
-      socket
-        .to(ChatService.room(payload.conversationId))
-        .emit('conversation:read', {
-          conversationId: payload.conversationId,
-          userId,
-          lastMessageId: payload.lastMessageId,
-        });
+      await this.broadcastRead(payload.conversationId, userId, readThrough);
       return { ok: true };
     } catch {
       return { ok: false };
     }
   }
 
+  async broadcastRead(
+    conversationId: string,
+    userId: string,
+    readThrough: number,
+  ) {
+    const recipients = await this.chatService.getRecipientIds(conversationId);
+    this.emitToRecipients(
+      recipients.filter((id) => id !== userId),
+      'conversation:read',
+      {
+        conversationId,
+        userId,
+        lastMessageId: readThrough,
+      },
+    );
+  }
+
   // ── Server → Client broadcasts (also used by REST fallbacks) ──
 
   /** Broadcast a persisted message (e.g. one sent via the REST fallback). */
-  broadcastMessage(message: MessagePayload): void {
-    this.server
-      .to(ChatService.room(message.conversationId))
-      .emit('message:new', message);
+  broadcastMessage(message: MessagePayload, recipients: string[]): void {
+    this.emitToRecipients(recipients, 'message:new', message);
   }
 
   /** Relay fresh reaction counts for a message to its conversation room. */
-  broadcastReaction(
+  async broadcastReaction(
     conversationId: string,
     payload: {
       targetType: 'BOARD' | 'ITEM' | 'COMMENT' | 'MESSAGE';
       targetId: string;
       counts: { emoji: string; count: number }[];
     },
-  ): void {
-    this.server
-      .to(ChatService.room(conversationId))
-      .emit('reaction:changed', payload);
+  ): Promise<void> {
+    this.emitToRecipients(
+      await this.chatService.getRecipientIds(conversationId),
+      'reaction:changed',
+      payload,
+    );
+  }
+
+  private userRoom(userId: string): string {
+    return `chat-user:${userId}`;
+  }
+
+  private emitToRecipients(
+    recipients: string[],
+    event: string,
+    payload: object,
+  ) {
+    if (recipients.length)
+      this.server
+        .to(recipients.map((id) => this.userRoom(id)))
+        .emit(event, payload);
   }
 
   // ── Helpers ───────────────────────────────────────────────

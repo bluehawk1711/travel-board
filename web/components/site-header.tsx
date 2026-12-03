@@ -9,6 +9,7 @@ import {
   Compass,
   LayoutGrid,
   LogOut,
+  MapPin,
   MessagesSquare,
   Rss,
   Search,
@@ -16,7 +17,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { clearTokens, notifyAuthChanged } from "@/lib/auth";
+import { logoutSession } from "@/lib/auth";
 import { queryKeys, useMe, useUnreadNotificationCount, useUserSearch } from "@/lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn, initials } from "@/lib/utils";
@@ -35,6 +36,7 @@ import { APP } from "@travel-board/shared";
 
 const NAV_LINKS = [
   { href: "/", label: "Explore", icon: Compass },
+  { href: "/places", label: "Places", icon: MapPin },
   { href: "/following", label: "Following", icon: Rss },
   { href: "/boards", label: "My Boards", icon: LayoutGrid },
   { href: "/chat", label: "Chat", icon: MessagesSquare },
@@ -49,6 +51,8 @@ export function SiteHeader() {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   const searchRef = useRef<HTMLFormElement>(null);
 
   const { data: searchData, isFetching: searchingUsers } =
@@ -102,16 +106,22 @@ export function SiteHeader() {
   };
 
   const signOut = async () => {
-    clearTokens();
-    notifyAuthChanged("logout");
-    // Drop every cached authed response so a different account starts clean.
-    queryClient.clear();
-    router.push("/");
+    setSigningOut(true);
+    setSignOutError(false);
+    try {
+      await logoutSession();
+      queryClient.clear();
+      router.push("/");
+    } catch {
+      setSignOutError(true);
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
     <header className="sticky top-0 z-50 border-b border-zinc-200 bg-white/90 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-4 px-4">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 sm:gap-4">
         <Link
           href="/"
           className="flex shrink-0 items-center gap-2 font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
@@ -126,7 +136,7 @@ export function SiteHeader() {
           {APP.namePlural}
         </Link>
 
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
           {NAV_LINKS.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
@@ -145,14 +155,14 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <form ref={searchRef} onSubmit={submitSearch} className="relative ml-auto flex-1 md:max-w-xs">
+        <form ref={searchRef} onSubmit={submitSearch} className="relative ml-auto min-w-0 flex-1 md:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onFocus={() => setSearchOpen(true)}
-            placeholder="Search destinations or boards…"
-            className="rounded-full pl-9"
+            placeholder="Search boards"
+              className="min-w-0 rounded-full pl-9"
             aria-label="Search boards"
           />
           {searchOpen && (
@@ -205,10 +215,6 @@ export function SiteHeader() {
                     type="submit"
                     size="sm"
                     className="flex-1 rounded-xl"
-                    onClick={() => {
-                      setSearchOpen(false);
-                      clearSearch();
-                    }}
                   >
                     Search boards
                   </Button>
@@ -286,11 +292,13 @@ export function SiteHeader() {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={() => void signOut()}
+                  disabled={signingOut}
+                  onSelect={(event) => { event.preventDefault(); void signOut(); }}
                   className="flex items-center gap-2 text-red-600 dark:text-red-400"
                 >
-                  <LogOut className="size-4" /> Sign out
+                  <LogOut className="size-4" /> {signingOut ? "Signing out…" : "Sign out"}
                 </DropdownMenuItem>
+                {signOutError && <p role="alert" className="px-2 py-1 text-xs text-destructive">Could not sign out. Try again.</p>}
               </DropdownMenuContent>
             </DropdownMenu>
             </>
@@ -304,7 +312,7 @@ export function SiteHeader() {
               >
                 <Link href="/login">Sign in</Link>
               </Button>
-              <Button asChild size="sm" className="rounded-full">
+              <Button asChild size="sm" className="hidden rounded-full min-[420px]:inline-flex">
                 <Link href="/signup">Join free</Link>
               </Button>
             </>
@@ -315,7 +323,7 @@ export function SiteHeader() {
       {/* Mobile nav row */}
       <nav
         aria-label="Mobile"
-        className="flex items-center justify-around border-t border-zinc-200 px-2 py-1 dark:border-zinc-800 md:hidden"
+        className="flex items-center justify-around border-t border-zinc-200 px-2 py-1 dark:border-zinc-800 lg:hidden"
       >
         {NAV_LINKS.map(({ href, label, icon: Icon }) => (
           <Link
@@ -323,7 +331,7 @@ export function SiteHeader() {
             href={href}
             aria-current={pathname === href ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center gap-0.5 rounded-lg px-3 py-1 text-[11px] font-medium",
+              "flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] font-medium sm:px-3",
               pathname === href
                 ? "text-emerald-600 dark:text-emerald-400"
                 : "text-zinc-500 dark:text-zinc-400",

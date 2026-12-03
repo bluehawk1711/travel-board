@@ -1,0 +1,35 @@
+{
+  "name": "@outcasts/places-api",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --import tsx --watch src/main.ts",
+    "build": "tsc",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "test": "tsx --test test/*.test.ts",
+    "import:places": "node --env-file-if-exists=.env --import tsx scripts/import-places.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file-if-exists=.env dist/migrate.js"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.2",
+    "fastify": "^5.6.2",
+    "lru-cache": "^11.2.2",
+    "pg": "^8.23.0"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-s3": "^3.1182.0",
+    "@electric-sql/pglite": "^0.6.1",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.10",
+    "entities": "^9.0.0",
+    "sharp": "^0.35.6",
+    "tsx": "^4.23.13",
+    "typescript": "^5.7.3"
+  },
+  "packageManager": "pnpm@11.5.0"
+}

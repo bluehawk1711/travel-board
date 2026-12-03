@@ -22,6 +22,10 @@ import {
   type BoardMember,
 } from "@/lib/api";
 import { fetchMyBoards, type MyBoard } from "@/lib/boards";
+import {
+  fetchBoardCategories,
+  type BoardCategory,
+} from "@/lib/taxonomy";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import type {
   AuthUser,
@@ -40,6 +44,7 @@ export const queryKeys = {
   me: ["me"] as const,
   mySettings: ["me", "settings"] as const,
   destinationOptions: ["explore", "destinations"] as const,
+  boardCategories: ["board-categories"] as const,
   userSearch: (q: string) => ["users", "search", q] as const,
   conversations: ["chat", "conversations"] as const,
   conversation: (id: string) => ["chat", "conversations", id] as const,
@@ -102,6 +107,18 @@ export function useDestinationOptions(): UseQueryResult<string[]> {
       }
       return [...seen];
     },
+    staleTime: 5 * 60_000,
+  });
+}
+
+/**
+ * Active board/trip taxonomy terms. Public and rarely changing, so a longer
+ * stale window keeps pickers and filters instant.
+ */
+export function useBoardCategories(): UseQueryResult<BoardCategory[]> {
+  return useQuery({
+    queryKey: queryKeys.boardCategories,
+    queryFn: fetchBoardCategories,
     staleTime: 5 * 60_000,
   });
 }

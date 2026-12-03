@@ -1,5 +1,5 @@
 /**
- * Outscout — shared brand & design tokens.
+ * Outcasts — shared brand & design tokens.
  *
  * Single source of truth for values that must stay in sync across the
  * NestJS API, the Next.js web app, and the Expo mobile app: app identity,
@@ -11,15 +11,15 @@
  */
 
 export const APP = {
-  name: 'Outscout',
+  name: 'Outcasts',
   /** Plural form used in marketing copy, headers and SEO titles. */
-  namePlural: 'Outscouts',
+  namePlural: 'Outcasts',
   tagline: 'Discover · Plan · Go Together',
   description:
-    'Outscout is a social travel planner: discover boards, plan trips together, and keep every place, reservation and day in one shareable itinerary.',
+    'Outcasts is a social travel planner: discover boards, plan trips together, and keep every place, reservation and day in one shareable itinerary.',
   /** Semantic version, mirrored in mobile/app.json and web/package.json. */
   version: '1.0.0',
-  companyName: 'Outscout',
+  companyName: 'Outcasts',
   supportEmail: 'support@outscout.app',
   urls: {
     web: 'https://outscout.app',
@@ -101,6 +101,14 @@ export const THEME = {
     success: { light: '#5F7A62', dark: '#9DB79B' },
     successForeground: { light: '#FFFFFF', dark: '#15240F' },
     successContainer: { light: '#E4EDE3', dark: '#1E2A1E' },
+    /** Messaging surfaces: calm neutrals with a clear green send action. */
+    chatAccent: { light: '#16764D', dark: '#8BD5AE' },
+    chatOnAccent: { light: '#FFFFFF', dark: '#102A1D' },
+    chatBackground: { light: '#F3F5F1', dark: '#101814' },
+    chatSurface: { light: '#FFFFFF', dark: '#1B2420' },
+    chatMuted: { light: '#F1F3F2', dark: '#28332D' },
+    chatOutgoing: { light: '#DEF1E3', dark: '#234535' },
+    chatBorder: { light: '#E8ECE9', dark: '#303D35' },
     /** Golden hour — ratings, bookmark saves, editor picks. */
     golden: { light: '#B98336', dark: '#E0B36B' },
     /** Deep sage-teal — maps, transit, AI assistant, info badges. */
@@ -232,6 +240,13 @@ export const UI_MESSAGES = {
   },
   /** Chat composer and trip-room copy. */
   CHAT: {
+    LOAD_FAILED: 'Couldn’t load your chats. Check your connection and try again.',
+    MESSAGES_FAILED: 'Couldn’t load these messages. Try again.',
+    SEND_FAILED: 'Message not sent. Your draft is saved below. Try again.',
+    START_FAILED: 'Couldn’t start this chat. Please try again.',
+    UNAVAILABLE: 'This conversation is no longer available to you.',
+    MESSAGE_TOO_LONG: 'Keep the message and board attachment under 2,000 characters.',
+    BOARDS_FAILED: 'Couldn’t load your boards. Try again.',
     MENTION_BOARD: 'Mention a board',
     MENTION_BOARD_TITLE: 'Mention a board',
     MENTION_EMPTY: 'You have no boards to mention yet',
@@ -324,6 +339,7 @@ export const UI_MESSAGES = {
     EDIT_ON_MOBILE: 'Editing this board happens in the mobile app.',
     /** Typed blocks (EDITOR_V2_PLAN.md Phase 4.1). */
     INVALID_TIME: 'Use a 24-hour time like 09:30',
+    INVALID_COORDINATES: 'Enter a latitude from −90 to 90 and a longitude from −180 to 180.',
     INVALID_AMOUNT: 'Enter an amount like 42.50',
     CHECKLIST_ITEM_PLACEHOLDER: 'Checklist item (e.g. book airport transfer)',
     ADD_CHECKLIST_ITEM: 'Add item',
@@ -340,7 +356,7 @@ export const UI_MESSAGES = {
     /** Manual place entry — a stop Google Places does not know about. */
     MANUAL_PLACE: 'Add manually',
     MANUAL_PLACE_ACTION: (name: string) => `Can't find it? Add "${name}" manually`,
-    MANUAL_PLACE_ACTIVE: 'Manual place — not linked to Google Places',
+    MANUAL_PLACE_ACTIVE: 'Manual place',
     /** Canvas add menu (EDITOR_V2_PLAN.md Phase 2). */
     CANVAS_ADD: 'Add to canvas',
     CANVAS_ADD_STOP: 'Add stop',

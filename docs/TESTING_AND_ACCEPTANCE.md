@@ -1,0 +1,17 @@
+# Testing and acceptance
+
+- Backend gates: `pnpm --dir backend lint`, `pnpm --dir backend build`, `pnpm --dir backend test`. HTTP tests use real controllers, pipes and guards with mocked services. Run the live HTTP smoke separately on disposable development data with `pnpm --dir backend test:api`. Its generated report belongs under ignored `tmp/`.
+- Web build: `pnpm --dir web build`. Browser acceptance uses Playwright with isolated owner/editor/viewer sessions, seeded real places and a test database. Run at 360, 390, 768, 1024, 1280 and 1440 px with keyboard and reduced motion.
+- Run `pnpm --dir web test:e2e` against disposable services with `OUTCASTS_E2E_WEB_URL` and `OUTCASTS_E2E_API_URL`. For a system Chromium, set `OUTCASTS_E2E_CHROMIUM`. The suite creates accounts and boards in the target database. Seed the local catalog before running the Places test. Traces are written to ignored `tmp/playwright`.
+- Auth: register, login, profile/avatar, refresh, reset email delivery and logout. Verify provider OAuth, blocked/revoked sessions, and account deletion separately.
+- Boards: create a private board with dates, add a day, place and note, edit, drag/reorder, move, and reload. Test canvas create/drag/pan/zoom/edit and persisted geometry. Verify old typed block metadata round-trips.
+- Collaboration: invite an editor, open two sessions, create/reorder and observe the other session. Disconnect/rejoin and compare against authoritative REST. Verify a Viewer is denied writes and a removed member loses private access.
+- Discovery: publish then find a board, like/save and open share route. Verify private boards never appear to anonymous users. Copy an item to a specific day without altering the source.
+- Chat: direct, group and board messages, pagination, two-session live receive, persistent history, reconnect, retries, attachments and denied non-member reads/writes.
+- Places: import at least 50 real geolocated rows with attributed working images, test partial and typo matching, geography/category filters and map selection. Disconnect the catalog and reopen the board snapshot.
+- Admin: create a city/category, publish and update coordinates for a place, observe cache invalidation and the audit event. Verify non-admin denial.
+- Capacitor and Expo: install actual builds, login, browse, edit itinerary, search place and send a message. Verify Android back, safe area, keyboard and reconnection.
+
+Use a local or staging environment with explicit provider configuration. Collect test timestamp, build revision and route/device evidence. Measure endpoint server processing separately from internet delay and cold start. Benchmark repeated cached requests and uncached autocomplete under light concurrency with dataset size and percentile distribution recorded. Initial objectives are ~20 ms cached and ~100 ms uncached autocomplete. Record actual Core Web Vitals and device interaction measurements after the relevant features land.
+
+Mark a workflow verified only after its UI, authorization, persistence, empty/loading/error states, responsiveness and repeatable tests are demonstrated. Existing mocked HTTP checks verify controller contracts. They do not establish production service integration.

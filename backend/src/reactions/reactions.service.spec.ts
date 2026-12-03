@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { BoardsService } from '../boards/boards.service';
+import { ChatService } from '../chat/chat.service';
 import { PG_CONNECTION } from '../db/dbProvider';
 import { ReactionsService } from './reactions.service';
 
@@ -15,7 +16,6 @@ describe('ReactionsService', () => {
     query: {
       reactions: { findFirst: jest.fn() },
       messages: { findFirst: jest.fn() },
-      conversationMembers: { findFirst: jest.fn() },
       boardItems: { findFirst: jest.fn() },
       comments: { findFirst: jest.fn() },
     },
@@ -27,6 +27,7 @@ describe('ReactionsService', () => {
   const mockBoardsService = {
     canView: jest.fn().mockResolvedValue(true),
   };
+  const mockChatService = { isMember: jest.fn() };
 
   const user = {
     id: 'user-1',
@@ -56,6 +57,7 @@ describe('ReactionsService', () => {
         ReactionsService,
         { provide: PG_CONNECTION, useValue: mockDb },
         { provide: BoardsService, useValue: mockBoardsService },
+        { provide: ChatService, useValue: mockChatService },
       ],
     }).compile();
 
@@ -144,7 +146,7 @@ describe('ReactionsService', () => {
     mockDb.query.messages.findFirst.mockResolvedValue({
       conversationId: 'conv-1',
     });
-    mockDb.query.conversationMembers.findFirst.mockResolvedValue(null);
+    mockChatService.isMember.mockResolvedValue(false);
 
     await expect(
       service.toggle(user, {

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 /**
@@ -12,7 +13,8 @@ import { create } from 'zustand';
 
 /** Compile-time default — what the app was built with. */
 export const BUILD_DEFAULT_API_URL =
-  process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
+  normalizeApiUrl(process.env.EXPO_PUBLIC_API_URL ?? '') ??
+  (Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000');
 
 const OVERRIDE_KEY = 'settings.apiUrl';
 

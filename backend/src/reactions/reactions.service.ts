@@ -9,16 +9,10 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
-import {
-  boardItems,
-  comments,
-  conversationMembers,
-  messages,
-  reactions,
-  users,
-} from '../db/schema';
+import { boardItems, comments, messages, reactions, users } from '../db/schema';
 import { MESSAGES } from '../common/messages';
 import { BoardsService } from '../boards/boards.service';
+import { ChatService } from '../chat/chat.service';
 import type { AuthUser } from '../auth/auth.service';
 import type { ReactionTarget, ToggleReactionDto } from './dto/reaction.dto';
 
@@ -56,6 +50,7 @@ export class ReactionsService {
   constructor(
     @Inject(PG_CONNECTION) private readonly db: NodePgDatabase<typeof schema>,
     private readonly boardsService: BoardsService,
+    private readonly chatService: ChatService,
   ) {}
 
   /**
@@ -236,14 +231,7 @@ export class ReactionsService {
       if (!message) {
         throw new NotFoundException(MESSAGES.REACTIONS.TARGET_NOT_FOUND);
       }
-      const member = await this.db.query.conversationMembers.findFirst({
-        columns: { conversationId: true },
-        where: and(
-          eq(conversationMembers.conversationId, message.conversationId),
-          eq(conversationMembers.userId, userId),
-        ),
-      });
-      if (!member) {
+      if (!(await this.chatService.isMember(userId, message.conversationId))) {
         throw new ForbiddenException(MESSAGES.REACTIONS.NO_ACCESS);
       }
       return { conversationId: message.conversationId };

@@ -1,11 +1,25 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { isUUID } from 'class-validator';
+import { createHash } from 'node:crypto';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Redis } from '@upstash/redis';
 import { PG_CONNECTION } from '../db/dbProvider';
@@ -22,9 +36,21 @@ import { REDIS_CLIENT } from '../common/redis/redis.constants';
 import { MESSAGES } from '../common/messages';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateConversationDto } from './dto/create-conversation.dto';
+import { ChatImagesService } from './chat-images.service';
+import { validateImageFile } from '../uploads/image-file';
 
 const ROOM_PREFIX = 'conv:';
 const PRESENCE_TTL_SECONDS = 120;
+const messageFields = {
+  id: messages.id,
+  conversationId: messages.conversationId,
+  senderId: messages.senderId,
+  senderName: users.name,
+  senderAvatarUrl: users.avatarUrl,
+  body: messages.body,
+  createdAt: messages.createdAt,
+  hasImage: sql<boolean>`${messages.image} is not null`,
+};
 
 /** Shape broadcast over sockets and returned by the REST API. */
 export interface MessagePayload {
@@ -34,6 +60,7 @@ export interface MessagePayload {
   senderName: string;
   senderAvatarUrl: string | null;
   body: string;
+  hasImage: boolean;
   createdAt: Date;
 }
 
@@ -55,6 +82,7 @@ export class ChatService {
     @Inject(PG_CONNECTION) private readonly db: NodePgDatabase<typeof schema>,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly notifications: NotificationsService,
+    private readonly images: ChatImagesService,
   ) {}
 
   static room(conversationId: string): string {
@@ -64,14 +92,8 @@ export class ChatService {
   // ── Conversation listing & detail ─────────────────────────
 
   async listConversations(userId: string): Promise<ConversationSummary[]> {
-    const memberRows = await this.db
-      .select({ conversationId: conversationMembers.conversationId })
-      .from(conversationMembers)
-      .where(eq(conversationMembers.userId, userId));
-    if (memberRows.length === 0) {
-      return [];
-    }
-    const convIds = memberRows.map((r) => r.conversationId);
+    const convIds = await this.getUserConversationIds(userId);
+    if (convIds.length === 0) return [];
     const convs = await this.db
       .select()
       .from(conversations)
@@ -131,9 +153,8 @@ export class ChatService {
         name: users.name,
         avatarUrl: users.avatarUrl,
       })
-      .from(conversationMembers)
-      .innerJoin(users, eq(conversationMembers.userId, users.id))
-      .where(eq(conversationMembers.conversationId, conversationId));
+      .from(users)
+      .where(inArray(users.id, await this.getRecipientIds(conversationId)));
     return { ...conv, members: memberRows };
   }
 
@@ -151,12 +172,19 @@ export class ChatService {
       throw new NotFoundException(MESSAGES.CHAT.USER_NOT_FOUND);
     }
 
-    const existing = await this.findDirectConversation(userId, otherUserId);
-    if (existing) {
-      return this.getConversationDetail(userId, existing.id);
-    }
-
     const conv = await this.db.transaction(async (tx) => {
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(inArray(users.id, [userId, otherUserId]))
+        .orderBy(users.id)
+        .for('update');
+      const existing = await this.findDirectConversation(
+        tx,
+        userId,
+        otherUserId,
+      );
+      if (existing) return existing;
       const [created] = await tx
         .insert(conversations)
         .values({ type: 'DIRECT', createdBy: userId })
@@ -284,15 +312,7 @@ export class ChatService {
     }
 
     const rows = await this.db
-      .select({
-        id: messages.id,
-        conversationId: messages.conversationId,
-        senderId: messages.senderId,
-        senderName: users.name,
-        senderAvatarUrl: users.avatarUrl,
-        body: messages.body,
-        createdAt: messages.createdAt,
-      })
+      .select(messageFields)
       .from(messages)
       .innerJoin(users, eq(messages.senderId, users.id))
       .where(and(...conditions))
@@ -313,53 +333,122 @@ export class ChatService {
     userId: string,
     conversationId: string,
     body: string,
-  ): Promise<MessagePayload> {
+    clientId?: string,
+    file?: Express.Multer.File,
+  ) {
+    if (
+      typeof body !== 'string' ||
+      body.length > 2000 ||
+      (file && !clientId) ||
+      (clientId !== undefined && !isUUID(clientId, '4'))
+    ) {
+      throw new BadRequestException(MESSAGES.CHAT.INVALID_MESSAGE);
+    }
     await this.assertMember(userId, conversationId);
     const trimmed = body.trim();
-    if (!trimmed) {
+    if (!trimmed && !file) {
       throw new BadRequestException(MESSAGES.CHAT.EMPTY_MESSAGE);
     }
+    const validated = file && (await validateImageFile(file));
+    const image = validated && {
+      key: `chat/${conversationId}/${userId}/${clientId}.${validated.extension}`,
+      contentType: validated.contentType,
+      sha256: createHash('sha256').update(validated.bytes).digest('hex'),
+    };
 
-    const [message] = await this.db
-      .insert(messages)
-      .values({ conversationId, senderId: userId, body: trimmed })
-      .returning();
-    await this.db
-      .update(conversations)
-      .set({ updatedAt: new Date() })
-      .where(eq(conversations.id, conversationId));
+    const { message, created } = await this.db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(messages)
+        .values({
+          conversationId,
+          senderId: userId,
+          body: trimmed,
+          clientId,
+          image,
+        })
+        .onConflictDoNothing({ target: [messages.senderId, messages.clientId] })
+        .returning();
+      if (inserted) {
+        if (image && validated)
+          await this.images.write(
+            image.key,
+            validated.bytes,
+            image.contentType,
+          );
+        await tx
+          .update(conversations)
+          .set({ updatedAt: new Date() })
+          .where(eq(conversations.id, conversationId));
+        return { message: inserted, created: true };
+      }
+      const existing =
+        clientId &&
+        (await tx.query.messages.findFirst({
+          where: and(
+            eq(messages.senderId, userId),
+            eq(messages.clientId, clientId),
+          ),
+        }));
+      if (
+        !existing ||
+        existing.conversationId !== conversationId ||
+        existing.body !== trimmed ||
+        existing.image?.sha256 !== image?.sha256
+      ) {
+        throw new ConflictException(MESSAGES.CHAT.CLIENT_ID_CONFLICT);
+      }
+      return { message: existing, created: false };
+    });
 
     const sender = await this.db.query.users.findFirst({
       columns: { id: true, name: true, avatarUrl: true },
       where: eq(users.id, userId),
     });
 
-    const memberRows = await this.db
-      .select({ userId: conversationMembers.userId })
-      .from(conversationMembers)
-      .where(eq(conversationMembers.conversationId, conversationId));
-    this.notifications.notifyMany(
-      memberRows.map((r) => r.userId),
-      {
+    const recipients = created
+      ? await this.getRecipientIds(conversationId)
+      : [];
+    if (recipients.length)
+      this.notifications.notifyMany(recipients, {
         type: 'NEW_CHAT_MESSAGE',
         actorId: userId,
         targetType: 'CONVERSATION',
         targetId: conversationId,
         metadata: {
           actorName: sender?.name ?? 'Someone',
-          excerpt: trimmed.slice(0, 80),
+          excerpt: trimmed.slice(0, 80) || MESSAGES.CHAT.IMAGE_NOTIFICATION,
         },
-      },
-    );
+      });
 
-    return {
+    const payload: MessagePayload = {
       id: message.id,
       conversationId,
       senderId: userId,
       senderName: sender?.name ?? 'Unknown',
       senderAvatarUrl: sender?.avatarUrl ?? null,
       body: trimmed,
+      hasImage: Boolean(message.image),
       createdAt: message.createdAt,
+    };
+    return { message: payload, recipients, created };
+  }
+
+  async openImage(userId: string, conversationId: string, messageId: number) {
+    await this.assertMember(userId, conversationId);
+    if (!Number.isSafeInteger(messageId) || messageId < 1) {
+      throw new NotFoundException(MESSAGES.CHAT.IMAGE_NOT_FOUND);
+    }
+    const row = await this.db.query.messages.findFirst({
+      columns: { image: true },
+      where: and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.id, messageId),
+      ),
+    });
+    if (!row?.image) throw new NotFoundException(MESSAGES.CHAT.IMAGE_NOT_FOUND);
+    return {
+      stream: await this.images.open(row.image.key),
+      contentType: row.image.contentType,
     };
   }
 
@@ -369,16 +458,31 @@ export class ChatService {
     lastMessageId: number,
   ) {
     await this.assertMember(userId, conversationId);
-    await this.db
+    if (!Number.isSafeInteger(lastMessageId) || lastMessageId < 1) {
+      throw new BadRequestException(MESSAGES.CHAT.INVALID_READ_POSITION);
+    }
+    const matchingMessage = await this.db.query.messages.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(messages.id, lastMessageId),
+        eq(messages.conversationId, conversationId),
+      ),
+    });
+    if (!matchingMessage)
+      throw new BadRequestException(MESSAGES.CHAT.INVALID_READ_POSITION);
+    const [updated] = await this.db
       .update(conversationMembers)
-      .set({ lastReadMessageId: lastMessageId })
+      .set({
+        lastReadMessageId: sql`greatest(${conversationMembers.lastReadMessageId}, ${lastMessageId})`,
+      })
       .where(
         and(
           eq(conversationMembers.conversationId, conversationId),
           eq(conversationMembers.userId, userId),
         ),
-      );
-    return { readThrough: lastMessageId };
+      )
+      .returning({ readThrough: conversationMembers.lastReadMessageId });
+    return { readThrough: updated?.readThrough ?? lastMessageId };
   }
 
   // ── Presence ──────────────────────────────────────────────
@@ -409,22 +513,58 @@ export class ChatService {
   // ── Membership helpers (used by the gateway) ──────────────
 
   async isMember(userId: string, conversationId: string): Promise<boolean> {
-    const row = await this.db.query.conversationMembers.findFirst({
-      columns: { conversationId: true },
-      where: and(
-        eq(conversationMembers.conversationId, conversationId),
-        eq(conversationMembers.userId, userId),
-      ),
-    });
+    if (!isUUID(conversationId)) return false;
+    const [row] = await this.accessibleMemberships()
+      .where(
+        and(
+          this.conversationAccess(),
+          eq(conversationMembers.conversationId, conversationId),
+          eq(conversationMembers.userId, userId),
+        ),
+      )
+      .limit(1);
     return Boolean(row);
   }
 
   async getUserConversationIds(userId: string): Promise<string[]> {
-    const rows = await this.db
-      .select({ conversationId: conversationMembers.conversationId })
-      .from(conversationMembers)
-      .where(eq(conversationMembers.userId, userId));
+    const rows = await this.accessibleMemberships().where(
+      and(this.conversationAccess(), eq(conversationMembers.userId, userId)),
+    );
     return rows.map((r) => r.conversationId);
+  }
+
+  async getRecipientIds(conversationId: string): Promise<string[]> {
+    const rows = await this.accessibleMemberships().where(
+      and(
+        this.conversationAccess(),
+        eq(conversationMembers.conversationId, conversationId),
+      ),
+    );
+    return rows.map((r) => r.userId);
+  }
+
+  private accessibleMemberships() {
+    return this.db
+      .select({
+        conversationId: conversationMembers.conversationId,
+        userId: conversationMembers.userId,
+      })
+      .from(conversationMembers)
+      .innerJoin(
+        conversations,
+        eq(conversations.id, conversationMembers.conversationId),
+      )
+      .leftJoin(boards, eq(boards.id, conversations.boardId));
+  }
+
+  private conversationAccess() {
+    return or(
+      ne(conversations.type, 'BOARD'),
+      // Archived boards count as retired: only their members keep chat access.
+      and(eq(boards.visibility, 'PUBLIC'), isNull(boards.archivedAt)),
+      eq(boards.ownerId, conversationMembers.userId),
+      sql`exists (select 1 from ${boardMembers} where ${boardMembers.boardId} = ${conversations.boardId} and ${boardMembers.userId} = ${conversationMembers.userId})`,
+    );
   }
 
   // ── Private helpers ───────────────────────────────────────
@@ -435,33 +575,32 @@ export class ChatService {
     }
   }
 
-  private async findDirectConversation(userId: string, otherUserId: string) {
-    const mine = await this.db
+  private async findDirectConversation(
+    db: Pick<NodePgDatabase<typeof schema>, 'select'>,
+    userId: string,
+    otherUserId: string,
+  ) {
+    const mine = db
       .select({ conversationId: conversationMembers.conversationId })
       .from(conversationMembers)
       .where(eq(conversationMembers.userId, userId));
-    if (mine.length === 0) {
-      return null;
-    }
-    const ids = mine.map((r) => r.conversationId);
-    const theirs = await this.db
-      .select({ conversationId: conversationMembers.conversationId })
-      .from(conversationMembers)
+    const [direct] = await db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .innerJoin(
+        conversationMembers,
+        eq(conversationMembers.conversationId, conversations.id),
+      )
       .where(
         and(
+          eq(conversations.type, 'DIRECT'),
           eq(conversationMembers.userId, otherUserId),
-          inArray(conversationMembers.conversationId, ids),
+          inArray(conversationMembers.conversationId, mine),
         ),
-      );
-    if (theirs.length === 0) {
-      return null;
-    }
-    return this.db.query.conversations.findFirst({
-      where: and(
-        eq(conversations.id, theirs[0].conversationId),
-        eq(conversations.type, 'DIRECT'),
-      ),
-    });
+      )
+      .orderBy(conversations.createdAt, conversations.id)
+      .limit(1);
+    return direct;
   }
 
   private async lastMessagePerConversation(convIds: string[]) {
@@ -469,20 +608,11 @@ export class ChatService {
       return [];
     }
     return this.db
-      .select({
-        id: messages.id,
-        conversationId: messages.conversationId,
-        senderId: messages.senderId,
-        senderName: users.name,
-        senderAvatarUrl: users.avatarUrl,
-        body: messages.body,
-        createdAt: messages.createdAt,
-      })
+      .selectDistinctOn([messages.conversationId], messageFields)
       .from(messages)
       .innerJoin(users, eq(messages.senderId, users.id))
       .where(inArray(messages.conversationId, convIds))
-      .orderBy(desc(messages.id))
-      .limit(50); // enough to compute per-conversation latest in JS
+      .orderBy(messages.conversationId, desc(messages.id));
   }
 
   private async unreadCounts(userId: string, convIds: string[]) {
@@ -505,6 +635,7 @@ export class ChatService {
       .where(
         and(
           inArray(messages.conversationId, convIds),
+          ne(messages.senderId, userId),
           or(
             isNull(conversationMembers.lastReadMessageId),
             gt(messages.id, conversationMembers.lastReadMessageId),
@@ -527,6 +658,16 @@ export class ChatService {
       })
       .from(conversationMembers)
       .innerJoin(users, eq(conversationMembers.userId, users.id))
-      .where(inArray(conversationMembers.conversationId, convIds));
+      .innerJoin(
+        conversations,
+        eq(conversations.id, conversationMembers.conversationId),
+      )
+      .leftJoin(boards, eq(boards.id, conversations.boardId))
+      .where(
+        and(
+          this.conversationAccess(),
+          inArray(conversationMembers.conversationId, convIds),
+        ),
+      );
   }
 }

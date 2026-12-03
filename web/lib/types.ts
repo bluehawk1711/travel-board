@@ -8,6 +8,14 @@ export interface FeedItem {
   itemCount: number;
   likeCount: number;
   saveCount: number;
+  /** Admin-curated trip theme, when assigned. */
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string | null;
+    color: string | null;
+  } | null;
   owner: { id: string; name: string; avatarUrl: string | null };
   createdAt: string;
   /** Trip window (nullable) — lets clients filter itineraries by date range. */
@@ -61,6 +69,13 @@ export interface UserBoardFeedItem {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: string;
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string | null;
+    color: string | null;
+  } | null;
   itemCount: number;
   likeCount: number;
   saveCount: number;

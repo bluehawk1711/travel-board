@@ -41,6 +41,7 @@ function fromFeedItem(item: FeedItem, index: number): BoardCardModel {
     coverImageUrl: item.coverImageUrl,
     title: item.title,
     destination: item.destination,
+    badge: item.category?.name ?? null,
     durationLabel: durationLabel(item),
     owner: { name: item.owner.name, avatarUrl: item.owner.avatarUrl },
     likeCount: item.likeCount,
@@ -94,10 +95,18 @@ export default function HomeScreen() {
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<Scope>('foryou');
   const [search, setSearch] = useState('');
+  /** Selected trip theme slug for explore scopes (server-side filter). */
+  const [themeFilter, setThemeFilter] = useState<string | null>(null);
   /** Optimistic save state per card, so the bookmark flips before the round-trip. */
   const [saveOverrides, setSaveOverrides] = useState<Record<string, boolean>>({});
 
   const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
+  const categoriesQuery = useQuery({
+    queryKey: queryKeys.boardCategories(),
+    queryFn: ({ signal }) => api.getBoardCategories(signal),
+    staleTime: 5 * 60_000,
+  });
+  const categories = categoriesQuery.data ?? [];
   const savedQuery = useQuery({
     queryKey: queryKeys.savedBoards(),
     queryFn: api.getSavedBoards,
@@ -136,7 +145,7 @@ export default function HomeScreen() {
   const firstName = (meQuery.data?.user.name ?? '').split(' ')[0] || 'traveler';
 
   const feedQuery = useInfiniteQuery({
-    queryKey: queryKeys.home(scope, search),
+    queryKey: queryKeys.home(scope, search, themeFilter ?? ''),
     queryFn: ({ pageParam }): Promise<{ items: FeedItem[]; hasMore: boolean }> => {
       const offset = (pageParam as number) ?? 0;
       if (scope === 'mine') {
@@ -145,7 +154,13 @@ export default function HomeScreen() {
       if (scope === 'following') {
         return api.getFollowingFeed(PAGE_SIZE, offset);
       }
-      return api.getExplore(scope === 'trending' ? 'trending' : 'newest', PAGE_SIZE, offset, search || undefined);
+      return api.getExplore(
+        scope === 'trending' ? 'trending' : 'newest',
+        PAGE_SIZE,
+        offset,
+        search || undefined,
+        themeFilter ?? undefined,
+      );
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) =>
@@ -247,6 +262,26 @@ export default function HomeScreen() {
             />
           </View>
 
+          <Pressable
+            onPress={() => router.push('/search')}
+            accessibilityRole="button"
+            accessibilityLabel="Search travelers"
+            style={({ pressed }) => [
+              styles.peopleSearch,
+              { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={[styles.peopleSearchIcon, { backgroundColor: theme.primaryContainer }]}>
+              <Ionicons name="people-outline" size={17} color={theme.primaryDark} />
+            </View>
+            <View style={styles.peopleSearchCopy}>
+              <ThemedText type="smallBold">Find travelers</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">Open profiles and start a chat</ThemedText>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color={theme.textSecondary} />
+          </Pressable>
+
           {/* Filter chips */}
           <ScrollView
             horizontal
@@ -258,6 +293,30 @@ export default function HomeScreen() {
             <Chip label="Following" active={scope === 'following'} onPress={() => setScope('following')} />
             <Chip label="My Boards" active={scope === 'mine'} onPress={() => setScope('mine')} />
           </ScrollView>
+
+          {/* Trip themes — filter the public board catalog. */}
+          {categories.length > 0 &&
+          (scope === 'foryou' || scope === 'trending') ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chips}
+            >
+              <Chip
+                label="All themes"
+                active={themeFilter === null}
+                onPress={() => setThemeFilter(null)}
+              />
+              {categories.map((category) => (
+                <Chip
+                  key={category.id}
+                  label={category.name}
+                  active={themeFilter === category.slug}
+                  onPress={() => setThemeFilter(category.slug)}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
 
           {/* Masonry feed */}
           {feedQuery.isError ? (
@@ -353,6 +412,18 @@ const styles = StyleSheet.create({
     marginTop: Spacing.three,
   },
   searchInput: { flex: 1, fontSize: 15, height: '100%' },
+  peopleSearch: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+    paddingHorizontal: Spacing.two,
+    borderWidth: 1,
+    borderRadius: Radius.lg,
+  },
+  peopleSearchIcon: { width: 36, height: 36, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
+  peopleSearchCopy: { flex: 1, gap: 2 },
   chips: { gap: Spacing.two, paddingVertical: Spacing.three },
   promo: {
     borderRadius: Radius.xl,

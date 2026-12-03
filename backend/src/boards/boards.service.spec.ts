@@ -19,6 +19,7 @@ describe('BoardsService', () => {
       boardSections: { findFirst: jest.fn() },
       boardItems: { findFirst: jest.fn(), findMany: jest.fn() },
       boardSaves: { findFirst: jest.fn() },
+      boardCategories: { findFirst: jest.fn(), findMany: jest.fn() },
     },
     select: jest.fn(),
     insert: jest.fn(),
@@ -112,6 +113,28 @@ describe('BoardsService', () => {
       const result = await service.findOne('board-1');
       expect(result.id).toBe('board-1');
       expect(result.title).toBe('Test Board');
+    });
+  });
+
+  describe('taxonomy', () => {
+    const user = {
+      id: 'owner-1',
+      email: 'test@test.com',
+      name: 'Test',
+      bio: null,
+      avatarUrl: null,
+    };
+
+    it('rejects an unknown or inactive category on update', async () => {
+      mockDb.query.boards.findFirst.mockResolvedValue({ ownerId: 'owner-1' });
+      mockDb.query.boardCategories.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.update('board-1', user, {
+          categoryId: '55555555-5555-4555-8555-555555555555',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockDb.update).not.toHaveBeenCalled();
     });
   });
 

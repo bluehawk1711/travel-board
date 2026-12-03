@@ -159,9 +159,11 @@ export default function EditBoardScreen() {
               description: board.description ?? '',
               visibility: board.visibility,
               boardType: board.boardType,
+              categoryId: board.category?.id ?? null,
               startDate: toDateInput(board.startDate),
               endDate: toDateInput(board.endDate),
               coverImageUrl: board.coverImageUrl ?? undefined,
+              archived: Boolean(board.archivedAt),
             }}
             submitLabel="Save changes"
             onSubmit={submit}

@@ -7,7 +7,6 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -60,10 +59,9 @@ export function FloatingActionMenu({
   const toggle = () => {
     if (!hasActions) return;
     const next = open.value === 1 ? 0 : 1;
-    open.value = withSpring(next, {
-      damping: 18,
-      stiffness: 220,
-      mass: 0.7,
+    open.value = withTiming(next, {
+      duration: 170,
+      easing: Easing.out(Easing.cubic),
     });
     setIsOpen(next === 1);
   };
@@ -157,9 +155,9 @@ function ActionRow({
       {
         translateY: withDelay(
           delay,
-          withSpring(interpolate(open.value, [0, 1], [24, 0]), {
-            damping: 18,
-            stiffness: 240,
+          withTiming(interpolate(open.value, [0, 1], [18, 0]), {
+            duration: 170,
+            easing: Easing.out(Easing.cubic),
           }),
         ),
       },

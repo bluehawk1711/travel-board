@@ -34,6 +34,7 @@ describe('AuthService', () => {
 
   const mockMailService = {
     sendPasswordResetEmail: jest.fn(),
+    sendWelcomeEmail: jest.fn().mockResolvedValue(false),
   };
 
   beforeEach(async () => {

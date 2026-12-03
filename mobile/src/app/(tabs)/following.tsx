@@ -22,7 +22,9 @@ function toCardModel(item: FeedItem): BoardCardModel {
     coverImageUrl: item.coverImageUrl,
     title: item.title,
     destination: item.destination,
-    badge: item.boardType === 'ITINERARY' ? 'Itinerary' : null,
+    badge:
+      item.category?.name ??
+      (item.boardType === 'ITINERARY' ? 'Itinerary' : null),
     meta: `${item.itemCount} ${item.itemCount === 1 ? 'item' : 'items'} · ♥ ${item.likeCount} · ★ ${item.saveCount}`,
   };
 }

@@ -160,6 +160,7 @@ export function UserProfileView({
     coverImageUrl: board.coverImageUrl,
     destination: board.destination,
     boardType: board.boardType,
+    category: board.category,
     itemCount: board.itemCount,
     likeCount: board.likeCount,
     saveCount: board.saveCount,

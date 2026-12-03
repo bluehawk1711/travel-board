@@ -10,7 +10,7 @@ export class AppController {
 
   /** Public health/liveness check. */
   @Public()
-  @Get()
+  @Get(['', 'health'])
   getHello(): string {
     return this.appService.getHello();
   }

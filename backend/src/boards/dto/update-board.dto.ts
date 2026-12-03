@@ -1,9 +1,11 @@
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
 } from 'class-validator';
 
@@ -28,6 +30,11 @@ export class UpdateBoardDto {
   @IsEnum(['ITINERARY', 'FREEFORM'])
   boardType?: 'ITINERARY' | 'FREEFORM';
 
+  /** Send null to clear the board's trip theme. */
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string | null;
+
   @IsOptional()
   @IsEnum(['PUBLIC', 'PRIVATE'])
   visibility?: 'PUBLIC' | 'PRIVATE';
@@ -44,4 +51,9 @@ export class UpdateBoardDto {
   @IsString()
   @MaxLength(500)
   coverImageUrl?: string;
+
+  /** Archive (true) or restore (false) the board. */
+  @IsOptional()
+  @IsBoolean()
+  archived?: boolean;
 }

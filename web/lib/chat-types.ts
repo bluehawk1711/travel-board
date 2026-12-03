@@ -7,6 +7,7 @@ export interface ChatMessage {
   senderName: string;
   senderAvatarUrl: string | null;
   body: string;
+  hasImage?: boolean;
   createdAt: string;
 }
 
@@ -61,13 +62,24 @@ export function conversationTitle(
   if (conversation.type === "BOARD") {
     return "Board chat";
   }
-  return conversation.members
-    .filter((m) => m.userId !== meId)
-    .map((m) => m.name)
-    .slice(0, 3)
-    .join(", ") || "Group chat";
+  return (
+    conversation.members
+      .filter((m) => m.userId !== meId)
+      .map((m) => m.name)
+      .slice(0, 3)
+      .join(", ") || "Group chat"
+  );
 }
 
 export interface ChatPresence {
   [userId: string]: boolean;
+}
+
+export function mergeChatMessages(
+  current: ChatMessage[],
+  incoming: ChatMessage[],
+): ChatMessage[] {
+  const byId = new Map(current.map((message) => [message.id, message]));
+  for (const message of incoming) byId.set(message.id, message);
+  return Array.from(byId.values()).sort((a, b) => a.id - b.id);
 }

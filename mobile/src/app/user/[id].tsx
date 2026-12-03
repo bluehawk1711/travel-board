@@ -16,6 +16,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import type { PublicProfile, SearchUser, UserBoardFeedItem } from '@/lib/types';
 import { queryKeys } from '@/lib/query-keys';
+import { useToastStore } from '@/lib/toast-store';
+import { UI_MESSAGES } from '@travel-board/shared';
 
 function toCardModel(board: UserBoardFeedItem): BoardCardModel {
   return {
@@ -23,7 +25,9 @@ function toCardModel(board: UserBoardFeedItem): BoardCardModel {
     coverImageUrl: board.coverImageUrl,
     title: board.title,
     destination: board.destination,
-    badge: board.boardType === 'ITINERARY' ? 'Itinerary' : null,
+    badge:
+      board.category?.name ??
+      (board.boardType === 'ITINERARY' ? 'Itinerary' : null),
     owner: null,
     meta: `${board.itemCount} ${board.itemCount === 1 ? 'item' : 'items'} · ♥ ${board.likeCount}`,
   };
@@ -187,8 +191,13 @@ function ProfileHeader({
 export default function UserProfileScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const [tab, setTab] = useState<Tab>('boards');
+  const showToast = useToastStore((state) => state.showToast);
+  const { id, tab: requestedTab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const [tab, setTab] = useState<Tab>(() =>
+    requestedTab === 'followers' || requestedTab === 'following'
+      ? requestedTab
+      : 'boards',
+  );
 
   const profileQuery = useQuery({
     queryKey: queryKeys.profile(id),
@@ -220,9 +229,12 @@ export default function UserProfileScreen() {
     if (!profile) return;
     try {
       await api.toggleFollowUser(profile.id, profile.isFollowing ?? false);
-      profileQuery.refetch();
-    } catch {
-      // silent
+      await profileQuery.refetch();
+    } catch (error) {
+      showToast(
+        error instanceof ApiError ? error.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
+        'error',
+      );
     }
   };
 
@@ -231,8 +243,11 @@ export default function UserProfileScreen() {
     try {
       const conv = await api.createDirectConversation(profile.id);
       router.push(`/chat/${conv.id}`);
-    } catch {
-      // silent
+    } catch (error) {
+      showToast(
+        error instanceof ApiError ? error.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
+        'error',
+      );
     }
   };
 
@@ -268,6 +283,17 @@ export default function UserProfileScreen() {
         <View style={styles.center}>
           <Ionicons name="person-remove-outline" size={32} color={theme.textSecondary} />
           <ThemedText themeColor="textSecondary">User not found</ThemedText>
+        </View>
+      ) : profileQuery.isError ? (
+        <View style={styles.center}>
+          <Ionicons name="cloud-offline-outline" size={30} color={theme.textSecondary} />
+          <ThemedText type="smallBold">Couldn&apos;t load this profile</ThemedText>
+          <ThemedText themeColor="textSecondary" style={styles.emptyText}>
+            Check your connection, then try again.
+          </ThemedText>
+          <Pressable onPress={() => void profileQuery.refetch()} style={[styles.followBtn, { backgroundColor: theme.primary }]}>
+            <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>Try again</ThemedText>
+          </Pressable>
         </View>
       ) : profile ? (
         tab === 'boards' ? (

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Outscout",
+    "name": "Outcasts",
     "slug": "travel-board",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,7 +10,7 @@
     "ios": {
       "bundleIdentifier": "app.travelboard.mobile",
       "infoPlist": {
-        "CFBundleDisplayName": "Outscout"
+        "CFBundleDisplayName": "Outcasts"
       }
     },
     "android": {
@@ -24,7 +24,7 @@
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png",
-      "name": "Outscout",
+      "name": "Outcasts",
       "themeColor": "#111111",
       "backgroundColor": "#FAF8F3"
     },

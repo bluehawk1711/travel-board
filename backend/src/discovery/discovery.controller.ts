@@ -23,6 +23,7 @@ export class DiscoveryController {
     @Query('limit') limit = '20',
     @Query('offset') offset = '0',
     @Query('q') q?: string,
+    @Query('category') category?: string,
   ): Promise<ExploreResult> {
     const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 50);
     const parsedOffset = Math.max(parseInt(offset, 10) || 0, 0);
@@ -32,6 +33,7 @@ export class DiscoveryController {
       parsedLimit,
       parsedOffset,
       q,
+      category?.slice(0, 80),
     );
   }
 

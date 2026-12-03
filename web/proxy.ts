@@ -11,7 +11,6 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 const PROTECTED_PREFIXES = [
   "/admin",
-  "/boards",
   "/settings",
   "/following",
   "/onboarding",
@@ -23,9 +22,8 @@ const SESSION_COOKIES = ["tb_access_token", "tb_refresh_token", "tb_auth"];
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  const isProtected = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  const isProtected = pathname === "/boards" || pathname === "/boards/new" ||
+    PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
   if (!isProtected) {
     return NextResponse.next();
   }

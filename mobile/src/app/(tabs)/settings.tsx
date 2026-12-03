@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -134,6 +135,22 @@ export default function SettingsScreen() {
     queryClient.clear();
     router.replace('/(auth)/sign-in');
   }, [queryClient, router, signOut]);
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteEmail, setDeleteEmail] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const deleteAccount = useMutation({
+    mutationFn: () => api.deleteMyAccount(deleteEmail.trim(), deletePassword || undefined),
+    onSuccess: handleSignOut,
+  });
+  const dismissDeletion = () => {
+    if (deleteAccount.isPending) return;
+    setDeleteOpen(false);
+    setDeleteEmail('');
+    setDeletePassword('');
+    deleteAccount.reset();
+  };
+  const canDelete = Boolean(user?.email && deleteEmail.trim().toLowerCase() === user.email.toLowerCase());
 
   const inputStyle = [
     styles.input,
@@ -491,6 +508,12 @@ export default function SettingsScreen() {
             ))}
           </SectionCard>
 
+          {user ? (
+            <SectionCard icon="shield-outline" title="Account" delay={225}>
+              <PillButton label="Delete account" variant="ghost" onPress={() => setDeleteOpen(true)} />
+            </SectionCard>
+          ) : null}
+
           {/* Sign out */}
           <Reveal delay={240}>
             <Pressable
@@ -507,16 +530,58 @@ export default function SettingsScreen() {
               </ThemedText>
             </Pressable>
             <ThemedText type="small" themeColor="textSecondary" style={styles.version}>
-              Travel Board · v1.0.0
+              Outcasts · v1.0.0
             </ThemedText>
           </Reveal>
         </ScrollView>
       </SafeAreaView>
+      <Modal visible={deleteOpen} animationType="slide" transparent onRequestClose={dismissDeletion}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.deleteOverlay, { backgroundColor: theme.overlay }]}>
+          <SafeAreaView edges={['bottom']} style={[styles.deleteSheet, { backgroundColor: theme.background }]}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.deleteFields}>
+              <ThemedText type="subtitle" accessibilityRole="header">Delete your account</ThemedText>
+              <ThemedText themeColor="textSecondary">
+                Your account and the boards you own will be permanently deleted. Enter your email and your password if you use one.
+              </ThemedText>
+              <TextInput
+                style={inputStyle}
+                value={deleteEmail}
+                onChangeText={setDeleteEmail}
+                accessibilityLabel="Confirm email address"
+                placeholder="Confirm email address"
+                placeholderTextColor={theme.textSecondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                maxLength={254}
+              />
+              <TextInput
+                style={inputStyle}
+                value={deletePassword}
+                onChangeText={setDeletePassword}
+                accessibilityLabel="Current password"
+                placeholder="Current password (if you use one)"
+                placeholderTextColor={theme.textSecondary}
+                secureTextEntry
+                maxLength={72}
+              />
+              {deleteAccount.error ? (
+                <ThemedText accessibilityRole="alert" style={{ color: theme.danger }}>{deleteAccount.error.message}</ThemedText>
+              ) : null}
+              <PillButton label="Permanently delete account" loading={deleteAccount.isPending} disabled={!canDelete} onPress={() => deleteAccount.mutate()} />
+              <PillButton label="Cancel" variant="ghost" disabled={deleteAccount.isPending} onPress={dismissDeletion} />
+            </ScrollView>
+          </SafeAreaView>
+        </KeyboardAvoidingView>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  deleteOverlay: { flex: 1, justifyContent: 'flex-end' },
+  deleteSheet: { maxHeight: '92%', borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl },
+  deleteFields: { padding: Spacing.five, gap: Spacing.three },
   screen: { flex: 1 },
   safe: { flex: 1, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
 

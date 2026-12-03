@@ -33,7 +33,7 @@ const SECTIONS: LegalSection[] = [
   {
     heading: 'Your rights',
     paragraphs: [
-      'You can edit your profile at any time from Settings. To request a copy or permanent deletion of your account and its data, contact support — we action verified requests promptly.',
+      'You can edit your profile or permanently delete your account from Settings. To request a copy of your data, contact support.',
     ],
   },
   {

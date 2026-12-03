@@ -57,10 +57,16 @@ export function BoardCard({ board, index }: { board: FeedItem; index: number }) 
           {/* Bottom scrim keeps the overlay label legible over any photo. */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-foreground/85 via-foreground/35 to-transparent" />
 
-          {board.boardType === "ITINERARY" && (
+          {board.category ? (
             <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/45 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-md">
-              Itinerary
+              {board.category.name}
             </span>
+          ) : (
+            board.boardType === "ITINERARY" && (
+              <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/45 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-md">
+                Itinerary
+              </span>
+            )
           )}
 
           <div className="absolute inset-x-3 bottom-3 text-white">

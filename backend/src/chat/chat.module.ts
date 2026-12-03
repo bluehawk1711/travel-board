@@ -7,6 +7,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
 import { ChatGateway } from './chat.gateway';
+import { ChatImagesService } from './chat-images.service';
 
 @Module({
   imports: [
@@ -23,7 +24,7 @@ import { ChatGateway } from './chat.gateway';
     }),
   ],
   controllers: [ChatController],
-  providers: [ChatService, ChatGateway],
+  providers: [ChatService, ChatGateway, ChatImagesService],
   exports: [ChatService, ChatGateway],
 })
 export class ChatModule {}

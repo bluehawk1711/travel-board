@@ -7,6 +7,7 @@ import { UserPlus, Trash2, Shield, Eye, Pencil } from "lucide-react";
 import {
   addBoardMember,
   fetchBoardMembers,
+  sendBoardInvitation,
   removeBoardMember,
   updateBoardMemberRole,
 } from "@/lib/api";
@@ -49,6 +50,8 @@ export function BoardMembers({ boardId, isOwner, open, onOpenChange }: BoardMemb
   const [inviteSearch, setInviteSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [emailRecipient, setEmailRecipient] = useState("");
+  const [invitationSent, setInvitationSent] = useState(false);
 
   // Members load via React Query while the sheet is open.
   const membersQuery = useQuery({
@@ -86,6 +89,15 @@ export function BoardMembers({ boardId, isOwner, open, onOpenChange }: BoardMemb
       updateBoardMemberRole(boardId, userId, role),
     onSuccess: invalidateMembers,
     onError: (err: Error) => setError(err.message || "Couldn't change role"),
+  });
+
+  const emailMutation = useMutation({
+    mutationFn: (email: string) => sendBoardInvitation(boardId, email, inviteRole),
+    onSuccess: () => {
+      setEmailRecipient("");
+      setInvitationSent(true);
+    },
+    onError: (err: Error) => setError(err.message),
   });
 
   const removeMutation = useMutation({
@@ -128,7 +140,7 @@ export function BoardMembers({ boardId, isOwner, open, onOpenChange }: BoardMemb
         {isOwner && (
           <div className="border-b border-zinc-200 px-5 pb-4 dark:border-zinc-800">
             <Label className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-              Invite by email
+              Add an existing traveler
             </Label>
             <div className="relative mt-1.5">
               <Input
@@ -202,11 +214,35 @@ export function BoardMembers({ boardId, isOwner, open, onOpenChange }: BoardMemb
                 {!inviteMutation.isPending ? "Add" : "Adding…"}
               </Button>
             </div>
+            <form
+              className="mt-4 space-y-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setError(null);
+                setInvitationSent(false);
+                emailMutation.mutate(emailRecipient.trim());
+              }}
+            >
+              <Label htmlFor="invite-recipient">Send an email invitation</Label>
+              <Input
+                id="invite-recipient"
+                type="email"
+                placeholder="traveler@example.com"
+                maxLength={254}
+                required
+                value={emailRecipient}
+                onChange={(event) => setEmailRecipient(event.target.value)}
+              />
+              <Button type="submit" variant="outline" size="sm" disabled={!emailRecipient.trim() || emailMutation.isPending}>
+                {emailMutation.isPending ? "Sending…" : `Invite as ${inviteRole === "EDITOR" ? "Editor" : "Viewer"}`}
+              </Button>
+            </form>
+            {invitationSent && <p role="status" className="mt-2 text-sm text-muted-foreground">Invitation sent. The link expires in seven days.</p>}
           </div>
         )}
 
         {error && (
-          <p className="px-5 py-2 text-xs text-red-600 dark:text-red-400">{error}</p>
+          <p role="alert" className="px-5 py-2 text-xs text-red-600 dark:text-red-400">{error}</p>
         )}
 
         <ScrollArea className="min-h-0 flex-1 px-5 py-3">

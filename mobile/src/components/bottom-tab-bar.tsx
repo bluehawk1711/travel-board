@@ -3,9 +3,10 @@ import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -89,7 +90,10 @@ function TabItem({
   // Spring 0 → 1 on focus: the icon lifts slightly, the label fades up.
   const progress = useSharedValue(focused ? 1 : 0);
   useEffect(() => {
-    progress.value = withSpring(focused ? 1 : 0, { damping: 16, stiffness: 190 });
+    progress.value = withTiming(focused ? 1 : 0, {
+      duration: 140,
+      easing: Easing.out(Easing.quad),
+    });
   }, [focused, progress]);
 
   const iconStyle = useAnimatedStyle(() => ({

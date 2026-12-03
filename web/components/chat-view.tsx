@@ -3,16 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import type { Socket } from "socket.io-client";
-import {
-  MessagesSquare,
-  Pencil,
-  Search,
-  Users,
-  X,
-} from "lucide-react";
+import { MessagesSquare, Pencil, Search, Users, X } from "lucide-react";
 import {
   createDirectConversation,
   createGroupConversation,
+  markChatRead,
   sendChatMessage,
 } from "@/lib/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +21,7 @@ import {
 } from "@/lib/queries";
 import {
   conversationTitle,
+  mergeChatMessages,
   type ChatMessage,
   type ConversationDetail,
   type ConversationMember,
@@ -42,11 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 /** A conversation row in the sidebar (extends the API summary with a label). */
 interface ListRow extends ConversationSummary {
@@ -106,10 +98,11 @@ function toChatView(
   messages: ChatMessage[],
   excerpt: string,
   status: "online" | "offline",
+  currentUserId: string | undefined,
 ): Chat {
   return {
     id: conversation.id,
-    name: conversation.name ?? "Conversation",
+    name: conversationTitle(conversation, currentUserId),
     thumb: "",
     status,
     excerpt,
@@ -144,7 +137,7 @@ export function ChatView({
   const [presence, setPresence] = useState<Record<string, boolean>>({});
   const [listPresence, setListPresence] = useState<Record<string, boolean>>({});
   const [newChatOpen, setNewChatOpen] = useState(false);
-  const [mobileListOpen, setMobileListOpen] = useState(false);
+  const [mobileListOpen, setMobileListOpen] = useState(true);
 
   // New-chat modal state
   const [mode, setMode] = useState<"direct" | "group">("direct");
@@ -160,15 +153,6 @@ export function ChatView({
 
   // Writes also run through React Query mutations so every call site shares
   // one cache/invalidation story.
-  const sendMutation = useMutation({
-    mutationFn: ({
-      conversationId,
-      body,
-    }: {
-      conversationId: string;
-      body: string;
-    }) => sendChatMessage(conversationId, body),
-  });
   const createDirectMutation = useMutation({
     mutationFn: (userId: string) => createDirectConversation(userId),
   });
@@ -184,14 +168,11 @@ export function ChatView({
 
   const liveRef = useRef<{ socket: Socket; remove: () => void } | null>(null);
   const activeIdRef = useRef<string | null>(null);
-  const messagesRef = useRef<ChatMessage[]>([]);
   const rowsRef = useRef<ListRow[]>([]);
   const meRef = useRef<AuthUser | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTypingAt = useRef(0);
 
-  useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
   useEffect(() => {
     rowsRef.current = rows;
   }, [rows]);
@@ -207,7 +188,10 @@ export function ChatView({
   // React Query cache. Declared before the boot effect that calls it.
   const openConversation = useCallback(
     async (conversationId: string) => {
+      activeIdRef.current = conversationId;
       setActiveId(conversationId);
+      setActiveConv(null);
+      setMessages([]);
       setMobileListOpen(false);
       setError(null);
       setLoadingConv(true);
@@ -219,14 +203,24 @@ export function ChatView({
             staleTime: 0,
           }),
         ]);
+        if (activeIdRef.current !== conversationId) return;
         setActiveConv(conv);
-        setMessages(page.items);
+        setMessages((previous) => mergeChatMessages(previous, page.items));
         setHasMore(page.hasMore);
         setNextCursor(page.nextCursor);
+        const latest = page.items.at(-1);
+        if (latest)
+          void markChatRead(conversationId, latest.id).catch(() => {});
+        setRows((previous) =>
+          previous.map((row) =>
+            row.id === conversationId ? { ...row, unreadCount: 0 } : row,
+          ),
+        );
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Couldn't open chat");
+        if (activeIdRef.current === conversationId)
+          setError(err instanceof Error ? err.message : "Couldn't open chat");
       } finally {
-        setLoadingConv(false);
+        if (activeIdRef.current === conversationId) setLoadingConv(false);
       }
     },
     [queryClient],
@@ -256,15 +250,16 @@ export function ChatView({
           const existing = summaries.find(
             (s) =>
               s.type === "DIRECT" &&
-              s.members.some((m: ConversationMember) => m.userId === initialTargetUserId),
+              s.members.some(
+                (m: ConversationMember) => m.userId === initialTargetUserId,
+              ),
           );
           if (existing) {
             void openConversation(existing.id);
           } else {
             try {
-              const conv = await createDirectMutation.mutateAsync(
-                initialTargetUserId,
-              );
+              const conv =
+                await createDirectMutation.mutateAsync(initialTargetUserId);
               if (cancelled) return;
               setRows((prev) => [
                 {
@@ -304,53 +299,75 @@ export function ChatView({
 
   // ── Live socket wiring for the active conversation ───────
   useEffect(() => {
-    if (!activeId) return;
+    if (!me) return;
     let cancelled = false;
 
     async function attach() {
       try {
         const socket = await getBoardSocket();
         if (cancelled) return;
-        socket.emit(
-          "conversation:join",
-          { conversationId: activeId },
-          () => undefined,
-        );
-        // Mark the newly opened conversation read.
-        if (messagesRef.current.length > 0) {
-          const last = messagesRef.current[messagesRef.current.length - 1];
-          socket.emit("message:read", {
-            conversationId: activeId,
-            lastMessageId: last.id,
+        const syncList = async () => {
+          const summaries = await queryClient.fetchQuery({
+            ...conversationListQueryOptions,
+            staleTime: 0,
           });
-        }
-        setRows((prev) =>
-          prev.map((r) =>
-            r.id === activeId ? { ...r, unreadCount: 0 } : r,
-          ),
-        );
-
-        const onNew = (payload: ChatMessage & { clientId?: string }) => {
-          if (payload.conversationId !== activeIdRef.current) {
-            // New message in another conversation → bump its unread count.
-            setRows((prev) =>
-              prev.map((r) =>
-                r.id === payload.conversationId
-                  ? { ...r, unreadCount: r.unreadCount + 1, lastMessage: payload }
-                  : r,
-              ),
+          if (!cancelled)
+            setRows(
+              summaries.map((summary) => ({
+                ...summary,
+                label: conversationTitle(summary, meRef.current?.id),
+              })),
             );
-            return;
+        };
+        const onConnect = async () => {
+          const id = activeIdRef.current;
+          const syncMessages = async () => {
+            if (!id) return;
+            const page = await queryClient.fetchQuery({
+              ...messagesQueryOptions(id),
+              staleTime: 0,
+            });
+            if (cancelled || activeIdRef.current !== id) return;
+            setMessages((previous) => mergeChatMessages(previous, page.items));
+            const latest = page.items.at(-1);
+            if (latest) await markChatRead(id, latest.id);
+          };
+          await syncMessages().catch(() => {});
+          await syncList().catch(() => {});
+        };
+        const onNew = (payload: ChatMessage) => {
+          const isActive = payload.conversationId === activeIdRef.current;
+          const fromMe = payload.senderId === meRef.current?.id;
+          if (
+            !rowsRef.current.some((row) => row.id === payload.conversationId)
+          ) {
+            void syncList().catch(() => {});
+          } else {
+            setRows((previous) =>
+              previous
+                .map((row) =>
+                  row.id === payload.conversationId &&
+                  (row.lastMessage?.id ?? 0) < payload.id
+                    ? {
+                        ...row,
+                        lastMessage: payload,
+                        unreadCount:
+                          row.unreadCount + Number(!isActive && !fromMe),
+                      }
+                    : row,
+                )
+                .sort(
+                  (a, b) => (b.lastMessage?.id ?? 0) - (a.lastMessage?.id ?? 0),
+                ),
+            );
           }
-          const exists = messagesRef.current.some((m) => m.id === payload.id);
-          if (!exists) {
-            setMessages((prev) => [...prev, payload]);
-          }
-          const socketNow = liveRef.current?.socket;
-          socketNow?.emit("message:read", {
-            conversationId: payload.conversationId,
-            lastMessageId: payload.id,
-          });
+          if (!isActive) return;
+          setMessages((previous) => mergeChatMessages(previous, [payload]));
+          if (!fromMe)
+            socket.emit("message:read", {
+              conversationId: payload.conversationId,
+              lastMessageId: payload.id,
+            });
         };
         const onTyping = (payload: { conversationId: string }) => {
           if (payload.conversationId !== activeIdRef.current) return;
@@ -359,14 +376,17 @@ export function ChatView({
           typingTimerRef.current = setTimeout(() => setTyping(false), 2500);
         };
         socket.on("message:new", onNew);
+        socket.on("connect", onConnect);
         socket.on("user:typing", onTyping);
         liveRef.current = {
           socket,
           remove: () => {
             socket.off("message:new", onNew);
+            socket.off("connect", onConnect);
             socket.off("user:typing", onTyping);
           },
         };
+        if (socket.connected) void onConnect();
       } catch {
         // Anonymous or socket rejected — static REST chat still works.
       }
@@ -378,13 +398,15 @@ export function ChatView({
       liveRef.current = null;
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
-  }, [activeId]);
+  }, [me, queryClient]);
 
   // ── Presence for active conversation members ─────────────
   useEffect(() => {
     if (!activeConv) return;
     let cancelled = false;
-    const ids = activeConv.members.map((m) => m.userId).filter((id) => id !== meRef.current?.id);
+    const ids = activeConv.members
+      .map((m) => m.userId)
+      .filter((id) => id !== meRef.current?.id);
     if (ids.length === 0) return;
     async function refreshPresence() {
       try {
@@ -400,7 +422,7 @@ export function ChatView({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [activeConv]);
+  }, [activeConv, queryClient]);
 
   // ── Presence across every conversation in the sidebar list ─
   useEffect(() => {
@@ -416,9 +438,7 @@ export function ChatView({
     const idList = [...ids];
     async function refreshListPresence() {
       try {
-        const data = await queryClient.fetchQuery(
-          presenceQueryOptions(idList),
-        );
+        const data = await queryClient.fetchQuery(presenceQueryOptions(idList));
         if (!cancelled) setListPresence(data);
       } catch {
         // presence is best-effort
@@ -440,42 +460,39 @@ export function ChatView({
         ...messagesQueryOptions(activeId, nextCursor),
         staleTime: 0,
       });
-      setMessages((prev) => [...page.items, ...prev]);
+      if (activeIdRef.current !== activeId) return;
+      setMessages((prev) => mergeChatMessages(prev, page.items));
       setHasMore(page.hasMore);
       setNextCursor(page.nextCursor);
     } finally {
       setLoadedOlder(false);
     }
-  }, [activeId, nextCursor, loadedOlder]);
+  }, [activeId, nextCursor, loadedOlder, queryClient]);
 
   const handleSend = useCallback(
-    async (conversationId: string, body: string) => {
+    async (
+      conversationId: string,
+      body: string,
+      clientId: string,
+      image?: File,
+    ) => {
       setSending(true);
+      setError(null);
       try {
-        const socket = liveRef.current?.socket;
-        if (socket?.connected) {
-          const ack = await socket
-            .timeout(5000)
-            .emitWithAck("message:send", { conversationId, body });
-          if (ack?.ok && ack.message) {
-            setMessages((prev) =>
-              prev.some((m) => m.id === ack.message.id)
-                ? prev
-                : [...prev, ack.message as ChatMessage],
-            );
-            return;
-          }
-          if (ack?.error) {
-            setError(ack.error);
-            return;
-          }
-        }
-        const message = await sendMutation.mutateAsync({ conversationId, body });
-        setMessages((prev) =>
-          prev.some((m) => m.id === message.id) ? prev : [...prev, message],
+        const message = await sendChatMessage(
+          conversationId,
+          body,
+          clientId,
+          image,
         );
+        if (activeIdRef.current === conversationId) {
+          setMessages((previous) => mergeChatMessages(previous, [message]));
+        }
+        return true;
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Send failed");
+        if (activeIdRef.current === conversationId)
+          setError(err instanceof Error ? err.message : "Send failed");
+        return false;
       } finally {
         setSending(false);
       }
@@ -487,6 +504,9 @@ export function ChatView({
     const socket = liveRef.current?.socket;
     const convId = activeIdRef.current;
     if (!socket?.connected || !convId) return;
+    const now = Date.now();
+    if (now - lastTypingAt.current < 1500) return;
+    lastTypingAt.current = now;
     socket.emit("message:typing", { conversationId: convId });
   }, []);
 
@@ -587,9 +607,15 @@ export function ChatView({
   const view = useMemo(
     () =>
       activeConv
-        ? toChatView(activeConv, messages, excerpt, onlineCount > 0 ? "online" : "offline")
+        ? toChatView(
+            activeConv,
+            messages,
+            excerpt,
+            onlineCount > 0 ? "online" : "offline",
+            me?.id,
+          )
         : null,
-    [activeConv, messages, excerpt, onlineCount],
+    [activeConv, messages, excerpt, onlineCount, me?.id],
   );
 
   if (!me) {
@@ -707,7 +733,7 @@ export function ChatView({
                           </span>
                           <span className="mt-0.5 block truncate text-xs text-zinc-500 dark:text-zinc-400">
                             {row.lastMessage
-                              ? `${row.lastMessage.senderName}: ${row.lastMessage.body}`
+                              ? `${row.lastMessage.senderName}: ${row.lastMessage.body || (row.lastMessage.hasImage ? "Photo" : "")}`
                               : "Say hello 👋"}
                           </span>
                         </span>
@@ -767,11 +793,11 @@ export function ChatView({
                   ) : null}
                   <Separator />
                   <ChatMsgSent
+                    key={view.id}
                     selectedChat={view}
                     sending={sending}
-                    onSendMessage={(conversationId, body) =>
-                      void handleSend(conversationId, body)
-                    }
+                    onSendMessage={handleSend}
+                    allowImages
                     onTyping={() => emitTyping()}
                   />
                 </div>
@@ -790,7 +816,10 @@ export function ChatView({
 
       {/* New message sheet */}
       <Sheet open={newChatOpen} onOpenChange={setNewChatOpen}>
-        <SheetContent side="right" className="flex w-full max-w-md flex-col p-0">
+        <SheetContent
+          side="right"
+          className="flex w-full max-w-md flex-col p-0"
+        >
           <SheetTitle className="sr-only">New message</SheetTitle>
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">

@@ -4,7 +4,7 @@ import type {
   Persister,
 } from '@tanstack/react-query-persist-client';
 
-const CACHE_KEY = 'tb-query-cache:v1';
+const CACHE_KEY = 'tb-query-cache:v2';
 
 /**
  * Offline read-through cache for the mobile client (plan.md Phase 5,
@@ -46,7 +46,13 @@ export const asyncStoragePersister: Persister = {
 /** Keep session-scoped queries out of the persisted cache. */
 export function shouldDehydrateQuery(query: {
   queryKey: readonly unknown[];
+  state: { status: 'pending' | 'error' | 'success' };
 }): boolean {
+  // Pending queries are restored as promises by React Query. If one rejects
+  // after a cold start (for example, a board was deleted while the app was
+  // closed), it becomes an unhandled hydration rejection in React Native.
+  // Persist only settled results; auth-scoped keys stay out of the disk cache.
+  if (query.state.status !== 'success') return false;
   const key = query.queryKey[0];
   return key !== 'me' && key !== 'settings';
 }

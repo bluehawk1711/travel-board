@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -14,11 +15,13 @@ import {
 import { Dissolve } from '@/components/premium/motion';
 import { ImageEditSheet } from '@/components/image-edit-sheet';
 import { ThemedText } from '@/components/themed-text';
+import { Chip } from '@/components/ui/pill-button';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import type { EditableImage } from '@/lib/image-edit';
 import { prepareImageForUpload } from '@/lib/image-upload';
+import { queryKeys } from '@/lib/query-keys';
 import { UI_MESSAGES } from '@travel-board/shared';
 
 export type BoardVisibility = 'PUBLIC' | 'PRIVATE';
@@ -30,9 +33,13 @@ export interface BoardFormValues {
   description?: string;
   visibility: BoardVisibility;
   boardType: BoardType;
+  /** Admin-curated trip theme; null clears it. */
+  categoryId?: string | null;
   startDate?: string;
   endDate?: string;
   coverImageUrl?: string;
+  /** Edit only: archive (true) or restore (false) the trip. */
+  archived?: boolean;
 }
 
 /** Uppercase field label used across the form. */
@@ -104,12 +111,21 @@ export function BoardForm({
   const [visibility, setVisibility] = useState<BoardVisibility>(
     initialValues?.visibility ?? 'PUBLIC',
   );
-  const [boardType, setBoardType] = useState<BoardType>(
-    initialValues?.boardType ?? 'FREEFORM',
+  const boardType: BoardType = initialValues?.boardType ?? 'ITINERARY';
+  const [categoryId, setCategoryId] = useState<string | null>(
+    initialValues?.categoryId ?? null,
   );
+  const [archived, setArchived] = useState(initialValues?.archived ?? false);
+  /** Only an existing board can be archived — new boards start active. */
+  const canArchive = initialValues?.archived !== undefined;
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(
     initialValues?.coverImageUrl ?? null,
   );
+  const { data: categories } = useQuery({
+    queryKey: queryKeys.boardCategories(),
+    queryFn: ({ signal }) => api.getBoardCategories(signal),
+    staleTime: 5 * 60_000,
+  });
   const [localError, setLocalError] = useState<string | null>(null);
   /** Cover photo waiting for the in-app crop/rotate step (Phase 2.5). */
   const [editImage, setEditImage] = useState<EditableImage | null>(null);
@@ -183,9 +199,11 @@ export function BoardForm({
       description: description.trim() || undefined,
       visibility,
       boardType,
+      categoryId,
       startDate: startDate.trim() || undefined,
       endDate: endDate.trim() || undefined,
       coverImageUrl: coverImageUrl ?? undefined,
+      ...(canArchive ? { archived } : {}),
     });
   }, [
     title,
@@ -193,9 +211,12 @@ export function BoardForm({
     description,
     visibility,
     boardType,
+    categoryId,
     startDate,
     endDate,
     coverImageUrl,
+    canArchive,
+    archived,
     onSubmit,
   ]);
 
@@ -300,30 +321,6 @@ export function BoardForm({
         />
       </View>
 
-      {/* Board type */}
-      <View style={styles.field}>
-        <FieldLabel>BOARD TYPE</FieldLabel>
-        <View style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>
-          <SegOption
-            active={boardType === 'ITINERARY'}
-            icon="map-outline"
-            label="Itinerary"
-            onPress={() => setBoardType('ITINERARY')}
-          />
-          <SegOption
-            active={boardType === 'FREEFORM'}
-            icon="grid-outline"
-            label="Freeform"
-            onPress={() => setBoardType('FREEFORM')}
-          />
-        </View>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
-          {boardType === 'ITINERARY'
-            ? 'Day-by-day plan with times and stops.'
-            : 'A free-form board for collecting ideas.'}
-        </ThemedText>
-      </View>
-
       {/* Dates */}
       <View style={styles.field}>
         <FieldLabel>DATES (OPTIONAL, YYYY-MM-DD)</FieldLabel>
@@ -365,6 +362,32 @@ export function BoardForm({
         </View>
       </View>
 
+      {/* Trip theme — admin-curated taxonomy. */}
+      {categories && categories.length > 0 ? (
+        <View style={styles.field}>
+          <FieldLabel>TRIP THEME</FieldLabel>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.themeChips}
+          >
+            <Chip
+              label="No theme"
+              active={categoryId === null}
+              onPress={() => setCategoryId(null)}
+            />
+            {categories.map((category) => (
+              <Chip
+                key={category.id}
+                label={category.name}
+                active={categoryId === category.id}
+                onPress={() => setCategoryId(category.id)}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
       {/* Visibility */}
       <View style={styles.field}>
         <FieldLabel>VISIBILITY</FieldLabel>
@@ -388,6 +411,32 @@ export function BoardForm({
             : 'Only you and collaborators can open it.'}
         </ThemedText>
       </View>
+
+      {/* Archive — an archived trip keeps its days but leaves discovery. */}
+      {canArchive ? (
+        <View style={styles.field}>
+          <FieldLabel>TRIP STATUS</FieldLabel>
+          <View style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>
+            <SegOption
+              active={!archived}
+              icon="sunny-outline"
+              label="Active"
+              onPress={() => setArchived(false)}
+            />
+            <SegOption
+              active={archived}
+              icon="archive-outline"
+              label="Archived"
+              onPress={() => setArchived(true)}
+            />
+          </View>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
+            {archived
+              ? 'Hidden from Explore and public links; you and collaborators keep access.'
+              : 'Listed in Explore when the board is public.'}
+          </ThemedText>
+        </View>
+      ) : null}
 
       {shownError ? (
         <ThemedText type="small" style={{ color: theme.danger }}>
@@ -490,6 +539,7 @@ const styles = StyleSheet.create({
   hint: { fontSize: 11, marginTop: -Spacing.one },
 
   dateRow: { flexDirection: 'row', gap: Spacing.two },
+  themeChips: { gap: Spacing.two, paddingRight: Spacing.two },
   dateInput: { flex: 1 },
 
   primaryButton: {

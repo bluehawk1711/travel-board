@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Controller,
   Post,
   UploadedFile,
@@ -8,25 +7,18 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
+import { memoryStorage } from 'multer';
 import { randomUUID } from 'node:crypto';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { MESSAGES } from '../common/messages';
+import { writeFile } from 'node:fs/promises';
+import { MAX_IMAGE_BYTES, validateImageFile } from './image-file';
 
 /** Local disk storage (dev/MVP). Swap this for R2/S3 in production — the
  * endpoint contract (multipart `file` → `{ url }`) stays the same. */
 export const UPLOAD_DIR =
   process.env.UPLOAD_DIR ?? join(process.cwd(), 'uploads');
 mkdirSync(UPLOAD_DIR, { recursive: true });
-
-const IMAGE_MIME = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-]);
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 @ApiTags('uploads')
 @ApiBearerAuth('bearer')
@@ -36,27 +28,14 @@ export class UploadsController {
   @Post('image')
   @UseInterceptors(
     FileInterceptor('file', {
-      storage: diskStorage({
-        destination: UPLOAD_DIR,
-        filename: (_req, file, cb) => {
-          const ext = extname(file.originalname).toLowerCase() || '.png';
-          cb(null, `${randomUUID()}${ext}`);
-        },
-      }),
-      limits: { fileSize: MAX_IMAGE_BYTES },
-      fileFilter: (_req, file, cb) => {
-        if (IMAGE_MIME.has(file.mimetype)) {
-          cb(null, true);
-        } else {
-          cb(new BadRequestException(MESSAGES.UPLOADS.INVALID_TYPE), false);
-        }
-      },
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0 },
     }),
   )
-  uploadImage(@UploadedFile() file?: Express.Multer.File) {
-    if (!file) {
-      throw new BadRequestException(MESSAGES.UPLOADS.NO_FILE);
-    }
-    return { url: `/uploads/${file.filename}` };
+  async uploadImage(@UploadedFile() file?: Express.Multer.File) {
+    const { bytes, extension } = await validateImageFile(file);
+    const filename = `${randomUUID()}.${extension}`;
+    await writeFile(join(UPLOAD_DIR, filename), bytes, { flag: 'wx' });
+    return { url: `/uploads/${filename}` };
   }
 }

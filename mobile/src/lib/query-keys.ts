@@ -25,8 +25,9 @@ export const queryKeys = {
   /** Boards the user saved (feed of saved boards). */
   savedBoards: () => ['savedBoards'] as const,
 
-  /** Home feed — `scope` is the tab, `cursor` the feed page. */
-  home: (scope: string, cursor = '') => ['home', scope, cursor] as const,
+  /** Home feed — `scope` is the tab, `cursor` the feed page, `theme` the filter. */
+  home: (scope: string, cursor = '', theme = '') =>
+    ['home', scope, cursor, theme] as const,
   /** Every home feed (used when a board changes). */
   homeAll: () => ['home'] as const,
   /** Feed of the accounts the user follows. */
@@ -62,6 +63,9 @@ export const queryKeys = {
   /** Details of one Google Place. */
   placeDetails: (placeId: string | null) =>
     (['place', 'details', placeId] as const),
+
+  /** Admin-curated board/trip taxonomy (active themes). */
+  boardCategories: () => ['boardCategories'] as const,
 
   /** People search (user directory). */
   userSearch: (query: string) => (['users', 'search', query] as const),

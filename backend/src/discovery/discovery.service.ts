@@ -1,12 +1,13 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Redis } from '@upstash/redis';
 import type { Cache } from 'cache-manager';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
 import {
+  boardCategories,
   boardItems,
   boardSaves,
   boards,
@@ -29,6 +30,14 @@ export interface FeedItem {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: string;
+  /** Admin-curated trip theme, when assigned. */
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string | null;
+    color: string | null;
+  } | null;
   itemCount: number;
   likeCount: number;
   saveCount: number;
@@ -64,9 +73,27 @@ export class DiscoveryService {
     limit: number,
     offset: number,
     q?: string,
+    categorySlug?: string,
   ): Promise<ExploreResult> {
-    if (q?.trim()) {
-      return this.buildFeed(sort, limit, offset, q.trim());
+    const slug = categorySlug?.trim().toLowerCase() || undefined;
+    let categoryId: string | undefined;
+    if (slug) {
+      const category = await this.db.query.boardCategories.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(boardCategories.slug, slug),
+          eq(boardCategories.active, true),
+        ),
+      });
+      // Unknown or hidden term: an empty feed rather than an unfiltered one.
+      if (!category) {
+        return { items: [], hasMore: false };
+      }
+      categoryId = category.id;
+    }
+
+    if (q?.trim() || categoryId) {
+      return this.buildFeed(sort, limit, offset, q?.trim(), categoryId);
     }
 
     const version = await this.redis
@@ -76,7 +103,20 @@ export class DiscoveryService {
 
     const cached = await this.cacheManager.get<ExploreResult>(cacheKey);
     if (cached) {
-      return cached;
+      const visible = await this.db
+        .select({ id: boards.id })
+        .from(boards)
+        .where(
+          and(
+            eq(boards.visibility, 'PUBLIC'),
+            isNull(boards.archivedAt),
+            inArray(
+              boards.id,
+              cached.items.map((item) => item.id),
+            ),
+          ),
+        );
+      if (visible.length === cached.items.length) return cached;
     }
 
     const result = await this.buildFeed(sort, limit, offset);
@@ -104,6 +144,7 @@ export class DiscoveryService {
     const rows = await this.db.query.boards.findMany({
       where: and(
         eq(boards.visibility, 'PUBLIC'),
+        isNull(boards.archivedAt),
         inArray(boards.ownerId, followedIds),
       ),
       orderBy: [desc(boards.createdAt)],
@@ -121,14 +162,20 @@ export class DiscoveryService {
     limit: number,
     offset: number,
     q?: string,
+    categoryId?: string,
   ): Promise<ExploreResult> {
     let rows: schema.Board[];
+    const categoryFilter = categoryId
+      ? eq(boards.categoryId, categoryId)
+      : undefined;
 
     if (q) {
       const needle = `%${q.toLowerCase()}%`;
       rows = await this.db.query.boards.findMany({
         where: and(
           eq(boards.visibility, 'PUBLIC'),
+          isNull(boards.archivedAt),
+          categoryFilter,
           or(
             ilike(boards.title, needle),
             ilike(boards.destination ?? '', needle),
@@ -145,10 +192,11 @@ export class DiscoveryService {
         trendingIds.length > 0
           ? await this.loadPublicBoardsInOrder(
               trendingIds.slice(offset, offset + limit + 1),
+              categoryId,
             )
-          : await this.latestPublicBoards(limit + 1, offset);
+          : await this.latestPublicBoards(limit + 1, offset, categoryId);
     } else {
-      rows = await this.latestPublicBoards(limit + 1, offset);
+      rows = await this.latestPublicBoards(limit + 1, offset, categoryId);
     }
 
     const hasMore = rows.length > limit;
@@ -160,6 +208,7 @@ export class DiscoveryService {
   /** Keeps trending order (ZREVRANGE order) and drops any boards that turned private. */
   private async loadPublicBoardsInOrder(
     ids: string[],
+    categoryId?: string,
   ): Promise<schema.Board[]> {
     if (ids.length === 0) {
       return [];
@@ -171,15 +220,22 @@ export class DiscoveryService {
     return ids
       .map((id) => byId.get(id))
       .filter((b): b is schema.Board => Boolean(b))
-      .filter((b) => b.visibility === 'PUBLIC');
+      .filter((b) => b.visibility === 'PUBLIC')
+      .filter((b) => !b.archivedAt)
+      .filter((b) => !categoryId || b.categoryId === categoryId);
   }
 
   private async latestPublicBoards(
     limit: number,
     offset: number,
+    categoryId?: string,
   ): Promise<schema.Board[]> {
     return this.db.query.boards.findMany({
-      where: eq(boards.visibility, 'PUBLIC'),
+      where: and(
+        eq(boards.visibility, 'PUBLIC'),
+        isNull(boards.archivedAt),
+        categoryId ? eq(boards.categoryId, categoryId) : undefined,
+      ),
       orderBy: [desc(boards.createdAt)],
       limit,
       offset,
@@ -193,7 +249,15 @@ export class DiscoveryService {
     const boardIds = rows.map((b) => b.id);
     const ownerIds = [...new Set(rows.map((b) => b.ownerId))];
 
-    const [owners, itemCounts] = await Promise.all([
+    const categoryIds = [
+      ...new Set(
+        rows
+          .map((board) => board.categoryId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+
+    const [owners, itemCounts, categories] = await Promise.all([
       this.db.query.users.findMany({
         where: inArray(users.id, ownerIds),
       }),
@@ -202,7 +266,15 @@ export class DiscoveryService {
         .from(boardItems)
         .where(inArray(boardItems.boardId, boardIds))
         .groupBy(boardItems.boardId),
+      categoryIds.length > 0
+        ? this.db.query.boardCategories.findMany({
+            where: inArray(boardCategories.id, categoryIds),
+          })
+        : Promise.resolve([] as schema.BoardCategory[]),
     ]);
+    const categoryById = new Map(
+      categories.map((category) => [category.id, category]),
+    );
 
     const ownerById = new Map(owners.map((u) => [u.id, u]));
     const itemCountByBoard = new Map(
@@ -216,12 +288,24 @@ export class DiscoveryService {
     return rows.map((board) => {
       const owner = ownerById.get(board.ownerId);
       const count = countsById.get(board.id);
+      const category = board.categoryId
+        ? categoryById.get(board.categoryId)
+        : undefined;
       return {
         id: board.id,
         title: board.title,
         coverImageUrl: board.coverImageUrl,
         destination: board.destination,
         boardType: board.boardType,
+        category: category
+          ? {
+              id: category.id,
+              name: category.name,
+              slug: category.slug,
+              icon: category.icon,
+              color: category.color,
+            }
+          : null,
         itemCount: itemCountByBoard.get(board.id) ?? 0,
         likeCount: count?.likeCount ?? 0,
         saveCount: count?.saveCount ?? 0,

@@ -15,6 +15,7 @@ import { AuthModule } from './auth/auth.module';
 import { BoardsModule } from './boards/boards.module';
 import { CountersModule } from './counters/counters.module';
 import { DiscoveryModule } from './discovery/discovery.module';
+import { TaxonomyModule } from './taxonomy/taxonomy.module';
 import { CommentsModule } from './comments/comments.module';
 import { FollowsModule } from './follows/follows.module';
 import { ReactionsModule } from './reactions/reactions.module';
@@ -94,6 +95,7 @@ const CACHE_L1_LRU_SIZE = 5_000;
     AdminModule,
     CountersModule,
     BoardsModule,
+    TaxonomyModule,
     DiscoveryModule,
     CommentsModule,
     FollowsModule,

@@ -8,6 +8,7 @@ import { BoardsService } from '../src/boards/boards.service';
 import type { AuthUser } from '../src/auth/auth.service';
 import type { BatchItemsDto } from '../src/boards/dto/batch-items.dto';
 import type { CreateBoardDto } from '../src/boards/dto/create-board.dto';
+import type { UpdateBoardDto } from '../src/boards/dto/update-board.dto';
 import {
   createHttpTestApp,
   TEST_JWT_SECRET,
@@ -25,6 +26,7 @@ const SECTION_ID = '33333333-3333-4333-8333-333333333333';
 const mockBoardsService = {
   findMine: jest.fn<Promise<unknown[]>, [AuthUser]>(),
   create: jest.fn<Promise<{ id: string }>, [AuthUser, CreateBoardDto]>(),
+  update: jest.fn<Promise<unknown>, [string, AuthUser, UpdateBoardDto]>(),
   findOne: jest.fn<Promise<unknown>, [string, AuthUser | undefined]>(),
   batchMoveItems: jest.fn<
     Promise<{ moved: string[]; copied: string[] }>,
@@ -100,6 +102,38 @@ describe('Boards HTTP surface', () => {
         itemIds: [ITEM_ID],
       }),
     );
+  });
+
+  it('archives a board through PATCH and broadcasts the change', async () => {
+    mockBoardsService.update.mockResolvedValue({
+      id: 'board-1',
+      archivedAt: '2026-12-03T00:00:00.000Z',
+    });
+
+    const response = await request(app.getHttpServer())
+      .patch('/boards/board-1')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ archived: true });
+
+    expect(response.status).toBe(200);
+    expect(mockBoardsService.update).toHaveBeenCalledWith(
+      'board-1',
+      TEST_USER,
+      expect.objectContaining({ archived: true }),
+    );
+    expect(mockBoardsGateway.broadcastBoardChange).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'board:updated', boardId: 'board-1' }),
+    );
+  });
+
+  it('rejects an archive flag that is not a boolean', async () => {
+    const response = await request(app.getHttpServer())
+      .patch('/boards/board-1')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ archived: 'yes' });
+
+    expect(response.status).toBe(400);
+    expect(mockBoardsService.update).not.toHaveBeenCalled();
   });
 
   it('protects private routes — anonymous callers get 401', async () => {

@@ -12,6 +12,7 @@ import type { Redis } from '@upstash/redis';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
 import {
+  boardCategories,
   boardItems,
   boardMembers,
   boards,
@@ -104,6 +105,7 @@ export class BoardsService {
   // ── Boards CRUD ───────────────────────────────────────────
 
   async create(user: AuthUser, dto: CreateBoardDto) {
+    await this.requireCategory(dto.categoryId);
     const board = await this.db.transaction(async (tx) => {
       const [created] = await tx
         .insert(boards)
@@ -113,10 +115,12 @@ export class BoardsService {
           description: dto.description,
           destination: dto.destination,
           boardType: dto.boardType ?? 'FREEFORM',
+          categoryId: dto.categoryId ?? null,
           visibility: dto.visibility ?? 'PUBLIC',
           startDate: dto.startDate ?? null,
           endDate: dto.endDate ?? null,
           coverImageUrl: dto.coverImageUrl ?? null,
+          archivedAt: null,
         })
         .returning();
       await tx
@@ -179,6 +183,15 @@ export class BoardsService {
       where: eq(boards.id, boardId),
       with: {
         owner: { columns: { id: true, name: true, avatarUrl: true } },
+        category: {
+          columns: {
+            id: true,
+            name: true,
+            slug: true,
+            icon: true,
+            color: true,
+          },
+        },
         sections: {
           orderBy: (s, { asc }) => [asc(s.position)],
           with: {
@@ -192,7 +205,10 @@ export class BoardsService {
     }
 
     const role = await this.getRole(boardId, viewer?.id);
-    if (board.visibility === 'PRIVATE' && !role) {
+    // Archived boards are retired from the public web: only the owner and
+    // collaborators keep access, everyone else gets the same 404 as a private
+    // board so an archived trip never leaks.
+    if ((board.visibility === 'PRIVATE' || board.archivedAt) && !role) {
       throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
     }
 
@@ -227,21 +243,21 @@ export class BoardsService {
       throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
     }
     this.assertCanEdit(role);
+    await this.requireCategory(dto.categoryId);
 
+    const { archived, ...fields } = dto;
     await this.db
       .update(boards)
       .set({
-        ...dto,
+        ...fields,
+        ...(archived !== undefined
+          ? { archivedAt: archived ? new Date() : null }
+          : {}),
         updatedAt: new Date(),
       })
       .where(eq(boards.id, boardId));
 
-    if (
-      dto.visibility === 'PUBLIC' ||
-      (dto.visibility === 'PRIVATE' && role === 'OWNER')
-    ) {
-      await this.bumpFeedVersion();
-    }
+    await this.bumpFeedVersion();
     return this.findOne(boardId, user);
   }
 
@@ -291,6 +307,7 @@ export class BoardsService {
           description: source.description,
           destination: source.destination,
           boardType: source.boardType,
+          categoryId: source.categoryId,
           // Private by default: the copier edits first, then publishes.
           visibility: 'PRIVATE',
           startDate: source.startDate,
@@ -309,6 +326,11 @@ export class BoardsService {
             boardId: created.id,
             title: section.title,
             position: section.position,
+            color: section.color,
+            canvasX: section.canvasX,
+            canvasY: section.canvasY,
+            canvasW: section.canvasW,
+            canvasH: section.canvasH,
           })
           .returning();
         if (section.items.length > 0) {
@@ -318,6 +340,7 @@ export class BoardsService {
               sectionId: copiedSection.id,
               type: item.type,
               placeId: item.placeId,
+              placeCategory: item.placeCategory,
               title: item.title,
               description: item.description,
               imageUrl: item.imageUrl,
@@ -326,6 +349,14 @@ export class BoardsService {
               lat: item.lat,
               lng: item.lng,
               date: item.date,
+              startTime: item.startTime,
+              metadata: item.metadata,
+              canvasX: item.canvasX,
+              canvasY: item.canvasY,
+              canvasW: item.canvasW,
+              canvasH: item.canvasH,
+              rotation: item.rotation,
+              zIndex: item.zIndex,
             })),
           );
         }
@@ -415,6 +446,7 @@ export class BoardsService {
         sectionId,
         type: source.type,
         placeId: source.placeId,
+        placeCategory: source.placeCategory,
         title: source.title,
         description: source.description,
         imageUrl: source.imageUrl,
@@ -529,6 +561,7 @@ export class BoardsService {
             sectionId: created.id,
             type: item.type,
             placeId: item.placeId,
+            placeCategory: item.placeCategory,
             title: item.title,
             description: item.description,
             imageUrl: item.imageUrl,
@@ -619,6 +652,7 @@ export class BoardsService {
             sectionId: created.id,
             type: item.type,
             placeId: item.placeId,
+            placeCategory: item.placeCategory,
             title: item.title,
             description: item.description,
             imageUrl: item.imageUrl,
@@ -774,6 +808,7 @@ export class BoardsService {
         imageUrl: dto.imageUrl ?? null,
         url: dto.url ?? null,
         placeId: dto.placeId ?? null,
+        placeCategory: dto.placeCategory ?? null,
         position: dto.position ?? 0,
         lat: dto.lat ?? null,
         lng: dto.lng ?? null,
@@ -1016,6 +1051,7 @@ export class BoardsService {
               sectionId: entry.sectionId,
               type: source.type,
               placeId: source.placeId,
+              placeCategory: source.placeCategory,
               title: source.title,
               description: source.description,
               imageUrl: source.imageUrl,
@@ -1287,23 +1323,70 @@ export class BoardsService {
 
   // ── Helpers ───────────────────────────────────────────────
 
+  /** Validates an optional taxonomy reference; `null` clears it. */
+  private async requireCategory(categoryId: string | null | undefined) {
+    if (!categoryId) {
+      return;
+    }
+    const category = await this.db.query.boardCategories.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(boardCategories.id, categoryId),
+        eq(boardCategories.active, true),
+      ),
+    });
+    if (!category) {
+      throw new BadRequestException(MESSAGES.BOARD_TAXONOMY.INACTIVE);
+    }
+  }
+
   private async decorateBoards(list: schema.Board[], viewer?: AuthUser) {
     const ids = list.map((b) => b.id);
     const memberCounts = await this.groupCounts(boardMembers, ids);
     const itemCounts = await this.groupCounts(boardItems, ids);
     const likeCounts = await this.groupCounts(likes, ids);
+    const categoryIds = [
+      ...new Set(
+        list
+          .map((board) => board.categoryId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const categories =
+      categoryIds.length > 0
+        ? await this.db.query.boardCategories.findMany({
+            where: inArray(boardCategories.id, categoryIds),
+          })
+        : [];
+    const categoryById = new Map(
+      categories.map((category) => [category.id, category]),
+    );
 
     // Batch role lookups: fetch all memberships for this user in one query,
     // then resolve owner from the board rows themselves.
     const roles = await this.batchRoles(ids, viewer?.id);
 
-    return list.map((board) => ({
-      ...board,
-      role: roles.get(board.id) ?? null,
-      memberCount: memberCounts.get(board.id) ?? 0,
-      itemCount: itemCounts.get(board.id) ?? 0,
-      likeCount: likeCounts.get(board.id) ?? 0,
-    }));
+    return list.map((board) => {
+      const category = board.categoryId
+        ? categoryById.get(board.categoryId)
+        : undefined;
+      return {
+        ...board,
+        category: category
+          ? {
+              id: category.id,
+              name: category.name,
+              slug: category.slug,
+              icon: category.icon,
+              color: category.color,
+            }
+          : null,
+        role: roles.get(board.id) ?? null,
+        memberCount: memberCounts.get(board.id) ?? 0,
+        itemCount: itemCounts.get(board.id) ?? 0,
+        likeCount: likeCounts.get(board.id) ?? 0,
+      };
+    });
   }
 
   /** Batch role resolution for a set of boards and a single viewer. */

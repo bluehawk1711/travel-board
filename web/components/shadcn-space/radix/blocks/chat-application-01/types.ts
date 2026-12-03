@@ -10,6 +10,7 @@ export interface ChatMessage {
   senderName: string;
   senderAvatarUrl: string | null;
   body: string;
+  hasImage?: boolean;
   createdAt: string;
 }
 

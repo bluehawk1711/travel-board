@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
@@ -6,6 +15,7 @@ import type { AuthUser } from '../auth/auth.service';
 import { UsersService } from './users.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
+import { DeleteMyAccountDto } from './dto/delete-account.dto';
 
 @ApiTags('users')
 @ApiBearerAuth('bearer')
@@ -22,6 +32,15 @@ export class UsersController {
   @Patch('me')
   updateProfile(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto) {
     return this.usersService.updateProfile(user.id, dto);
+  }
+
+  @Post('me/delete-account')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  deleteAccount(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: DeleteMyAccountDto,
+  ) {
+    return this.usersService.deleteAccount(user.id, dto);
   }
 
   /** Per-user preferences (theme, notifications, currency). */

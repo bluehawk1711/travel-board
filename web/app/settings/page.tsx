@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import FileUpload from "@/components/shadcn-space/file-upload/file-upload-05";
+import { DeleteAccount } from "@/components/delete-account";
 
 function dataUrlToFile(dataUrl: string, filename: string): File {
   const [meta, base64] = dataUrl.split(",");
@@ -99,7 +100,7 @@ export default function SettingsPage() {
     mutationFn: () =>
       updateMyProfile({
         name: name.trim() || undefined,
-        bio: bio.trim() || undefined,
+        bio: bio.trim(),
       }),
     onSuccess: ({ user }) => {
       queryClient.setQueryData(queryKeys.me, user);
@@ -342,6 +343,10 @@ export default function SettingsPage() {
             )}
           </div>
         </section>
+        {me && <section className="space-y-3 border-t border-border pt-5">
+          <h2 className="text-lg font-semibold">Account management</h2>
+          <DeleteAccount email={me.email} />
+        </section>}
       </div>
     </main>
   );

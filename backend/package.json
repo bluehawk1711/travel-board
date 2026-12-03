@@ -26,6 +26,7 @@
     "test:api": "tsx scripts/test-api.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1182.0",
     "@nestjs/cache-manager": "^12.0.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^12.0.0",

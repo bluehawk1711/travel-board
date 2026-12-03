@@ -76,6 +76,7 @@ export interface BoardItem {
   sectionId: string;
   type: BoardItemType;
   placeId: string | null;
+  placeCategory?: string | null;
   title: string;
   description: string | null;
   imageUrl: string | null;
@@ -122,9 +123,18 @@ export interface BoardDetail {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: 'ITINERARY' | 'FREEFORM';
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string | null;
+    color: string | null;
+  } | null;
   visibility: 'PUBLIC' | 'PRIVATE';
   startDate: string | null;
   endDate: string | null;
+  /** Set when the owner archived the trip (hidden from discovery/public). */
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
   owner: BoardOwner;
@@ -144,6 +154,7 @@ export type BoardChangeType =
   | 'section:created'
   | 'section:updated'
   | 'section:removed'
+  | 'sections:reordered'
   | 'item:created'
   | 'item:updated'
   | 'item:moved'
@@ -162,10 +173,12 @@ export interface BoardChangeEvent {
   section?: BoardSection;
   sectionId?: string;
   item?: BoardItem;
+  items?: BoardItem[];
   itemId?: string;
   /** Destination section of `item:moved`. */
   toSectionId?: string;
   orderedItemIds?: string[];
+  orderedSectionIds?: string[];
   /** Every stop a bulk `items:moved` operation touched. */
   itemIds?: string[];
 }
@@ -183,9 +196,10 @@ export function applyBoardChange(
   board: BoardDetail,
   event: BoardChangeEvent,
 ): BoardDetail {
+  if (event.boardId !== board.id) return board;
   switch (event.type) {
     case 'section:created': {
-      if (!event.section) return board;
+      if (!event.section || board.sections.some((section) => section.id === event.section?.id)) return board;
       return { ...board, sections: [...board.sections, event.section] };
     }
     case 'section:updated': {
@@ -194,21 +208,36 @@ export function applyBoardChange(
       return {
         ...board,
         sections: board.sections.map((s) =>
-          s.id === updated.id ? updated : s,
+          s.id === updated.id ? { ...s, ...updated, items: s.items } : s,
         ),
       };
     }
     case 'section:removed': {
+      const section = board.sections.find((candidate) => candidate.id === event.sectionId);
       return {
         ...board,
+        itemCount: Math.max(0, board.itemCount - (section?.items.length ?? 0)),
         sections: board.sections.filter((s) => s.id !== event.sectionId),
+      };
+    }
+    case 'sections:reordered': {
+      if (!event.orderedSectionIds) return board;
+      const order = new Map(event.orderedSectionIds.map((id, index) => [id, index]));
+      return {
+        ...board,
+        sections: board.sections
+          .map((section) => ({ ...section, position: order.get(section.id) ?? section.position }))
+          .sort((a, b) => a.position - b.position),
       };
     }
     case 'item:created': {
       if (!event.item) return board;
       const item = event.item;
+      const section = board.sections.find((candidate) => candidate.id === item.sectionId);
+      if (!section || section.items.some((candidate) => candidate.id === item.id)) return board;
       return {
         ...board,
+        itemCount: board.itemCount + 1,
         sections: board.sections.map((s) =>
           s.id === item.sectionId ? { ...s, items: [...s.items, item] } : s,
         ),
@@ -226,8 +255,10 @@ export function applyBoardChange(
       };
     }
     case 'item:removed': {
+      const exists = board.sections.some((section) => section.items.some((item) => item.id === event.itemId));
       return {
         ...board,
+        itemCount: Math.max(0, board.itemCount - Number(exists)),
         sections: board.sections.map((s) => ({
           ...s,
           items: s.items.filter((i) => i.id !== event.itemId),
@@ -267,13 +298,34 @@ export function applyBoardChange(
             ? s
             : {
                 ...s,
-                items: [...s.items].sort(
-                  (a, b) =>
-                    (order.get(a.id) ?? a.position) -
-                    (order.get(b.id) ?? b.position),
-                ),
+                items: s.items
+                  .map((item) => ({ ...item, position: order.get(item.id) ?? item.position }))
+                  .sort((a, b) => a.position - b.position),
               },
         ),
+      };
+    }
+    case 'canvas:nodes': {
+      if (!event.items?.length) return board;
+      const geometry = new Map(event.items.map((item) => [item.id, item]));
+      return {
+        ...board,
+        sections: board.sections.map((section) => ({
+          ...section,
+          items: section.items.map((item) => {
+            const moved = geometry.get(item.id);
+            if (!moved) return item;
+            return {
+              ...item,
+              canvasX: moved.canvasX,
+              canvasY: moved.canvasY,
+              canvasW: moved.canvasW,
+              canvasH: moved.canvasH,
+              rotation: moved.rotation,
+              zIndex: moved.zIndex,
+            };
+          }),
+        })),
       };
     }
     default:

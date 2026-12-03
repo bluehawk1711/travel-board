@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { Suspense, type CSSProperties } from "react";
 import { APP, THEME } from "@travel-board/shared";
@@ -38,6 +38,17 @@ export const metadata: Metadata = {
   description: APP.description,
   applicationName: APP.name,
   authors: [{ name: APP.companyName }],
+};
+
+/**
+ * `viewportFit: cover` lets the Capacitor Android demo and notched phones draw
+ * into the safe area; `globals.css` keeps the chrome clear of the cutout.
+ */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#FAF8F3",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

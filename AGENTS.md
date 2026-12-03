@@ -1,13 +1,14 @@
 # AGENTS.md — Rules & Regulations for AI Agents
 
 This file is binding for any AI agent (or human) working in this repository.
-Read it before making changes. When in doubt, follow `plan.md` and `architecture.md`.
+Read it before making changes. Follow [the master plan](docs/MASTER_PLAN.md) and
+[architecture](docs/ARCHITECTURE.md).
 
 ---
 
 ## 1. Project Overview
 
-**Travel Board App** — a Pinterest-style social platform where people discover, create,
+**Outcasts** — a Pinterest-style social platform where people discover, create,
 save, and collaboratively plan trips through shareable travel boards.
 
 | Layer | Technology | Location |
@@ -23,8 +24,9 @@ save, and collaboratively plan trips through shareable travel boards.
 
 ## 2. Non-Negotiable Architecture Rules
 
-1. **Web and mobile never talk to Postgres or Redis directly.** Both are clients of the
-   single NestJS API. All business logic lives in the API.
+1. **Clients never talk to Postgres or Redis directly.** The main NestJS API is their
+   application entry point. It proxies catalog operations to the independently
+   deployable Places API. Service credentials stay on the server.
 2. **Postgres is the source of truth.** Upstash Redis is a disposable acceleration layer —
    losing it must never corrupt data. Every Redis write path must have a Postgres fallback
    or recovery path.
@@ -32,8 +34,7 @@ save, and collaboratively plan trips through shareable travel boards.
    cached (see §6) and proxied server-side — API keys never reach clients.
 4. **Private data is never served to anonymous users.** Permission checks (board roles) are
    enforced in the service layer, never in the client.
-5. **Follow `plan.md` (features/phases) and `architecture.md` (design)**. Update them when a
-   decision changes.
+5. **Follow `docs/MASTER_PLAN.md` and `docs/ARCHITECTURE.md`**. Update them when a decision changes.
 
 ---
 
@@ -51,7 +52,7 @@ auth/                        # register/login/refresh/logout, Google OAuth, JWT 
 boards/                      # boards, sections, items, members + permission checks
 counters/                    # Redis like/save counters + cron reconcile to Postgres
 discovery/                   # explore feed (Redis-cached)
-places/                      # Google Places proxy (24h cache-aside)
+places/                      # legacy Places providers plus dedicated catalog proxy
 ```
 
 ---
@@ -161,8 +162,8 @@ All three must pass. Then, if feasible, boot-smoke the changed routes.
 
 ## 10. Environment & Secrets
 
-- Secrets only exist in `backend/.env` (see `backend/.env.example`). Never hardcode or
-  commit secrets; never put API keys in web/mobile code.
+- Local server credentials belong in `backend/.env` and `places-api/.env` (see the
+  respective examples). Never hardcode or commit secrets or put them in client code.
 - Required env vars: `DATABASE_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`,
   `GOOGLE_PLACES_API_KEY`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `GOOGLE_CLIENT_ID`,
   `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `FRONTEND_URL`.
@@ -171,6 +172,7 @@ All three must pass. Then, if feasible, boot-smoke the changed routes.
 
 ## 11. Roadmap Reference
 
-MVP phases (see `plan.md`): Auth → Boards → Social → minimal Places. AI trip builder,
-ads/premium, realtime sync, and notifications are deliberately deferred past the first
-release.
+Complete the web MVP, including the dedicated Places API, realtime board editing and
+chat, before packaging the Capacitor Android demo and finishing Expo parity. Keep
+AI generation, monetization and advanced offline sync outside the MVP. Record progress
+in `docs/PROGRESS.md`.

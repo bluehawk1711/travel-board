@@ -30,6 +30,7 @@ import {
   type CanvasInsertPoint,
 } from '@/components/board/board-canvas';
 import { BoardReportSheet } from '@/components/board/board-report-sheet';
+import { ItineraryWorkspace } from '@/components/board/itinerary-workspace';
 import { StopSelectionBar } from '@/components/board/stop-selection-bar';
 import { StopActionSheet } from '@/components/board/stop-action-sheet';
 import { BudgetSheet } from '@/components/board/budget-sheet';
@@ -90,7 +91,7 @@ import {
   type CanvasNodePatch,
 } from '@/lib/board-types';
 import { queryKeys } from '@/lib/query-keys';
-import type { ConversationSummary, ReactionSummary } from '@/lib/types';
+import type { CatalogPlace, ConversationSummary, ReactionSummary } from '@/lib/types';
 import { getBoardSocket } from '@/lib/socket';
 import { useToastStore } from '@/lib/toast-store';
 
@@ -450,6 +451,7 @@ export default function BoardDetailScreen() {
   // `?day=N` (from the board map) opens the board on that day.
   const [dayFilter, setDayFilter] = useState<number | string | null>(() => parseDayParam(dayParam));
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [showOverview, setShowOverview] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   // A fresh `?day=N` (from the board map) retargets the filter. Adjusting during
   // render is atomic for that navigation, where an effect would render the
@@ -465,6 +467,7 @@ export default function BoardDetailScreen() {
         sectionId: string;
         /** Preselected type when opened from the canvas radial menu. */
         type?: BoardItemType;
+        place?: CatalogPlace;
         /** Canvas spot for a create (FREEFORM boards). */
         canvasPoint?: { x: number; y: number };
       }
@@ -476,6 +479,7 @@ export default function BoardDetailScreen() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [chatOpening, setChatOpening] = useState(false);
+  const [creatorChatOpening, setCreatorChatOpening] = useState(false);
   const [renameSection, setRenameSection] = useState<{ id: string; title: string } | null>(null);
   const [actionItem, setActionItem] = useState<BoardItem | null>(null);
   /** Budget breakdown sheet (EDITOR_V2_PLAN.md Phase 4.1). */
@@ -491,10 +495,19 @@ export default function BoardDetailScreen() {
 
   const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
   const editingItinerary = workspaceOpen && canEdit && !deleted;
+  const showBoardGrid = canEdit && !showOverview && !workspaceOpen && !deleted && tab === 'itinerary';
   if (board && dayParam === lastDayParam && typeof dayFilter === 'number') {
     setDayFilter(board.sections[dayFilter]?.id ?? null);
   }
   const activeDay = board?.sections.find((section) => section.id === dayFilter);
+  const gridDay = activeDay ?? board?.sections[0];
+  const destination = board?.destination?.trim().slice(0, 120);
+  const recommendations = useQuery({
+    queryKey: ['catalog', 'board-recommendations', destination],
+    queryFn: async ({ signal }) => (await api.getCatalogPlaces({ destination, limit: 12 }, signal)).items,
+    enabled: Boolean(showBoardGrid && gridDay),
+    staleTime: 5 * 60 * 1000,
+  });
 
   const patchBoard = (update: (current: BoardDetail) => BoardDetail) => {
     queryClient.setQueryData<BoardDetail>(boardKey, (current) =>
@@ -512,7 +525,12 @@ export default function BoardDetailScreen() {
   const membersQuery = useQuery({
     queryKey: queryKeys.boardMembers(id),
     queryFn: () => api.getBoardMembers(id ?? ''),
-    enabled: Boolean(id),
+    // Do not request members for a missing/deleted board. The board detail
+    // query is the source of access truth and prevents a second 404 in cache.
+    enabled:
+      Boolean(id) &&
+      Boolean(board?.role) &&
+      !(query.error instanceof ApiError && query.error.status === 404),
   });
   const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
 
@@ -628,7 +646,7 @@ export default function BoardDetailScreen() {
     try {
       await Share.share({
         title: board.title,
-        message: `${board.title} — Travel Board\n${link}`,
+        message: `${board.title} — Outcasts\n${link}`,
         url: link,
       });
       track('clickShareBoard', { boardId: board.id });
@@ -761,6 +779,23 @@ export default function BoardDetailScreen() {
       );
     } finally {
       setChatOpening(false);
+    }
+  };
+
+  const handleMessageCreator = async () => {
+    if (!board || !viewer || board.owner.id === viewer.id || creatorChatOpening) return;
+    setCreatorChatOpening(true);
+    try {
+      const conversation = await api.createDirectConversation(board.owner.id);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
+      router.push(`/chat/${conversation.id}`);
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
+        'error',
+      );
+    } finally {
+      setCreatorChatOpening(false);
     }
   };
 
@@ -1420,11 +1455,17 @@ export default function BoardDetailScreen() {
             key: 'select',
             icon: 'checkmark-circle-outline' as const,
             label: UI_MESSAGES.BOARDS.SELECT_STOPS,
-            onPress: () => setSelectMode(true),
+            onPress: () => {
+              setTab('itinerary');
+              setDayFilter(null);
+              setWorkspaceOpen(true);
+              setSelectMode(true);
+            },
           },
           { key: 'members', icon: 'people-outline' as const, label: 'Members', onPress: () => setShowMembers(true) },
           { key: 'chat', icon: 'chatbubble-outline' as const, label: 'Board chat', badge: boardChatUnread, onPress: () => void handleOpenChat() },
           { key: 'edit', icon: 'create-outline' as const, label: 'Edit board', onPress: () => router.push({ pathname: '/board/edit', params: { id: board.id } }) },
+          { key: 'copy', icon: 'copy-outline' as const, label: 'Duplicate board', onPress: handleCopy },
           ...(board.role === 'OWNER'
             ? [{ key: 'delete', icon: 'trash-outline' as const, label: 'Delete board', onPress: handleDeleteBoard, danger: true }]
             : []),
@@ -1597,7 +1638,12 @@ export default function BoardDetailScreen() {
                 <ThemedText type="smallBold" style={styles.pillTextOn}>{dateRange}</ThemedText>
               </View>
             ) : null}
-            {board.boardType === 'ITINERARY' ? (
+            {board.category ? (
+              <View style={[styles.pill, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
+                <Ionicons name="pricetag-outline" size={12} color="#fff" />
+                <ThemedText type="smallBold" style={styles.pillTextOn}>{board.category.name}</ThemedText>
+              </View>
+            ) : board.boardType === 'ITINERARY' ? (
               <View style={[styles.pill, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
                 <Ionicons name="map-outline" size={12} color="#fff" />
                 <ThemedText type="smallBold" style={styles.pillTextOn}>Itinerary</ThemedText>
@@ -1633,6 +1679,26 @@ export default function BoardDetailScreen() {
               Curated by {board.owner.name.split(' ')[0]}
             </ThemedText>
           </Pressable>
+          {viewer?.id !== board.owner.id ? (
+            <Pressable
+              onPress={() => void handleMessageCreator()}
+              disabled={creatorChatOpening}
+              accessibilityRole="button"
+              accessibilityLabel={`Message ${board.owner.name}`}
+              style={({ pressed }) => [
+                styles.creatorMessage,
+                { backgroundColor: 'rgba(255,255,255,0.18)', borderColor: 'rgba(255,255,255,0.32)' },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              {creatorChatOpening ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Ionicons name="chatbubble-ellipses-outline" size={15} color="#fff" />
+              )}
+              <ThemedText type="smallBold" style={styles.breadcrumbText}>Message creator</ThemedText>
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -1695,7 +1761,7 @@ export default function BoardDetailScreen() {
               else if (key === 'map') track('viewMap', { boardId: board.id });
             }}
             counts={{ places: allItems.length }}
-            showCanvas={board.boardType === 'FREEFORM'}
+            showCanvas={false}
           />
 
           {/* Day selector — filters the same single list, no second scroll view. */}
@@ -1705,7 +1771,7 @@ export default function BoardDetailScreen() {
                 <View style={styles.workspaceActions}>
                   <PillButton
                     label="Edit itinerary"
-                    onPress={() => setWorkspaceOpen(true)}
+                    onPress={() => setShowOverview(false)}
                     icon={<Ionicons name="create-outline" size={17} color={theme.onPrimary} />}
                   />
                 </View>
@@ -1801,7 +1867,7 @@ export default function BoardDetailScreen() {
               <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>Go back</ThemedText>
             </Pressable>
           </View>
-        ) : query.isError ? (
+        ) : query.isError && !board ? (
           <View style={styles.center}>
             <ThemedText themeColor="textSecondary" style={styles.centerText}>
               Couldn&apos;t load this board. Check that the API is running.
@@ -1811,7 +1877,43 @@ export default function BoardDetailScreen() {
             </Pressable>
           </View>
         ) : board ? (
-          tab === 'itinerary' && !deleted ? (
+          showBoardGrid ? (
+            <ItineraryWorkspace
+              board={board}
+              dateRange={dateRange}
+              selectedDay={gridDay?.id ?? null}
+              actions={[
+                {
+                  key: 'reorder',
+                  label: 'Manage days and stops',
+                  onPress: () => {
+                    setDayFilter(null);
+                    setWorkspaceOpen(true);
+                  },
+                },
+                ...floatActions.filter((action) => !['add', 'select', 'members'].includes(action.key)),
+                { key: 'overview', label: 'Board overview', onPress: () => setShowOverview(true) },
+                ...(tripExpenses ? [{ key: 'budget', label: 'Trip budget', onPress: () => setBudgetOpen(true) }] : []),
+              ]}
+              places={recommendations.data?.filter((place) => !allItems.some((item) => item.placeId === place.id)).slice(0, 8) ?? []}
+              placesLoading={recommendations.isPending}
+              placesFailed={recommendations.isError}
+              onRetryPlaces={() => void recommendations.refetch()}
+              onBack={() => router.back()}
+              onDay={setDayFilter}
+              onMap={() => router.push({
+                pathname: '/board/[id]/map',
+                params: { id: board.id, ...(gridDay ? { day: gridDay.id } : {}) },
+              })}
+              onMembers={() => setShowMembers(true)}
+              onShare={() => void handleShare()}
+              onAdd={handleQuickAddItem}
+              onStop={setActionItem}
+              onPlace={(place) => {
+                if (gridDay) setItemModal({ mode: 'create', sectionId: gridDay.id, place });
+              }}
+            />
+          ) : tab === 'itinerary' && !deleted ? (
             <DraggableFlatList
               data={editorRows}
               keyExtractor={(row) => row.key}
@@ -2160,7 +2262,7 @@ export default function BoardDetailScreen() {
       </SafeAreaView>
 
       {/* Floating action menu */}
-      {board && !deleted && !selectMode && !editingItinerary ? (
+      {board && !deleted && !selectMode && !editingItinerary && !showBoardGrid ? (
         <FloatingActionMenu actions={floatActions} trigger={canEdit ? 'add' : 'ellipsis-horizontal'} />
       ) : null}
 
@@ -2241,8 +2343,9 @@ export default function BoardDetailScreen() {
           sectionId={itemModal.sectionId}
           item={itemModal.mode === 'edit' ? itemModal.item : null}
           initialType={itemModal.mode === 'create' ? itemModal.type : undefined}
+          initialPlace={itemModal.mode === 'create' ? itemModal.place : undefined}
           canvasPoint={itemModal.mode === 'create' ? itemModal.canvasPoint : null}
-          showDate={board.boardType === 'ITINERARY'}
+          showDate
           days={board.sections.map((section) => ({ id: section.id, title: section.title }))}
           onClose={() => setItemModal(null)}
           onSaved={handleSavedItem}
@@ -2350,6 +2453,17 @@ const styles = StyleSheet.create({
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4FB98C' },
   heroTitle: { color: '#fff', fontSize: 30, lineHeight: 36, fontWeight: '800', letterSpacing: -0.8 },
   breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, flexWrap: 'wrap' },
+  creatorMessage: {
+    alignSelf: 'flex-start',
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    marginTop: Spacing.one,
+    paddingHorizontal: Spacing.two + Spacing.half,
+    borderWidth: 1,
+    borderRadius: Radius.full,
+  },
   breadcrumbText: { color: 'rgba(255,255,255,0.92)', fontWeight: '600' },
   breadcrumbSep: { color: 'rgba(255,255,255,0.6)' },
 

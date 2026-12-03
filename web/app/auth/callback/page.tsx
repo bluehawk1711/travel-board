@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { notifyAuthChanged, refreshAccessToken } from "@/lib/auth";
+import { authReturnPath, GOOGLE_RETURN_PATH_KEY } from "@/lib/auth-return";
 import { UI_MESSAGES } from "@travel-board/shared";
 
 /**
@@ -22,13 +23,15 @@ export default function AuthCallbackPage() {
 
     void refreshAccessToken().then((token) => {
       if (cancelled) return;
+      const returnPath = authReturnPath(sessionStorage.getItem(GOOGLE_RETURN_PATH_KEY));
+      sessionStorage.removeItem(GOOGLE_RETURN_PATH_KEY);
       if (!token) {
         setFailed(true);
-        router.replace("/login");
+        router.replace(`/login?next=${encodeURIComponent(returnPath)}`);
         return;
       }
       notifyAuthChanged("login");
-      router.replace("/");
+      router.replace(returnPath);
     });
 
     return () => {

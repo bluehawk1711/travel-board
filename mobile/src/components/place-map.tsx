@@ -1,10 +1,12 @@
 import MapView, { Marker, PROVIDER_DEFAULT, type Region } from 'react-native-maps';
 import { StyleSheet, View } from 'react-native';
 
+import { MapFallback } from '@/components/map-fallback';
 import { MapAttribution, MapTiles, mapType } from '@/components/map-tiles';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { canRenderNativeMap } from '@/lib/map-config';
 
 export interface MapPlace {
   placeId: string;
@@ -35,6 +37,20 @@ export function PlaceMap({
   onRegionChangeComplete,
 }: PlaceMapProps) {
   const theme = useTheme();
+
+  if (!canRenderNativeMap) {
+    return (
+      <MapFallback
+        items={places.map((place) => ({
+          id: place.placeId,
+          title: place.name,
+          subtitle: place.rating == null ? null : `★ ${place.rating.toFixed(1)}`,
+        }))}
+        selectedId={selectedId}
+        onSelect={onSelect}
+      />
+    );
+  }
 
   return (
     <View style={styles.fill}>

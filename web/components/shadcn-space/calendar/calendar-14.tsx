@@ -28,7 +28,7 @@ export interface RangePresetGroup {
 
 export interface RangeCalendarProps {
   /** Controlled value; omit for internal state. */
-  value?: DateRange | undefined
+  value?: DateRange | null
   onValueChange?: (range: DateRange | undefined) => void
   presets?: RangePresetGroup[]
   className?: string
@@ -85,7 +85,7 @@ const RangeSelectionDemo = ({
   const [internal, setInternal] = useState<DateRange | undefined>(
     value ?? presetGroups[1]?.presets[0]?.range,
   )
-  const date = value !== undefined ? value : internal
+  const date = value !== undefined ? value ?? undefined : internal
 
   const handleChange = (next: DateRange | undefined) => {
     if (value === undefined) setInternal(next)
@@ -125,6 +125,7 @@ const RangeSelectionDemo = ({
                     {group.presets.map(preset => (
                       <Button
                         key={preset.label}
+                        type='button'
                         variant='ghost'
                         size='sm'
                         className={cn(

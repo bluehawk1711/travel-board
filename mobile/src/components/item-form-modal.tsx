@@ -31,7 +31,7 @@ import type {
   ChecklistEntry,
   ItemMetadata,
 } from '@/lib/board-types';
-import type { PlaceResult } from '@/lib/types';
+import type { CatalogPlace, PlaceResult } from '@/lib/types';
 import { UI_MESSAGES } from '@travel-board/shared';
 
 /** Types that map to a Google Places result (show the search field). */
@@ -89,6 +89,21 @@ function toInputDate(value: Date): string {
   return `${value.getFullYear()}-${mm}-${dd}`;
 }
 
+/** 'HH:mm' → local Date for the native time picker. */
+function parseTimeInput(value: string): Date {
+  const [hours, minutes] = value.split(':').map(Number);
+  const date = new Date();
+  date.setHours(hours || 0, minutes || 0, 0, 0);
+  return date;
+}
+
+/** Local Date → 'HH:mm', the format the itinerary timeline accepts. */
+function toInputTime(value: Date): string {
+  const hours = String(value.getHours()).padStart(2, '0');
+  const minutes = String(value.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
 export interface ItemFormPayload {
   type: BoardItemType;
   title: string;
@@ -96,6 +111,7 @@ export interface ItemFormPayload {
   imageUrl?: string;
   url?: string;
   placeId?: string;
+  placeCategory?: string;
   lat?: number;
   lng?: number;
   date?: string;
@@ -118,6 +134,7 @@ export function ItemFormModal({
   showDate = false,
   days,
   initialType = 'PLACE',
+  initialPlace,
   canvasPoint,
 }: {
   visible: boolean;
@@ -134,6 +151,7 @@ export function ItemFormModal({
   days?: { id: string; title: string }[];
   /** Type preselected for a create — the canvas add menu opens on Place or Note. */
   initialType?: BoardItemType;
+  initialPlace?: CatalogPlace;
   /** Where the card lands on the canvas (create only, FREEFORM boards). */
   canvasPoint?: { x: number; y: number } | null;
 }) {
@@ -148,6 +166,7 @@ export function ItemFormModal({
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
   // Reservation block
   const [provider, setProvider] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -163,6 +182,7 @@ export function ItemFormModal({
   const checklistSeq = useRef(0);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [placeId, setPlaceId] = useState<string | null>(null);
+  const [placeCategory, setPlaceCategory] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
     null,
   );
@@ -171,6 +191,8 @@ export function ItemFormModal({
   const [selectedPlace, setSelectedPlace] = useState<PlaceResult | null>(null);
   /** A stop added without a Google Places match (features.md: manual entry). */
   const [manualPlace, setManualPlace] = useState(false);
+  const [manualLat, setManualLat] = useState('');
+  const [manualLng, setManualLng] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [addedCount, setAddedCount] = useState(0);
   /** Photo waiting for the in-app crop/rotate step (Phase 2.5). */
@@ -189,11 +211,12 @@ export function ItemFormModal({
   const detailsQuery = useQuery({
     queryKey: queryKeys.placeDetails(selectedPlace?.placeId ?? null),
     queryFn: () => api.getPlaceDetails(selectedPlace!.placeId),
-    enabled: selectedPlace != null,
+    enabled: selectedPlace != null && !selectedPlace.catalogPlace,
     staleTime: 24 * 60 * 60 * 1000,
   });
   const details = detailsQuery.data;
   const cardPhoto = selectedPlace?.photoName ?? details?.photos[0] ?? null;
+  const cardImageUrl = selectedPlace?.catalogPlace?.primaryImageUrl ?? (cardPhoto ? placePhotoUrl(cardPhoto) : null);
 
   const results = placesQuery.data ?? [];
   const searching = placesQuery.isFetching;
@@ -213,9 +236,12 @@ export function ItemFormModal({
     setUrl('');
     setImageUrl(null);
     setPlaceId(null);
+    setPlaceCategory(null);
     setCoords(null);
     setSelectedPlace(null);
     setManualPlace(false);
+    setManualLat('');
+    setManualLng('');
     setQuery('');
     setSubmittedPlaceQuery('');
     setError(null);
@@ -287,10 +313,14 @@ export function ItemFormModal({
       setError(null);
       setAddedCount(0);
       setShowDatePicker(false);
+      setShowTimePicker(false);
       setSelectedPlace(null);
       setQuery('');
       setSubmittedPlaceQuery('');
       setTargetSectionId(item?.sectionId ?? sectionId);
+      setManualPlace(Boolean(item && !item.placeId && PLACE_TYPES.includes(item.type)));
+      setManualLat(item?.lat == null ? '' : String(item.lat));
+      setManualLng(item?.lng == null ? '' : String(item.lng));
       if (item) {
         setType(item.type);
         setTitle(item.title);
@@ -344,14 +374,15 @@ export function ItemFormModal({
         setChecklistDraft('');
       } else {
         setType(initialType);
-        setTitle('');
-        setDescription('');
+        setTitle(initialPlace?.name ?? '');
+        setDescription(initialPlace?.shortDescription ?? initialPlace?.formattedAddress ?? '');
         setUrl('');
         setDate('');
         setStartTime('');
-        setImageUrl(null);
-        setPlaceId(null);
-        setCoords(null);
+        setImageUrl(initialPlace?.primaryImageUrl ?? null);
+        setPlaceId(initialPlace?.id ?? null);
+        setPlaceCategory(initialPlace?.category.name ?? null);
+        setCoords(initialPlace ? { lat: initialPlace.latitude, lng: initialPlace.longitude } : null);
         setManualPlace(false);
         setProvider('');
         setConfirmation('');
@@ -413,9 +444,13 @@ export function ItemFormModal({
   const applyPlace = useCallback((place: PlaceResult) => {
     setTitle(place.name);
     setPlaceId(place.placeId);
+    setPlaceCategory(place.catalogPlace?.category.name ?? null);
     setCoords(place.location ?? null);
     setManualPlace(false);
-    if (place.formattedAddress) {
+    if (place.catalogPlace) {
+      setImageUrl(place.catalogPlace.primaryImageUrl);
+      setDescription(place.catalogPlace.shortDescription ?? place.formattedAddress ?? '');
+    } else if (place.formattedAddress) {
       setDescription(place.formattedAddress);
     }
     setSubmittedPlaceQuery('');
@@ -483,6 +518,16 @@ export function ItemFormModal({
         setError(UI_MESSAGES.BOARDS.INVALID_TIME);
         return;
       }
+      let savedCoords = PLACE_TYPES.includes(type) ? coords : null;
+      if (PLACE_TYPES.includes(type) && manualPlace && (manualLat.trim() || manualLng.trim())) {
+        const lat = Number(manualLat);
+        const lng = Number(manualLng);
+        if (!manualLat.trim() || !manualLng.trim() || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+          setError(UI_MESSAGES.BOARDS.INVALID_COORDINATES);
+          return;
+        }
+        savedCoords = { lat, lng };
+      }
       if (
         type === 'EXPENSE' &&
         amount.trim() !== '' &&
@@ -503,8 +548,9 @@ export function ItemFormModal({
           url: url.trim() || undefined,
           imageUrl: imageUrl ?? undefined,
           placeId: placeId ?? undefined,
-          lat: coords?.lat,
-          lng: coords?.lng,
+          placeCategory: placeCategory ?? undefined,
+          lat: savedCoords?.lat,
+          lng: savedCoords?.lng,
           date: date.trim() || undefined,
           startTime: clock || undefined,
           // A canvas insert keeps the spot the menu was opened at.
@@ -522,7 +568,11 @@ export function ItemFormModal({
       url,
       imageUrl,
       placeId,
+      placeCategory,
       coords,
+      manualPlace,
+      manualLat,
+      manualLng,
       date,
       startTime,
       type,
@@ -629,9 +679,9 @@ export function ItemFormModal({
 
             {selectedPlace ? (
               <View style={styles.placeCardBlock}>
-                {cardPhoto ? (
+                {cardImageUrl ? (
                   <Image
-                    source={{ uri: placePhotoUrl(cardPhoto) }}
+                    source={{ uri: cardImageUrl }}
                     style={styles.placePhoto}
                     contentFit="cover"
                     transition={150}
@@ -810,7 +860,10 @@ export function ItemFormModal({
                     onPress={() => {
                       setTitle(query.trim());
                       setPlaceId(null);
+                      setPlaceCategory(null);
                       setCoords(null);
+                      setManualLat('');
+                      setManualLng('');
                       setSelectedPlace(null);
                       setSubmittedPlaceQuery('');
                       setManualPlace(true);
@@ -830,6 +883,28 @@ export function ItemFormModal({
                     </ThemedText>
                   </Pressable>
                 ) : null}
+              </View>
+            ) : null}
+            {showPlaceSearch && manualPlace ? (
+              <View style={styles.twoCol}>
+                <TextInput
+                  accessibilityLabel="Latitude"
+                  style={[styles.input, styles.col, inputStyle]}
+                  placeholder="Latitude (optional)"
+                  placeholderTextColor={theme.textSecondary}
+                  keyboardType="numbers-and-punctuation"
+                  value={manualLat}
+                  onChangeText={setManualLat}
+                />
+                <TextInput
+                  accessibilityLabel="Longitude"
+                  style={[styles.input, styles.col, inputStyle]}
+                  placeholder="Longitude (optional)"
+                  placeholderTextColor={theme.textSecondary}
+                  keyboardType="numbers-and-punctuation"
+                  value={manualLng}
+                  onChangeText={setManualLng}
+                />
               </View>
             ) : null}
             <TextInput
@@ -902,16 +977,36 @@ export function ItemFormModal({
             ) : null}
 
             {showDate ? (
-              <TextInput
-                style={[styles.input, inputStyle]}
-                placeholder="Start time — 09:30 (optional)"
-                placeholderTextColor={theme.textSecondary}
-                value={startTime}
-                onChangeText={setStartTime}
-                autoCapitalize="none"
-                keyboardType="numbers-and-punctuation"
-                maxLength={5}
-              />
+              <View style={styles.dateBlock}>
+                <Pressable
+                  onPress={() => setShowTimePicker((open) => !open)}
+                  style={[styles.input, styles.dateRow, inputStyle]}
+                  accessibilityRole="button"
+                  accessibilityLabel={startTime ? `Start time ${startTime}` : 'Choose start time'}
+                >
+                  <ThemedText type="small" themeColor={startTime ? 'text' : 'textSecondary'}>
+                    {startTime ? `Start time · ${startTime}` : 'Add a start time (optional)'}
+                  </ThemedText>
+                  <Ionicons name="time-outline" size={18} color={theme.textSecondary} />
+                </Pressable>
+                {startTime ? (
+                  <Pressable onPress={() => setStartTime('')} hitSlop={6} style={styles.dateClear}>
+                    <ThemedText type="small" style={{ color: theme.danger }}>Clear time</ThemedText>
+                  </Pressable>
+                ) : null}
+                {showTimePicker ? (
+                  <DateTimePicker
+                    value={startTime ? parseTimeInput(startTime) : new Date()}
+                    mode="time"
+                    display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                    onChange={(event, selected) => {
+                      setShowTimePicker(false);
+                      if (event.type === 'dismissed' || !selected) return;
+                      setStartTime(toInputTime(selected));
+                    }}
+                  />
+                ) : null}
+              </View>
             ) : null}
 
             {type === 'RESERVATION' ? (

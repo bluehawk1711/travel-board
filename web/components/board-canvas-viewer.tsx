@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { GripVertical, Maximize2, Minus, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { BoardDetail, BoardItem, BoardSection } from "@/lib/board-types";
+import { applyBoardChange, type BoardDetail, type BoardItem, type BoardSection } from "@/lib/board-types";
+import { moveCanvasCard } from "@/lib/boards";
+import { queryKeys } from "@/lib/queries";
 
 /** Card size in world units (mirrors the mobile canvas geometry). */
 const NODE_W = 220;
@@ -54,20 +57,31 @@ function frameBox(section: BoardSection): NodeBox | null {
   };
 }
 
-/**
- * Read-only canvas view of a freeform board (EDITOR_V2_PLAN.md Phase 5 —
- * "read-only canvas viewer").
- *
- * The canvas is stored in world coordinates; this component only pans and
- * zooms the same geometry the mobile editor writes.
- */
 export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
+  const queryClient = useQueryClient();
+  const canEdit = board.role === "OWNER" || board.role === "EDITOR";
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0.6);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(
     null,
   );
+  const cardDrag = useRef<{ id: string; x: number; y: number; box: NodeBox; scale: number } | null>(null);
+  const [position, setPosition] = useState<{ id: string; x: number; y: number } | null>(null);
+  const move = useMutation({
+    mutationFn: ({ id, x, y }: { id: string; x: number; y: number }) => moveCanvasCard(board.id, id, x, y),
+    onSuccess: ({ items }) => queryClient.setQueryData<BoardDetail>(queryKeys.board(board.id), (current) => current
+      ? applyBoardChange(current, { type: "canvas:nodes", boardId: board.id, at: new Date().toISOString(), actorId: "", items })
+      : current),
+    onSettled: () => setPosition(null),
+  });
+  const clamp = (number: number) => Math.min(50_000, Math.max(-50_000, Math.round(number)));
+
+  function savePosition(id: string, x: number, y: number) {
+    const next = { id, x: clamp(x), y: clamp(y) };
+    setPosition(next);
+    move.mutate(next);
+  }
 
   const items = useMemo(
     () => board.sections.flatMap((section) => section.items),
@@ -138,7 +152,7 @@ export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
     return (
       <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-700">
         <p className="text-zinc-500 dark:text-zinc-400">
-          This canvas is empty — add cards from the mobile app.
+          {canEdit ? "Add items in the sections below to place cards on the canvas." : "This canvas is empty."}
         </p>
       </div>
     );
@@ -153,7 +167,7 @@ export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
         <div className="flex items-center gap-1">
           <Button
             variant="outline"
-            size="icon-sm"
+            size="icon"
             className="cursor-pointer"
             aria-label="Zoom out"
             onClick={() => zoomBy(1 / 1.25)}
@@ -162,7 +176,7 @@ export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
           </Button>
           <Button
             variant="outline"
-            size="icon-sm"
+            size="icon"
             className="cursor-pointer"
             aria-label="Zoom in"
             onClick={() => zoomBy(1.25)}
@@ -171,7 +185,7 @@ export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
           </Button>
           <Button
             variant="outline"
-            size="icon-sm"
+            size="icon"
             className="cursor-pointer"
             aria-label="Fit to screen"
             onClick={fit}
@@ -180,11 +194,13 @@ export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
           </Button>
         </div>
       </div>
+      {move.isError && <p role="alert" className="mb-2 text-sm text-destructive">The card position could not be saved. Try moving it again.</p>}
 
       <div
         ref={containerRef}
-        className="relative h-[520px] w-full cursor-grab overflow-hidden rounded-2xl border border-border bg-muted/30 active:cursor-grabbing"
+        className="relative h-[360px] w-full cursor-grab touch-none overflow-hidden rounded-2xl border border-border bg-muted/30 active:cursor-grabbing sm:h-[520px]"
         onPointerDown={(event) => {
+          if (event.button !== 0) return;
           drag.current = {
             x: event.clientX,
             y: event.clientY,
@@ -203,7 +219,9 @@ export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
         }}
         onPointerUp={(event) => {
           drag.current = null;
-          event.currentTarget.releasePointerCapture(event.pointerId);
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          }
         }}
         onPointerCancel={() => {
           drag.current = null;
@@ -241,11 +259,12 @@ export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
                 "absolute overflow-hidden rounded-2xl border border-border bg-card p-3 shadow-lg",
               )}
               style={{
-                left: box.x,
-                top: box.y,
+                left: position?.id === item.id ? position.x : box.x,
+                top: position?.id === item.id ? position.y : box.y,
                 width: box.w,
                 height: box.h,
                 transform: item.rotation ? `rotate(${item.rotation}deg)` : undefined,
+                zIndex: item.zIndex ?? undefined,
               }}
             >
               {item.imageUrl ? (
@@ -257,6 +276,55 @@ export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
                 />
               ) : null}
               <p className="line-clamp-2 text-sm font-semibold">{item.title}</p>
+              {canEdit && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  disabled={move.isPending}
+                  aria-label={`Move ${item.title} on canvas`}
+                  className="absolute right-1 top-1 cursor-grab touch-none active:cursor-grabbing"
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    if (event.button !== 0) return;
+                    cardDrag.current = { id: item.id, x: event.clientX, y: event.clientY, box, scale };
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={(event) => {
+                    const current = cardDrag.current;
+                    if (!current) return;
+                    const x = current.box.x + (event.clientX - current.x) / current.scale;
+                    const y = current.box.y + (event.clientY - current.y) / current.scale;
+                    setPosition({ id: current.id, x: clamp(x), y: clamp(y) });
+                  }}
+                  onPointerUp={(event) => {
+                    event.stopPropagation();
+                    const current = cardDrag.current;
+                    cardDrag.current = null;
+                    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                      event.currentTarget.releasePointerCapture(event.pointerId);
+                    }
+                    if (!current) return;
+                    const dx = event.clientX - current.x;
+                    const dy = event.clientY - current.y;
+                    if (Math.hypot(dx, dy) < 3) {
+                      setPosition(null);
+                      return;
+                    }
+                    savePosition(current.id, current.box.x + dx / current.scale, current.box.y + dy / current.scale);
+                  }}
+                  onPointerCancel={() => { cardDrag.current = null; setPosition(null); }}
+                  onKeyDown={(event) => {
+                    const dx = event.key === "ArrowLeft" ? -20 : event.key === "ArrowRight" ? 20 : 0;
+                    const dy = event.key === "ArrowUp" ? -20 : event.key === "ArrowDown" ? 20 : 0;
+                    if (!dx && !dy) return;
+                    event.preventDefault();
+                    savePosition(item.id, box.x + dx, box.y + dy);
+                  }}
+                >
+                  <GripVertical aria-hidden />
+                </Button>
+              )}
               {item.description ? (
                 <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
                   {item.description}

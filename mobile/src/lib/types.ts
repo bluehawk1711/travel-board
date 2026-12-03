@@ -1,3 +1,24 @@
+/** Admin-curated board/trip theme (`GET /board-categories`). */
+export interface BoardCategory {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  icon: string | null;
+  color: string | null;
+  displayOrder: number;
+  active: boolean;
+}
+
+/** Category chip data attached to boards and feed rows. */
+export interface BoardCategoryRef {
+  id: string;
+  name: string;
+  slug: string;
+  icon: string | null;
+  color: string | null;
+}
+
 /** Mirror of backend `DiscoveryService.FeedItem`. */
 export interface FeedItem {
   id: string;
@@ -5,6 +26,7 @@ export interface FeedItem {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: string;
+  category: BoardCategoryRef | null;
   itemCount: number;
   likeCount: number;
   saveCount: number;
@@ -30,9 +52,11 @@ export interface MyBoard {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: 'ITINERARY' | 'FREEFORM';
+  category: BoardCategoryRef | null;
   visibility: 'PUBLIC' | 'PRIVATE';
   startDate: string | null;
   endDate: string | null;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
   role: 'OWNER' | 'EDITOR' | 'VIEWER' | null;
@@ -81,6 +105,7 @@ export interface UserBoardFeedItem {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: string;
+  category: BoardCategoryRef | null;
   itemCount: number;
   likeCount: number;
   saveCount: number;
@@ -103,7 +128,41 @@ export interface BoardMember {
   user: { id: string; name: string; email: string; avatarUrl: string | null };
 }
 
+export interface CatalogPlace {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  shortDescription: string | null;
+  formattedAddress: string | null;
+  primaryImageUrl: string | null;
+  city: { name: string; slug: string };
+  category: { name: string; slug: string };
+}
+
+export interface CatalogDestination {
+  slug: string;
+  name: string;
+  description: string | null;
+  coverImageUrl: string | null;
+}
+
+export interface CatalogPlaceDetails extends CatalogPlace {
+  description: string | null;
+  navigationUrl: string;
+}
+
+export interface CatalogPhoto {
+  id: string;
+  attribution: string;
+  sourceUrl: string;
+  licenseId: string;
+  licenseUrl: string;
+  primary: boolean;
+}
+
 export interface PlaceResult {
+  catalogPlace?: CatalogPlace;
   placeId: string;
   name: string;
   formattedAddress: string | null;
@@ -162,6 +221,17 @@ export interface ConversationMember {
   avatarUrl: string | null;
 }
 
+export interface ChatMessage {
+  id: number | string;
+  conversationId?: string;
+  senderId: string;
+  senderName?: string | null;
+  senderAvatarUrl?: string | null;
+  body: string;
+  hasImage?: boolean;
+  createdAt: string;
+}
+
 export interface ConversationSummary {
   id: string;
   type: 'DIRECT' | 'GROUP' | 'BOARD';
@@ -172,6 +242,7 @@ export interface ConversationSummary {
     id?: number;
     senderId?: string;
     body: string;
+    hasImage?: boolean;
     createdAt: string;
   } | null;
   members: ConversationMember[];

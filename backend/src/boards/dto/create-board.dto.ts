@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
 } from 'class-validator';
 
@@ -26,6 +27,11 @@ export class CreateBoardDto {
   @IsOptional()
   @IsEnum(['ITINERARY', 'FREEFORM'])
   boardType?: 'ITINERARY' | 'FREEFORM';
+
+  /** Admin-curated trip theme (`board_categories.id`). */
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string | null;
 
   @IsOptional()
   @IsEnum(['PUBLIC', 'PRIVATE'])

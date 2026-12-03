@@ -14,8 +14,13 @@ import appJson from './app.json';
  * builds that don't provide a key yet.
  */
 const config: ExpoConfig = { ...appJson.expo } as unknown as ExpoConfig;
+config.android = { ...config.android, softwareKeyboardLayoutMode: 'resize' };
 
 const mapsKey = process.env.GOOGLE_MAPS_ANDROID_KEY?.trim();
+config.extra = {
+  ...config.extra,
+  googleMapsAndroidKeyConfigured: Boolean(mapsKey),
+};
 if (mapsKey) {
   config.android = {
     ...config.android,

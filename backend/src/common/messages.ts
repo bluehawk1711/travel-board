@@ -49,12 +49,26 @@ export const MESSAGES = {
     USER_EMAIL_NOT_FOUND: 'No user with that email',
     ALREADY_OWNER: 'You already own this board',
     ALREADY_MEMBER: 'User is already a member of this board',
+    INVITATION_INVALID: 'This board invitation is invalid or has expired',
+    INVITATION_DELIVERY_FAILED:
+      'Could not send the board invitation. Try again later',
     CANNOT_CHANGE_OWNER_ROLE: 'Cannot change the owner role',
     CANNOT_REMOVE_OWNER: 'Cannot remove the board owner',
     DELETED: 'Board deleted',
     COPY_SOURCE_NOT_PUBLIC: 'Only public boards can be copied',
   },
+  BOARD_TAXONOMY: {
+    NOT_FOUND: 'Board category not found',
+    SLUG_EXISTS: 'A board category with that slug already exists',
+    INACTIVE: 'That board category is not available',
+    DELETED: 'Board category deleted',
+  },
   PLACES: {
+    CATALOG_INVALID_QUERY: 'The catalog request contains invalid input',
+    CATALOG_NOT_FOUND: 'The requested catalog record was not found',
+    CATALOG_UNAVAILABLE: 'The places catalog is temporarily unavailable',
+    CATALOG_CONFLICT:
+      'The record conflicts with an existing record or a geographic or category relationship',
     SEARCH_FAILED: 'Places search failed',
     DETAILS_INVALID: 'Invalid place reference',
     DETAILS_FAILED: 'Could not load place details',
@@ -71,10 +85,18 @@ export const MESSAGES = {
     UNFOLLOW_SELF: 'You cannot unfollow yourself',
   },
   CHAT: {
+    IMAGE_UNAVAILABLE: 'Chat image storage is temporarily unavailable.',
+    IMAGE_NOT_FOUND: 'Chat image not found.',
+    IMAGE_NOTIFICATION: 'Sent a photo',
     CONVERSATION_NOT_FOUND: 'Conversation not found',
     NOT_A_MEMBER: 'You are not a member of this conversation',
     SELF_DM: 'You cannot start a conversation with yourself',
     EMPTY_MESSAGE: 'Message cannot be empty',
+    INVALID_MESSAGE: 'Enter a message of at most 2,000 characters',
+    CLIENT_ID_CONFLICT: 'This message identifier has already been used',
+    INVALID_READ_POSITION: 'The read position must belong to this conversation',
+    SEND_FAILED: 'The message could not be sent',
+    SEND_LIMIT: 'Wait a moment before sending another message',
     GROUP_MEMBERS_REQUIRED:
       'A group conversation needs at least one other member',
     TOO_MANY_MEMBERS: 'Group conversations are limited to 50 members',
@@ -88,6 +110,10 @@ export const MESSAGES = {
     TOO_LARGE: 'Image exceeds the 5MB limit',
   },
   SETTINGS: {
+    DELETE_EMAIL_MISMATCH:
+      'Enter the email address on this account to confirm deletion',
+    DELETE_PASSWORD_MISMATCH:
+      'Enter your current password to delete this account',
     NOT_FOUND: 'Settings not found',
     UPDATED: 'Settings updated successfully',
     INVALID_CURRENCY: 'Unsupported currency code',

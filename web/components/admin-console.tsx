@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Tags,
   Users,
   Map,
   MapPin,
@@ -513,7 +514,7 @@ function Operations() {
   if (!overview.data || overview.isError) {
     return (
       <main className="mx-auto w-full max-w-lg space-y-4 px-5 py-16">
-        <h1 className="text-2xl font-bold">Travel Board Admin</h1>
+        <h1 className="text-2xl font-bold">Outcasts Admin</h1>
         {overview.isFetching ? (
           <p role="status">Checking admin access…</p>
         ) : overview.error instanceof ApiError &&
@@ -551,7 +552,7 @@ function Operations() {
                 className="rounded-lg"
               />
               <span className="font-extrabold tracking-tight">
-                Travel Board{" "}
+                Outcasts{" "}
                 <span className="block text-xs font-medium text-muted-foreground">
                   Admin workspace
                 </span>
@@ -589,6 +590,12 @@ function Operations() {
                     </span>
                   </Button>
                 ))}
+                <Button asChild variant="ghost" size="sm" className="justify-start lg:h-11">
+                  <Link href="/admin/places-catalog/places"><Compass aria-hidden /> Places catalog</Link>
+                </Button>
+                <Button asChild variant="ghost" size="sm" className="justify-start lg:h-11">
+                  <Link href="/admin/board-taxonomy"><Tags aria-hidden /> Trip taxonomy</Link>
+                </Button>
               </nav>
             </LayoutGroup>
             <Button
@@ -598,7 +605,7 @@ function Operations() {
               className="mt-3 justify-start lg:mt-auto"
             >
               <Link href="/">
-                <Compass /> Open Travel Board{" "}
+                <Compass /> Open Outcasts{" "}
                 <ArrowUpRight className="size-3" />
               </Link>
             </Button>
@@ -681,7 +688,7 @@ export function AdminConsole() {
     <Operations />
   ) : (
     <main className="mx-auto w-full max-w-lg space-y-4 px-5 py-16">
-      <h1 className="text-2xl font-bold">Travel Board Admin</h1>
+      <h1 className="text-2xl font-bold">Outcasts Admin</h1>
       <Button asChild variant="outline">
         <Link href="/login?next=%2Fadmin">Sign in to continue</Link>
       </Button>

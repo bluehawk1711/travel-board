@@ -13,6 +13,7 @@ import MapView, { Marker } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MapAttribution, MapTiles, mapType } from '@/components/map-tiles';
+import { MapFallback } from '@/components/map-fallback';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -24,6 +25,7 @@ import type { BoardItem } from '@/lib/board-types';
 import type { PlaceResult } from '@/lib/types';
 import { UI_MESSAGES } from '@travel-board/shared';
 import { queryKeys } from '@/lib/query-keys';
+import { canRenderNativeMap } from '@/lib/map-config';
 
 interface MappedItem extends BoardItem {
   lat: number;
@@ -55,7 +57,7 @@ const DEFAULT_REGION = {
 export default function BoardMapScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
+  const { id, focus, day } = useLocalSearchParams<{ id: string; focus?: string; day?: string }>();
   const mapRef = useRef<MapView>(null);
   const queryClient = useQueryClient();
   const showToast = useToastStore((s) => s.showToast);
@@ -71,7 +73,7 @@ export default function BoardMapScreen() {
   const located: LocatedItem[] = useMemo(
     () =>
       query.data?.sections.flatMap((section, sectionIndex) =>
-        section.items
+        day && section.id !== day ? [] : section.items
           .filter((item) => item.lat != null && item.lng != null)
           .map((item) => ({
             item: {
@@ -83,7 +85,7 @@ export default function BoardMapScreen() {
             sectionTitle: section.title,
           })),
       ) ?? [],
-    [query.data],
+    [query.data, day],
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(focus ?? null);
@@ -128,7 +130,9 @@ export default function BoardMapScreen() {
       await api.createItem(board.id, sectionId, {
         type: 'PLACE',
         title: picked.name,
-        description: picked.formattedAddress ?? undefined,
+        description: picked.catalogPlace?.shortDescription ?? picked.formattedAddress ?? undefined,
+        imageUrl: picked.catalogPlace?.primaryImageUrl ?? undefined,
+        placeCategory: picked.catalogPlace?.category.name,
         placeId: picked.placeId,
         lat: picked.location?.lat,
         lng: picked.location?.lng,
@@ -182,7 +186,7 @@ export default function BoardMapScreen() {
 
   return (
     <View style={styles.screen}>
-      <MapView
+      {canRenderNativeMap ? <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         mapType={mapType}
@@ -208,8 +212,14 @@ export default function BoardMapScreen() {
             onPress={() => setSelectedId(item.id)}
           />
         ))}
-      </MapView>
-      <MapAttribution />
+      </MapView> : (
+        <MapFallback
+          items={located.map(({ item }) => ({ id: item.id, title: item.title, subtitle: item.description }))}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+        />
+      )}
+      {canRenderNativeMap ? <MapAttribution /> : null}
 
       <SafeAreaView style={styles.overlay} pointerEvents="box-none">
         <View style={styles.topRow}>

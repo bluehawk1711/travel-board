@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -71,7 +71,11 @@ export class AuthService {
       .values({ email: dto.email.toLowerCase(), name: dto.name, passwordHash })
       .returning();
 
-    return this.issueTokens(user.id);
+    const tokens = await this.issueTokens(user.id);
+    void this.mailService.sendWelcomeEmail(user.email, user.name).catch(() => {
+      this.logger.warn('Could not prepare a welcome email.');
+    });
+    return tokens;
   }
 
   async login(dto: LoginDto): Promise<TokensResponse> {
@@ -270,8 +274,8 @@ export class AuthService {
     const frontendUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
     await this.mailService
       .sendPasswordResetEmail(user.email, rawToken, frontendUrl)
-      .catch((err) => {
-        this.logger.error('Failed to send password reset email', err);
+      .catch(() => {
+        this.logger.warn('Could not prepare a password reset email.');
       });
 
     return { success: true };
@@ -293,21 +297,61 @@ export class AuthService {
       throw new UnauthorizedException(MESSAGES.AUTH.INVALID_RESET_TOKEN);
     }
 
-    // Mark token as used.
-    await this.db
-      .update(passwordResetTokens)
-      .set({ usedAt: new Date() })
-      .where(eq(passwordResetTokens.id, stored.id));
-
-    // Update password.
     const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
-    await this.db
-      .update(users)
-      .set({ passwordHash, updatedAt: new Date() })
-      .where(eq(users.id, stored.userId));
+    return this.db.transaction(async (tx) => {
+      const [account] = await tx
+        .select({ id: users.id, suspendedAt: users.suspendedAt })
+        .from(users)
+        .where(eq(users.id, stored.userId))
+        .for('update');
+      if (!account || account.suspendedAt) {
+        throw new UnauthorizedException(MESSAGES.AUTH.INVALID_RESET_TOKEN);
+      }
 
-    // Issue new tokens so the user is logged in after reset.
-    return this.issueTokens(stored.userId);
+      const now = new Date();
+      const [claimed] = await tx
+        .update(passwordResetTokens)
+        .set({ usedAt: now })
+        .where(
+          and(
+            eq(passwordResetTokens.id, stored.id),
+            isNull(passwordResetTokens.usedAt),
+            gt(passwordResetTokens.expiresAt, now),
+          ),
+        )
+        .returning({ id: passwordResetTokens.id });
+      if (!claimed) {
+        throw new UnauthorizedException(MESSAGES.AUTH.INVALID_RESET_TOKEN);
+      }
+
+      await tx
+        .update(passwordResetTokens)
+        .set({ usedAt: now })
+        .where(
+          and(
+            eq(passwordResetTokens.userId, account.id),
+            isNull(passwordResetTokens.usedAt),
+          ),
+        );
+      await tx
+        .update(users)
+        .set({
+          passwordHash,
+          updatedAt: now,
+          sessionVersion: sql`${users.sessionVersion} + 1`,
+        })
+        .where(eq(users.id, account.id));
+      await tx
+        .update(refreshTokens)
+        .set({ revokedAt: now })
+        .where(
+          and(
+            eq(refreshTokens.userId, account.id),
+            isNull(refreshTokens.revokedAt),
+          ),
+        );
+      return this.issueTokens(account.id, tx);
+    });
   }
 
   private async verifyRefreshToken(

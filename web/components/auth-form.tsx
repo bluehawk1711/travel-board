@@ -7,6 +7,7 @@ import { Loader2, LogIn, UserPlus } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { API_URL, login, signup } from "@/lib/api";
 import { notifyAuthChanged, storeTokens } from "@/lib/auth";
+import { GOOGLE_RETURN_PATH_KEY } from "@/lib/auth-return";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +19,7 @@ const GOOGLE_GREEN = "#34A853";
 const GOOGLE_YELLOW = "#FBBC05";
 const GOOGLE_RED = "#EA4335";
 
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+export function AuthForm({ mode, returnPath }: { mode: "login" | "signup"; returnPath: string }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -41,7 +42,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       // httpOnly cookie set by the API.
       storeTokens(tokens.accessToken);
       notifyAuthChanged("login");
-      router.push("/");
+      router.replace(returnPath);
       router.refresh();
     },
     onError: (err: Error) => {
@@ -58,8 +59,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const busy = authMutation.isPending;
 
   const continueWithGoogle = () => {
-    // Backend redirects to FRONTEND_URL/auth/callback with tokens in the URL.
-    window.location.href = `${API_URL}/auth/google`;
+    sessionStorage.setItem(GOOGLE_RETURN_PATH_KEY, returnPath);
+    window.location.assign(new URL("/auth/google", API_URL));
   };
 
   return (
@@ -197,12 +198,15 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             ? UI_MESSAGES.AUTH.HAVE_ACCOUNT
             : UI_MESSAGES.AUTH.NEW_HERE}{" "}
           <Link
-            href={isSignup ? "/login" : "/signup"}
+            href={{ pathname: isSignup ? "/login" : "/signup", query: returnPath === "/" ? undefined : { next: returnPath } }}
             className="font-medium text-primary hover:underline"
           >
             {isSignup ? "Sign in" : "Create an account"}
           </Link>
         </p>
+        {isSignup && <p className="text-center text-xs text-muted-foreground">
+          By creating an account you agree to the <Link href="/terms" className="underline">Terms of service</Link>. Read the <Link href="/privacy" className="underline">Privacy policy</Link>.
+        </p>}
       </form>
     </div>
   );

@@ -1,13 +1,28 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, count, desc, eq, ilike, inArray, sql } from 'drizzle-orm';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import bcrypt from 'bcryptjs';
+import { and, count, desc, eq, ilike, inArray, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
-import { boardItems, boards, follows, users } from '../db/schema';
+import {
+  boardCategories,
+  boardItems,
+  boards,
+  follows,
+  users,
+} from '../db/schema';
 import { MESSAGES } from '../common/messages';
 import { CountersService } from '../counters/counters.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
+import type { DeleteMyAccountDto } from './dto/delete-account.dto';
+import { BoardsService } from '../boards/boards.service';
+import { BoardsGateway } from '../boards/boards.gateway';
 
 export interface SearchUser {
   id: string;
@@ -35,6 +50,13 @@ export interface UserBoardFeedItem {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: string;
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string | null;
+    color: string | null;
+  } | null;
   itemCount: number;
   likeCount: number;
   saveCount: number;
@@ -46,7 +68,49 @@ export class UsersService {
   constructor(
     @Inject(PG_CONNECTION) private readonly db: NodePgDatabase<typeof schema>,
     private readonly countersService: CountersService,
+    private readonly boardService: BoardsService,
+    private readonly boardGateway: BoardsGateway,
   ) {}
+
+  async deleteAccount(userId: string, dto: DeleteMyAccountDto) {
+    const owned = await this.db.transaction(async (tx) => {
+      const [account] = await tx
+        .select({ email: users.email, passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for('update');
+      if (!account) throw new NotFoundException(MESSAGES.AUTH.USER_NOT_FOUND);
+      if (account.email.toLowerCase() !== dto.email.toLowerCase()) {
+        throw new BadRequestException(MESSAGES.SETTINGS.DELETE_EMAIL_MISMATCH);
+      }
+      if (
+        account.passwordHash &&
+        (!dto.password ||
+          !(await bcrypt.compare(dto.password, account.passwordHash)))
+      ) {
+        throw new BadRequestException(
+          MESSAGES.SETTINGS.DELETE_PASSWORD_MISMATCH,
+        );
+      }
+      const owned = await tx
+        .select({ id: boards.id })
+        .from(boards)
+        .where(eq(boards.ownerId, userId));
+      await tx.delete(users).where(eq(users.id, userId));
+      return owned;
+    });
+    await this.boardService.bumpFeedVersion();
+    const at = new Date().toISOString();
+    for (const board of owned)
+      this.boardGateway.broadcastBoardChange({
+        type: 'board:removed',
+        boardId: board.id,
+        actorId: userId,
+        at,
+      });
+    await this.boardGateway.disconnectAccount(userId);
+    return { deleted: true };
+  }
 
   /**
    * Per-user preferences (1:1 with `users`). Lazily created on first read —
@@ -142,7 +206,11 @@ export class UsersService {
           .select({ total: sql<number>`count(*)` })
           .from(boards)
           .where(
-            and(eq(boards.ownerId, userId), eq(boards.visibility, 'PUBLIC')),
+            and(
+              eq(boards.ownerId, userId),
+              eq(boards.visibility, 'PUBLIC'),
+              isNull(boards.archivedAt),
+            ),
           ),
         viewerId && viewerId !== userId
           ? this.db.query.follows.findFirst({
@@ -177,7 +245,11 @@ export class UsersService {
     offset: number,
   ): Promise<{ items: UserBoardFeedItem[]; hasMore: boolean }> {
     const rows = await this.db.query.boards.findMany({
-      where: and(eq(boards.ownerId, userId), eq(boards.visibility, 'PUBLIC')),
+      where: and(
+        eq(boards.ownerId, userId),
+        eq(boards.visibility, 'PUBLIC'),
+        isNull(boards.archivedAt),
+      ),
       orderBy: [desc(boards.createdAt)],
       limit: limit + 1,
       offset,
@@ -189,7 +261,14 @@ export class UsersService {
     }
 
     const boardIds = page.map((b) => b.id);
-    const [itemCountRows, counts] = await Promise.all([
+    const categoryIds = [
+      ...new Set(
+        page
+          .map((board) => board.categoryId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const [itemCountRows, counts, categories] = await Promise.all([
       this.db
         .select({ boardId: boardItems.boardId, count: sql<number>`count(*)` })
         .from(boardItems)
@@ -202,7 +281,15 @@ export class UsersService {
           saveCount: await this.countersService.saveCount(id),
         })),
       ),
+      categoryIds.length > 0
+        ? this.db.query.boardCategories.findMany({
+            where: inArray(boardCategories.id, categoryIds),
+          })
+        : Promise.resolve([] as schema.BoardCategory[]),
     ]);
+    const categoryById = new Map(
+      categories.map((category) => [category.id, category]),
+    );
     const itemCountByBoard = new Map(
       itemCountRows.map((r) => [r.boardId, Number(r.count)]),
     );
@@ -210,17 +297,31 @@ export class UsersService {
 
     return {
       hasMore,
-      items: page.map((b) => ({
-        id: b.id,
-        title: b.title,
-        coverImageUrl: b.coverImageUrl,
-        destination: b.destination,
-        boardType: b.boardType,
-        itemCount: itemCountByBoard.get(b.id) ?? 0,
-        likeCount: countsById.get(b.id)?.likeCount ?? 0,
-        saveCount: countsById.get(b.id)?.saveCount ?? 0,
-        createdAt: b.createdAt.toISOString(),
-      })),
+      items: page.map((b) => {
+        const category = b.categoryId
+          ? categoryById.get(b.categoryId)
+          : undefined;
+        return {
+          id: b.id,
+          title: b.title,
+          coverImageUrl: b.coverImageUrl,
+          destination: b.destination,
+          boardType: b.boardType,
+          category: category
+            ? {
+                id: category.id,
+                name: category.name,
+                slug: category.slug,
+                icon: category.icon,
+                color: category.color,
+              }
+            : null,
+          itemCount: itemCountByBoard.get(b.id) ?? 0,
+          likeCount: countsById.get(b.id)?.likeCount ?? 0,
+          saveCount: countsById.get(b.id)?.saveCount ?? 0,
+          createdAt: b.createdAt.toISOString(),
+        };
+      }),
     };
   }
 

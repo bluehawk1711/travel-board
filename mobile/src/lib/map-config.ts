@@ -1,3 +1,6 @@
+import { Platform } from 'react-native';
+import Constants from 'expo-constants';
+
 /**
  * Map provider configuration (`docs/MAP_AND_PLACES_PROVIDERS.md` §3).
  *
@@ -13,11 +16,24 @@
 
 export type MapProvider = 'google' | 'osm';
 
-const requested = (process.env.EXPO_PUBLIC_MAP_PROVIDER ?? 'google')
+const requested = (process.env.EXPO_PUBLIC_MAP_PROVIDER?.trim() || 'google')
   .trim()
   .toLowerCase();
 
-export const MAP_PROVIDER: MapProvider = requested === 'osm' ? 'osm' : 'google';
+const hasGoogleAndroidKey =
+  Constants.expoConfig?.extra?.googleMapsAndroidKeyConfigured === true;
+
+// Google Maps on Android requires a native SDK key. When local .env or CI
+// secrets are empty, choose the attributed OSM tile layer instead of mounting
+// a Google map that can render blank or crash the Explore route.
+export const MAP_PROVIDER: MapProvider =
+  requested === 'osm' || (Platform.OS === 'android' && !hasGoogleAndroidKey)
+    ? 'osm'
+    : 'google';
+
+/** Android's Google-backed MapView must not mount without its SDK key. */
+export const canRenderNativeMap =
+  Platform.OS !== 'android' || hasGoogleAndroidKey;
 
 /** True when the raster OSM layer should be drawn instead of Google tiles. */
 export const usesOsmTiles = MAP_PROVIDER === 'osm';

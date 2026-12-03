@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Menu, Phone, Video } from "lucide-react";
+import { ArrowLeft, PanelRight } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   Chat,
   ChatMessage,
@@ -12,20 +13,92 @@ import {
 import ChatInsideSidebar from "@/components/shadcn-space/radix/blocks/chat-application-01/chatinside-sidebar";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { fetchChatImage } from "@/lib/api";
 
 type Props = {
   selectedChat: Chat | null;
   /** Current user's id so messages can be aligned mine/theirs. */
   currentUserId?: string | null;
-  onClickMobile: (event: React.MouseEvent<HTMLElement>) => void;
+  onClickMobile?: (event: React.MouseEvent<HTMLElement>) => void;
 };
+
+function ChatPhoto({
+  conversationId,
+  messageId,
+}: {
+  conversationId: string;
+  messageId: number;
+}) {
+  const preview = useRef<HTMLDivElement>(null);
+  const [url, setUrl] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const node = preview.current;
+    if (!node) return;
+    const controller = new AbortController();
+    let objectUrl: string | undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      void fetchChatImage(conversationId, messageId, controller.signal)
+        .then((blob) => {
+          if (controller.signal.aborted) return;
+          objectUrl = URL.createObjectURL(blob);
+          setUrl(objectUrl);
+        })
+        .catch((reason: unknown) => {
+          if (!controller.signal.aborted && reason instanceof Error)
+            setError(reason.message);
+        });
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [conversationId, messageId, retry]);
+
+  return (
+    <div ref={preview} className="mb-1 min-h-16 overflow-hidden rounded-md">
+      {url ? (
+        <Image
+          src={url}
+          alt="Photo shared in chat"
+          width={280}
+          height={180}
+          unoptimized
+          className="h-auto max-h-64 w-auto max-w-full object-contain"
+        />
+      ) : error ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          type="button"
+          title={error}
+          onClick={() => {
+            setError(undefined);
+            setRetry(retry + 1);
+          }}
+        >
+          Retry photo
+        </Button>
+      ) : (
+        <div role="status" className="p-2 text-xs text-muted-foreground">
+          Loading photo…
+        </div>
+      )}
+    </div>
+  );
+}
 
 const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
   const [isRightSide, setIsRightSide] = useState(true);
   const [isOpenMedia, setIsOpenMedia] = useState(false);
 
   const handleButtonClick = () => setIsRightSide(!isRightSide);
-  const handleClose = () => setIsOpenMedia(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -45,17 +118,21 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
     currentUserId != null && msg.senderId === currentUserId;
 
   return (
-    <>
-      <div className="p-5">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="shrink-0 px-4 py-3 sm:px-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Button
-              variant="ghost"
-              className="h-8 w-8 flex justify-center items-center lg:hidden cursor-pointer"
-              onClick={onClickMobile}
-            >
-              <Menu size={18} />
-            </Button>
+            {onClickMobile && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                aria-label="Back to conversations"
+                onClick={onClickMobile}
+              >
+                <ArrowLeft aria-hidden />
+              </Button>
+            )}
             <div className="relative sm:min-w-12 min-w-9">
               {selectedChat.thumb ? (
                 <img
@@ -84,45 +161,43 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
               />
             </div>
             <div>
-              <h5 className="text-base sm:mb-1">{selectedChat.name}</h5>
+              <h2 className="text-base font-semibold">{selectedChat.name}</h2>
               <div className="text-sm text-muted-foreground line-clamp-1">
-                {selectedChat.excerpt || `${selectedChat.members.length} members`}
+                {selectedChat.excerpt ||
+                  `${selectedChat.members.length} members`}
               </div>
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <div className="h-9 w-9 flex justify-center items-center rounded-lg hover:bg-primary/5 hover:text-primary cursor-pointer bg-transparent sm:h-10 sm:w-10">
-              <Phone size={18} className="sm:h-10" />
-            </div>
-            <div className="h-9 w-9 flex justify-center items-center rounded-lg hover:bg-primary/5 hover:text-primary cursor-pointer bg-transparent sm:h-10 sm:w-10">
-              <Video size={20} className="sm:h-10" />
-            </div>
-            <div
-              className="h-9 w-9 justify-center items-center rounded-lg hover:bg-primary/5 hover:text-primary cursor-pointer bg-transparent sm:h-10 sm:w-10 xl:flex hidden"
+            <Button
+              variant="ghost"
+              size="icon"
+              className="hidden xl:inline-flex"
+              aria-label="Conversation details"
+              aria-expanded={isRightSide}
               onClick={handleButtonClick}
             >
-              <Menu size={18} className="sm:h-10" />
-            </div>
-            <div
-              className="h-9 w-9 justify-center items-center rounded-lg hover:bg-primary/5 hover:text-primary cursor-pointer bg-transparent sm:h-10 sm:w-10 xl:hidden flex"
+              <PanelRight aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="xl:hidden"
+              aria-label="Conversation details"
               onClick={() => setIsOpenMedia(true)}
             >
-              <Menu size={22} className="sm:h-10" />
-            </div>
+              <PanelRight aria-hidden />
+            </Button>
           </div>
         </div>
       </div>
 
       <Separator />
-      <div className="flex h-full w-full">
-        <div
-          className={`transition-all ${
-            !isRightSide ? "lg:w-full" : "xl:w-[calc(100%-300px)] w-full"
-          }`}
-        >
+      <div className="flex min-h-0 w-full flex-1">
+        <div className="min-w-0 flex-1">
           <div
             className={`${
-              !isRightSide ? "border-none" : "lg:border-e"
+              !isRightSide ? "border-none" : "xl:border-e"
             } border-border h-full flex flex-col`}
           >
             {/* Chat messages scroll container */}
@@ -136,7 +211,7 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
                     >
                       {isMine(msg) ? (
                         <div className="flex justify-end w-full">
-                          <div>
+                          <div className="min-w-0">
                             <div
                               className="text-xs text-muted-foreground font-medium mb-1 block text-end"
                               suppressHydrationWarning
@@ -147,14 +222,20 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
                               )}{" "}
                               ago
                             </div>
-                            <div className="p-2 bg-blue-500/10 rounded-md wrap-break-word max-w-2xl ms-auto">
+                            <div className="ms-auto max-w-md rounded-lg bg-primary/12 px-3 py-2 text-sm wrap-break-word">
+                              {msg.hasImage && (
+                                <ChatPhoto
+                                  conversationId={selectedChat.id}
+                                  messageId={msg.id}
+                                />
+                              )}
                               {msg.body}
                             </div>
                           </div>
                         </div>
                       ) : (
-                        <div className="flex gap-3">
-                          <div className="w-10">
+                        <div className="flex min-w-0 gap-3">
+                          <div className="w-10 shrink-0">
                             {msg.senderAvatarUrl ? (
                               <img
                                 src={msg.senderAvatarUrl}
@@ -169,7 +250,7 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
                               </div>
                             )}
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <div
                               className="text-xs text-muted-foreground font-normal mb-1 block"
                               suppressHydrationWarning
@@ -181,7 +262,13 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
                               )}{" "}
                               ago
                             </div>
-                            <div className="p-2 bg-muted dark:bg-neutral-800 rounded-md wrap-break-word max-w-[70%]">
+                            <div className="max-w-md rounded-lg bg-muted px-3 py-2 text-sm wrap-break-word">
+                              {msg.hasImage && (
+                                <ChatPhoto
+                                  conversationId={selectedChat.id}
+                                  messageId={msg.id}
+                                />
+                              )}
                               {msg.body}
                             </div>
                           </div>
@@ -195,21 +282,23 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
             </div>
           </div>
         </div>
-        <div
-          className={`shrink-0 ${
-            !isRightSide ? "max-w-0" : "xl:max-w-75 max-w-0 w-full"
-          }`}
-        >
-          <ChatInsideSidebar selectedChat={selectedChat} />
-        </div>
-        <Sheet open={isOpenMedia} onOpenChange={handleClose}>
+        {isRightSide && (
+          <aside
+            className="hidden w-56 shrink-0 overflow-hidden xl:block"
+            aria-label="Conversation members"
+          >
+            <ChatInsideSidebar selectedChat={selectedChat} />
+          </aside>
+        )}
+        <Sheet open={isOpenMedia} onOpenChange={setIsOpenMedia}>
           <SheetContent side="right" className="">
+            <SheetTitle className="sr-only">Conversation details</SheetTitle>
             <ChatInsideSidebar selectedChat={selectedChat} />
           </SheetContent>
         </Sheet>
       </div>
-    </>
+    </div>
   );
 };
 
-export default ChatContent;
+export default ChatContent;

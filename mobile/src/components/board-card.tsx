@@ -55,7 +55,11 @@ export function myBoardCardModel(board: MyBoard, index: number): BoardCardModel 
     coverImageUrl: board.coverImageUrl,
     title: board.title,
     destination: board.destination,
-    badge: board.visibility === 'PRIVATE' ? 'Private' : null,
+    // Theme first so discovery cards surface taxonomy; private boards still
+    // read as private when they have no theme.
+    badge:
+      board.category?.name ??
+      (board.visibility === 'PRIVATE' ? 'Private' : null),
     owner: null,
     meta: `${board.itemCount} ${board.itemCount === 1 ? 'item' : 'items'} · ${
       board.role?.toLowerCase() ?? 'member'

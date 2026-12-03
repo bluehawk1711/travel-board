@@ -1,15 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Socket } from "socket.io-client";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Users, X } from "lucide-react";
 import {
   fetchMe,
   getBoardConversation,
   listMessages,
+  markChatRead,
   sendChatMessage,
 } from "@/lib/api";
-import type { ChatMessage, ConversationDetail } from "@/lib/chat-types";
+import {
+  mergeChatMessages,
+  type ChatMessage,
+  type ConversationDetail,
+} from "@/lib/chat-types";
 import { getBoardSocket } from "@/lib/socket";
 import type { BoardDetail } from "@/lib/board-types";
 import ChatContent from "@/components/shadcn-space/radix/blocks/chat-application-01/chat-content";
@@ -57,85 +61,97 @@ export function BoardChat({ board, onClose }: BoardChatProps) {
   const [sending, setSending] = useState(false);
   const [loadedOlder, setLoadedOlder] = useState(false);
 
-  // Holds the socket so unmount can leave the room cleanly.
-  const liveRef = useRef<{ socket: Socket; remove: () => void } | null>(null);
-  const conversationIdRef = useRef<string | null>(null);
-  const messagesRef = useRef<ChatMessage[]>([]);
-  useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
-
-  const boot = useCallback(async () => {
-    // Defer past the effect's synchronous phase (set-state-in-effect rule).
-    await Promise.resolve();
-    setLoading(true);
-    setError(null);
-    try {
-      const [me, conv] = await Promise.all([
-        fetchMe(),
-        getBoardConversation(board.id),
-      ]);
-      setCurrentUserId(me.user.id);
-      setMyAvatarUrl(me.user.avatarUrl);
-      setConversation(conv);
-      conversationIdRef.current = conv.id;
-      const page = await listMessages(conv.id);
-      setMessages(page.items);
-      setHasMore(page.hasMore);
-      setNextCursor(page.nextCursor);
-
-      // Live: join the room, append broadcast messages.
-      const socket = await getBoardSocket();
-      socket.emit(
-        "conversation:join",
-        { conversationId: conv.id },
-        () => undefined,
-      );
-      const onNew = (payload: ChatMessage & { clientId?: string }) => {
-        if (payload.conversationId !== conversationIdRef.current) return;
-        const exists = messagesRef.current.some((m) => m.id === payload.id);
-        if (!exists) {
-          const message: ChatMessage = {
-            id: payload.id,
-            conversationId: payload.conversationId,
-            senderId: payload.senderId,
-            senderName: payload.senderName,
-            senderAvatarUrl: payload.senderAvatarUrl,
-            body: payload.body,
-            createdAt: payload.createdAt,
-          };
-          setMessages((prev) => [...prev, message]);
-        }
-      };
-      socket.on("message:new", onNew);
-      liveRef.current = {
-        socket,
-        remove: () => socket.off("message:new", onNew),
-      };
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't open the chat");
-    } finally {
-      setLoading(false);
-    }
-  }, [board.id]);
+  const boot = useCallback(
+    async (signal?: AbortSignal) => {
+      // Defer past the effect's synchronous phase (set-state-in-effect rule).
+      await Promise.resolve();
+      setLoading(true);
+      setError(null);
+      try {
+        const [me, conv] = await Promise.all([
+          fetchMe(),
+          getBoardConversation(board.id),
+        ]);
+        if (signal?.aborted) return;
+        setCurrentUserId(me.user.id);
+        setMyAvatarUrl(me.user.avatarUrl);
+        const page = await listMessages(conv.id);
+        if (signal?.aborted) return;
+        setMessages((previous) => mergeChatMessages(previous, page.items));
+        setHasMore(page.hasMore);
+        setNextCursor(page.nextCursor);
+        setConversation(conv);
+        const latest = page.items.at(-1);
+        if (latest) void markChatRead(conv.id, latest.id).catch(() => {});
+      } catch (err) {
+        if (!signal?.aborted)
+          setError(
+            err instanceof Error ? err.message : "Couldn't open the chat",
+          );
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [board.id],
+  );
 
   useEffect(() => {
-    // Defer so no setState runs during the effect's synchronous phase.
-    const timer = setTimeout(() => void boot(), 0);
+    const controller = new AbortController();
+    const timer = setTimeout(() => void boot(controller.signal), 0);
     return () => {
       clearTimeout(timer);
-      liveRef.current?.remove();
-      liveRef.current = null;
-      conversationIdRef.current = null;
+      controller.abort();
     };
   }, [boot]);
+
+  useEffect(() => {
+    if (!conversation) return;
+    const id = conversation.id;
+    let cancelled = false;
+    let remove: (() => void) | undefined;
+    void getBoardSocket()
+      .then((socket) => {
+        if (cancelled) return;
+        const onConnect = async () => {
+          const page = await listMessages(id);
+          if (cancelled) return;
+          setMessages((previous) => mergeChatMessages(previous, page.items));
+          const latest = page.items.at(-1);
+          if (latest) await markChatRead(id, latest.id);
+        };
+        const resync = () => {
+          void onConnect().catch(() => {});
+        };
+        const onNew = (message: ChatMessage) => {
+          if (message.conversationId !== id) return;
+          setMessages((previous) => mergeChatMessages(previous, [message]));
+          if (message.senderId !== currentUserId)
+            socket.emit("message:read", {
+              conversationId: id,
+              lastMessageId: message.id,
+            });
+        };
+        socket.on("message:new", onNew);
+        socket.on("connect", resync);
+        remove = () => {
+          socket.off("message:new", onNew);
+          socket.off("connect", resync);
+        };
+        if (socket.connected) resync();
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      remove?.();
+    };
+  }, [conversation, currentUserId]);
 
   const loadOlder = useCallback(async () => {
     if (!conversation || !nextCursor || loadedOlder) return;
     setLoadedOlder(true);
     try {
       const page = await listMessages(conversation.id, nextCursor);
-      setMessages((prev) => [...page.items, ...prev]);
+      setMessages((prev) => mergeChatMessages(prev, page.items));
       setHasMore(page.hasMore);
       setNextCursor(page.nextCursor);
     } finally {
@@ -144,37 +160,26 @@ export function BoardChat({ board, onClose }: BoardChatProps) {
   }, [conversation, nextCursor, loadedOlder]);
 
   const handleSend = useCallback(
-    async (conversationId: string, body: string) => {
+    async (
+      conversationId: string,
+      body: string,
+      clientId: string,
+      image?: File,
+    ) => {
       setSending(true);
+      setError(null);
       try {
-        // Sockets are the preferred path; REST is the durable fallback.
-        const socket = liveRef.current?.socket;
-        if (socket?.connected) {
-          const ack = await socket
-            .timeout(5000)
-            .emitWithAck("message:send", { conversationId, body });
-          if (ack?.ok && ack.message) {
-            setMessages((prev) =>
-              prev.some((m) => m.id === ack.message.id)
-                ? prev
-                : [...prev, ack.message as ChatMessage],
-            );
-            return;
-          }
-          if (ack?.error) {
-            setError(ack.error);
-            return;
-          }
-        }
-        // Socket unavailable/rejected → REST fallback (never lose a message).
-        const message = await sendChatMessage(conversationId, body);
-        setMessages((prev) =>
-          prev.some((m) => m.id === message.id)
-            ? prev
-            : [...prev, message],
+        const message = await sendChatMessage(
+          conversationId,
+          body,
+          clientId,
+          image,
         );
+        setMessages((previous) => mergeChatMessages(previous, [message]));
+        return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Send failed");
+        return false;
       } finally {
         setSending(false);
       }
@@ -231,11 +236,7 @@ export function BoardChat({ board, onClose }: BoardChatProps) {
       ) : view ? (
         <>
           <div className="min-h-0 flex-1">
-            <ChatContent
-              selectedChat={view}
-              currentUserId={currentUserId}
-              onClickMobile={() => undefined}
-            />
+            <ChatContent selectedChat={view} currentUserId={currentUserId} />
           </div>
           <div className="shrink-0">
             {hasMore && (
@@ -256,11 +257,11 @@ export function BoardChat({ board, onClose }: BoardChatProps) {
             ) : null}
             <Separator />
             <ChatMsgSent
+              key={view.id}
               selectedChat={view}
               sending={sending}
-              onSendMessage={(conversationId, body) =>
-                void handleSend(conversationId, body)
-              }
+              onSendMessage={handleSend}
+              allowImages
             />
           </div>
         </>

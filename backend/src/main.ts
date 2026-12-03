@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger } from 'nestjs-pino';
 import { randomUUID } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
 import helmet from 'helmet';
@@ -41,7 +42,16 @@ async function bootstrap() {
   app.use(cookieParser());
 
   // Uploaded images served from disk with 1-day browser cache (L1/L7).
-  app.useStaticAssets(UPLOAD_DIR, { prefix: '/uploads', maxAge: '1d' });
+  app.useStaticAssets(UPLOAD_DIR, {
+    prefix: '/uploads',
+    maxAge: '1d',
+    setHeaders: (res: ServerResponse, path: string) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      if (!/\.(jpe?g|png|gif|webp)$/i.test(path))
+        res.setHeader('Content-Disposition', 'attachment');
+    },
+  });
   app.use(compression());
   app.use(
     helmet({

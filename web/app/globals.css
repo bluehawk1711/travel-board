@@ -83,6 +83,10 @@ body {
   font-family: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui,
     sans-serif;
   -webkit-font-smoothing: antialiased;
+  /* Notched displays and the Capacitor demo: stay inside the safe area.
+   * Both insets are 0 in a normal desktop browser. */
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 /* Sunset-strata placeholder gradient for board covers without imagery

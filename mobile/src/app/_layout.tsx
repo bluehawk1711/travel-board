@@ -56,7 +56,8 @@ export default function RootLayout() {
       persistOptions={{
         persister: asyncStoragePersister,
         maxAge: 24 * 60 * 60 * 1000,
-        buster: 'v1',
+        // Drop the v1 snapshot, which may contain dehydrated pending requests.
+        buster: 'v2',
         dehydrateOptions: {
           shouldDehydrateQuery,
         },
@@ -79,9 +80,9 @@ export default function RootLayout() {
             <Stack.Screen name="board/edit" />
             <Stack.Screen name="board/[id]/map" />
             <Stack.Screen name="user/[id]" />
-            {/* The trip room opens as a modal so the board stays mounted
-                underneath — editing never loses your place. */}
-            <Stack.Screen name="chat/[id]" options={{ presentation: 'modal' }} />
+            {/* Full-height chat keeps the composer inside the keyboard-resized
+                screen. Back navigation preserves the board underneath. */}
+            <Stack.Screen name="chat/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />
             <Stack.Screen name="notifications" />
           </Stack>
         </ThemeProvider>

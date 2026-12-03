@@ -70,9 +70,7 @@ export async function fetchExploreFeed(
     url.searchParams.set('q', q);
   }
 
-  // No caching here — the API serves its own 60s Redis-cached feed
-  // (architecture.md §5.4), so each request is cheap and fresh enough.
-  const response = await fetch(url);
+  const response = await fetch(url, { cache: 'no-store' });
   return parseResponse<ExploreResult>(response);
 }
 
@@ -103,6 +101,7 @@ export async function fetchBoard(
     return authFetch<BoardDetail>(`/boards/${id}`);
   }
   const response = await fetch(new URL(`/boards/${id}`, API_URL), {
+    cache: 'no-store',
     headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
   });
   return parseResponse<BoardDetail>(response);
@@ -113,17 +112,22 @@ export async function fetchBoard(
  * JWT from memory; anonymous users get a 401 ApiError which callers
  * handle. Automatically retries once on 401 after refreshing the token.
  */
-export async function authFetch<T>(
+export async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  return parseResponse<T>(await authenticatedResponse(path, init));
+}
+
+async function authenticatedResponse(
   path: string,
   init?: RequestInit,
-): Promise<T> {
+): Promise<Response> {
   const token = getAccessToken();
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json');
   if (token) {
-    headers.Authorization = `Bearer ${token}`;
+    headers.set('Authorization', `Bearer ${token}`);
   }
   if (init?.body && typeof init.body === 'string') {
-    headers['Content-Type'] = 'application/json';
+    headers.set('Content-Type', 'application/json');
   }
   const response = await fetch(new URL(path, API_URL), {
     ...init,
@@ -135,17 +139,16 @@ export async function authFetch<T>(
   if (response.status === 401 && getAccessToken()) {
     const newToken = await refreshAccessToken();
     if (newToken) {
-      headers.Authorization = `Bearer ${newToken}`;
-      const retry = await fetch(new URL(path, API_URL), {
+      headers.set('Authorization', `Bearer ${newToken}`);
+      return fetch(new URL(path, API_URL), {
         ...init,
         headers,
         credentials: 'include',
       });
-      return parseResponse<T>(retry);
     }
   }
 
-  return parseResponse<T>(response);
+  return response;
 }
 
 // ── Likes & saves ─────────────────────────────────────────────
@@ -188,16 +191,47 @@ export function listMessages(
 export function sendChatMessage(
   conversationId: string,
   body: string,
+  clientId?: string,
+  image?: File,
 ): Promise<ChatMessage> {
+  if (image) {
+    const form = new FormData();
+    form.append('file', image);
+    form.append('body', body);
+    form.append('clientId', clientId ?? crypto.randomUUID());
+    return authFetch(`/chat/conversations/${conversationId}/images`, { method: 'POST', body: form });
+  }
   return authFetch(`/chat/conversations/${conversationId}/messages`, {
     method: 'POST',
-    body: JSON.stringify({ body }),
+    body: JSON.stringify({ body, clientId }),
+  });
+}
+
+export async function fetchChatImage(conversationId: string, messageId: number, signal: AbortSignal) {
+  const response = await authenticatedResponse(`/chat/conversations/${conversationId}/messages/${messageId}/image`, {
+    headers: { Accept: 'image/*' }, signal, cache: 'no-store',
+  });
+  if (!response.ok) await parseResponse(response);
+  return response.blob();
+}
+
+export function markChatRead(conversationId: string, lastMessageId: number) {
+  return authFetch<{ readThrough: number }>(`/chat/conversations/${conversationId}/read`, {
+    method: 'POST',
+    body: JSON.stringify({ lastMessageId }),
   });
 }
 
 /** Current user (for aligning chat bubbles as mine/theirs). */
 export function fetchMe(): Promise<{ user: AuthUser }> {
   return authFetch('/auth/me');
+}
+
+export function deleteMyAccount(email: string, password?: string) {
+  return authFetch<{ deleted: boolean }>('/users/me/delete-account', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
 }
 
 // ── Users & profiles (backend/src/users, /follows) ──────────
@@ -341,6 +375,20 @@ export function addBoardMember(
   return authFetch(`/boards/${boardId}/members`, {
     method: 'POST',
     body: JSON.stringify({ email, role }),
+  });
+}
+
+export function sendBoardInvitation(boardId: string, email: string, role: "EDITOR" | "VIEWER") {
+  return authFetch<{ sent: true; expiresAt: string }>(`/boards/${boardId}/invitations`, {
+    method: "POST",
+    body: JSON.stringify({ email, role }),
+  });
+}
+
+export function acceptBoardInvitation(token: string) {
+  return authFetch<{ boardId: string }>("/boards/invitations/accept", {
+    method: "POST",
+    body: JSON.stringify({ token }),
   });
 }
 

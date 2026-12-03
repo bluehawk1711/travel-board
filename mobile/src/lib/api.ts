@@ -11,6 +11,12 @@ import type {
 } from './board-types';
 import type {
   AuthUser,
+  BoardCategory,
+  ChatMessage,
+  CatalogDestination,
+  CatalogPhoto,
+  CatalogPlace,
+  CatalogPlaceDetails,
   BoardMember,
   CommentItem,
   CommentListResult,
@@ -45,6 +51,20 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+export function asPlaceResult(place: CatalogPlace): PlaceResult {
+  return {
+    catalogPlace: place,
+    placeId: place.id,
+    name: place.name,
+    formattedAddress: place.formattedAddress ?? place.city.name,
+    location: { lat: place.latitude, lng: place.longitude },
+    types: [place.category.slug],
+    rating: null,
+    userRatingCount: null,
+    photoName: null,
+  };
 }
 
 // expo-secure-store has no web support — fall back to in-memory on web.
@@ -231,6 +251,13 @@ export const api = {
     return apiFetch<{ user: AuthUser }>('/auth/me');
   },
 
+  deleteMyAccount(email: string, password?: string): Promise<{ deleted: boolean }> {
+    return apiFetch('/users/me/delete-account', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+  },
+
   forgotPassword(email: string): Promise<{ success: boolean }> {
     return apiFetch<{ success: boolean }>('/auth/forgot-password', {
       method: 'POST',
@@ -269,12 +296,21 @@ export const api = {
     limit: number,
     offset: number,
     q?: string,
+    category?: string,
   ): Promise<ExploreResult> {
     let url = `/explore?sort=${sort}&limit=${limit}&offset=${offset}`;
     if (q) {
       url += `&q=${encodeURIComponent(q)}`;
     }
+    if (category) {
+      url += `&category=${encodeURIComponent(category)}`;
+    }
     return apiFetch<ExploreResult>(url);
+  },
+
+  /** Active board/trip themes for pickers, badges and discovery filters. */
+  getBoardCategories(signal?: AbortSignal): Promise<BoardCategory[]> {
+    return apiFetch<BoardCategory[]>('/board-categories', { signal });
   },
 
   getFollowingFeed(limit: number, offset: number): Promise<ExploreResult> {
@@ -283,12 +319,50 @@ export const api = {
     );
   },
 
-  searchPlaces(
+  getCatalogPlaces(filters: {
+    q?: string; city?: string; destination?: string; limit?: number; offset?: number; lat?: number; lng?: number; radius?: number;
+  }, signal?: AbortSignal) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== '') params.set(key, String(value));
+    }
+    const path = filters.lat != null && filters.lng != null ? '/nearby' : '';
+    return apiFetch<{ items: CatalogPlace[]; nextOffset: number | null }>(
+      `/places/catalog${path}?${params}`,
+      { signal },
+    );
+  },
+
+  getCatalogDestinations(offset: number, signal?: AbortSignal) {
+    return apiFetch<{ items: CatalogDestination[]; nextOffset: number | null }>(
+      `/places/catalog/cities?offset=${offset}&limit=25`,
+      { signal },
+    );
+  },
+
+  getCatalogDestination(slug: string, signal?: AbortSignal) {
+    return apiFetch<CatalogDestination>(`/places/catalog/cities/${encodeURIComponent(slug)}`, { signal });
+  },
+
+  getCatalogPlace(id: string, signal?: AbortSignal) {
+    return apiFetch<CatalogPlaceDetails>(`/places/catalog/places/${encodeURIComponent(id)}`, { signal });
+  },
+
+  getCatalogPhotos(id: string, signal?: AbortSignal) {
+    return apiFetch<CatalogPhoto[]>(`/places/catalog/places/${encodeURIComponent(id)}/photos`, { signal });
+  },
+
+  async searchPlaces(
     q: string,
     lat?: number,
     lng?: number,
     radius?: number,
   ): Promise<PlaceResult[]> {
+    q = q.trim();
+    const catalog = await api.getCatalogPlaces({ q, lat, lng, radius, limit: 20 }).catch(() => null);
+    if (catalog?.items.length) {
+      return catalog.items.map(asPlaceResult);
+    }
     let url = `/places/search?q=${encodeURIComponent(q)}`;
     if (lat != null && lng != null) {
       url += `&lat=${lat}&lng=${lng}`;
@@ -351,6 +425,7 @@ export const api = {
     description?: string;
     visibility?: 'PUBLIC' | 'PRIVATE';
     boardType?: 'ITINERARY' | 'FREEFORM';
+    categoryId?: string | null;
     startDate?: string;
     endDate?: string;
     coverImageUrl?: string;
@@ -370,8 +445,10 @@ export const api = {
       coverImageUrl?: string;
       visibility?: 'PUBLIC' | 'PRIVATE';
       boardType?: 'ITINERARY' | 'FREEFORM';
+      categoryId?: string | null;
       startDate?: string;
       endDate?: string;
+      archived?: boolean;
     },
   ): Promise<MyBoard> {
     return apiFetch<MyBoard>(`/boards/${id}`, {
@@ -786,8 +863,9 @@ export const api = {
   getConversation(conversationId: string) {
     return apiFetch<{
       id: string;
-      type: string;
+      type: 'DIRECT' | 'GROUP' | 'BOARD';
       name: string | null;
+      boardId: string | null;
       members: { userId: string; name: string; avatarUrl: string | null }[];
     }>(`/chat/conversations/${conversationId}`);
   },
@@ -798,25 +876,31 @@ export const api = {
       url += `?cursor=${cursor}`;
     }
     return apiFetch<{
-      items: {
-        id: string;
-        body: string;
-        senderId: string;
-        createdAt: string;
-      }[];
+      items: ChatMessage[];
       nextCursor: number | null;
     }>(url);
   },
 
-  sendMessage(conversationId: string, body: string) {
-    return apiFetch<{
-      id: string;
-      body: string;
-      senderId: string;
-      createdAt: string;
-    }>(`/chat/conversations/${conversationId}/messages`, {
+  sendMessage(conversationId: string, body: string, clientId?: string) {
+    return apiFetch<ChatMessage>(`/chat/conversations/${conversationId}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ body }),
+      body: JSON.stringify({ body, clientId }),
+    });
+  },
+
+  sendChatImage(
+    conversationId: string,
+    file: { uri: string; name: string; type: string },
+    body: string,
+    clientId: string,
+  ) {
+    const form = new FormData();
+    form.append('file', file as unknown as Blob);
+    if (body) form.append('body', body);
+    form.append('clientId', clientId);
+    return apiFetch<ChatMessage>(`/chat/conversations/${conversationId}/images`, {
+      method: 'POST',
+      body: form,
     });
   },
 

@@ -53,11 +53,12 @@ function toCard(board: MyBoard, index: number): BoardCardModel {
     title: board.title,
     destination: board.destination,
     badge:
-      board.visibility === 'PRIVATE'
+      board.category?.name ??
+      (board.visibility === 'PRIVATE'
         ? 'Private'
         : board.boardType === 'ITINERARY'
           ? 'Itinerary'
-          : null,
+          : null),
     meta: `${board.itemCount} ${board.itemCount === 1 ? 'item' : 'items'} · ♥ ${board.likeCount}`,
     durationLabel: durationLabel(board),
     aspectRatio: TILE_RATIOS[index % TILE_RATIOS.length],
@@ -152,12 +153,12 @@ export default function ProfileScreen() {
     {
       label: 'Followers',
       value: profile?.followerCount ?? 0,
-      onPress: () => router.push(`/user/${user.id}`),
+      onPress: () => router.push(`/user/${user.id}?tab=followers`),
     },
     {
       label: 'Following',
       value: profile?.followingCount ?? 0,
-      onPress: () => router.push(`/user/${user.id}`),
+      onPress: () => router.push(`/user/${user.id}?tab=following`),
     },
     { label: 'Saved', value: savedBoards.length, onPress: () => setTab('saved') },
   ];
@@ -170,7 +171,7 @@ export default function ProfileScreen() {
         : 'No boards yet — start with the New Board tile below.';
 
   const header = (
-    <View style={styles.header}>
+    <View style={[styles.header, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
       {/* Identity block: avatar + edit, name, handle, bio */}
       <Reveal style={styles.identityRow}>
         <Pressable onPress={() => void pickAvatar()} style={styles.avatarWrap}>
@@ -219,7 +220,7 @@ export default function ProfileScreen() {
       {/* Stats row */}
       <Reveal delay={80} style={styles.statsRow}>
         {stats.map((s) => (
-          <Pressable key={s.label} onPress={s.onPress} style={styles.stat} hitSlop={4}>
+          <Pressable key={s.label} onPress={s.onPress} style={[styles.stat, { backgroundColor: theme.background, borderColor: theme.borderSubtle }]} hitSlop={4}>
             <ThemedText type="subtitle" style={styles.statValue}>
               {formatCount(s.value)}
             </ThemedText>
@@ -384,8 +385,15 @@ const styles = StyleSheet.create({
   listContent: { paddingHorizontal: Spacing.three, paddingTop: 0 },
   cell: { padding: Spacing.half, flex: 1 },
 
-  header: { paddingBottom: Spacing.two, gap: Spacing.three },
-  identityRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, marginTop: Spacing.one },
+  header: {
+    padding: Spacing.three,
+    marginTop: Spacing.two,
+    marginBottom: Spacing.three,
+    gap: Spacing.four,
+    borderWidth: 1,
+    borderRadius: Radius.xl,
+  },
+  identityRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + Spacing.half },
   avatarWrap: { width: 76, height: 76 },
   cameraBadge: {
     position: 'absolute',
@@ -420,11 +428,19 @@ const styles = StyleSheet.create({
 
   statsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.one,
+    gap: Spacing.one,
   },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
-  statValue: { fontSize: 17, fontWeight: '800' },
+  stat: {
+    flex: 1,
+    minHeight: 66,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    paddingVertical: Spacing.one,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+  },
+  statValue: { fontSize: 18, fontWeight: '800' },
   statLabel: { fontSize: 11 },
 
   tripCard: {

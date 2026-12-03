@@ -12,6 +12,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 let accessToken: string | null = null;
 
 let refreshPromise: Promise<string | null> | null = null;
+let logoutPromise: Promise<void> | null = null;
 
 /**
  * Non-sensitive marker cookie read by `proxy.ts` (edge guard). The real tokens
@@ -53,6 +54,29 @@ export function notifyAuthChanged(event: 'login' | 'logout'): void {
   window.dispatchEvent(new CustomEvent('tb:auth', { detail: { event } }));
 }
 
+export async function logoutSession(): Promise<void> {
+  if (logoutPromise) return logoutPromise;
+  const currentRefresh = refreshPromise;
+  logoutPromise = (async () => {
+    await currentRefresh;
+    const response = await fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) throw new Error('Could not sign out. Try again.');
+    clearTokens();
+    notifyAuthChanged('logout');
+  })();
+  try {
+    await logoutPromise;
+  } finally {
+    logoutPromise = null;
+  }
+}
+
 /**
  * Attempt to refresh the access token by calling the backend refresh endpoint.
  * The httpOnly refresh cookie is sent automatically with `credentials: 'include'`.
@@ -61,6 +85,7 @@ export function notifyAuthChanged(event: 'login' | 'logout'): void {
  * should redirect to login).
  */
 export async function refreshAccessToken(): Promise<string | null> {
+  if (logoutPromise) return null;
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = (async () => {

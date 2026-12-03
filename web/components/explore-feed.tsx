@@ -9,6 +9,7 @@ import { ExplorePlanner, EMPTY_FILTER, type ExploreFilter } from "./explore-plan
 import { TripChecklist } from "./trip-checklist";
 import { FeaturedDestination } from "./featured-destination";
 import { HowItWorks } from "./how-it-works";
+import { useBoardCategories } from "@/lib/queries";
 import { UI_MESSAGES } from "@travel-board/shared";
 
 function SortLink({
@@ -60,10 +61,15 @@ export function ExploreFeed({
   page: number;
 }) {
   const [filter, setFilter] = useState<ExploreFilter>(EMPTY_FILTER);
+  const [category, setCategory] = useState<string | null>(null);
+  const { data: categories } = useBoardCategories();
 
   const filtered = useMemo(
     () =>
       feed.items.filter((board) => {
+        if (category && board.category?.slug !== category) {
+          return false;
+        }
         if (filter.destination) {
           const q = filter.destination.toLowerCase();
           const destination = board.destination?.toLowerCase() ?? "";
@@ -75,10 +81,12 @@ export function ExploreFeed({
         }
         return true;
       }),
-    [feed.items, filter],
+    [feed.items, filter, category],
   );
 
-  const hasFilter = Boolean(filter.destination || filter.dateRange?.from);
+  const hasFilter = Boolean(
+    filter.destination || filter.dateRange?.from || category,
+  );
   const hero = useMemo(
     () =>
       filtered.find((board) => board.coverImageUrl && board.destination) ??
@@ -127,6 +135,46 @@ export function ExploreFeed({
         </nav>
       </header>
 
+      {/* Trip taxonomy: filter the loaded feed by admin-curated theme. */}
+      {categories && categories.length > 0 && (
+        <div
+          role="group"
+          aria-label="Filter by trip theme"
+          className="mb-6 flex flex-wrap items-center gap-2"
+        >
+          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+            Trip theme
+          </span>
+          <button
+            type="button"
+            aria-pressed={category === null}
+            onClick={() => setCategory(null)}
+            className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+              category === null
+                ? "bg-zinc-900 text-white dark:bg-zinc-50 dark:text-black"
+                : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+            }`}
+          >
+            All themes
+          </button>
+          {categories.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={category === item.slug}
+              onClick={() => setCategory(item.slug)}
+              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                category === item.slug
+                  ? "bg-zinc-900 text-white dark:bg-zinc-50 dark:text-black"
+                  : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+              }`}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Plan a trip: destination search + date range + checklist */}
       <div className="mb-10 grid gap-4 lg:grid-cols-2">
         <ExplorePlanner
@@ -148,13 +196,16 @@ export function ExploreFeed({
         <div className="rounded-2xl border border-dashed border-zinc-300 py-20 text-center dark:border-zinc-700">
           <p className="text-zinc-600 dark:text-zinc-400">
             {hasFilter
-              ? "No boards match that destination or date range."
+              ? "No boards match that destination, theme or date range."
               : "No boards here yet — be the first to create one."}
           </p>
           {hasFilter && (
             <button
               type="button"
-              onClick={() => setFilter(EMPTY_FILTER)}
+              onClick={() => {
+                setFilter(EMPTY_FILTER);
+                setCategory(null);
+              }}
               className="mt-3 text-sm font-medium text-emerald-600 hover:underline dark:text-emerald-400"
             >
               Clear filters

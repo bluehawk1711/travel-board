@@ -3,14 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Socket } from "socket.io-client";
-import { Bookmark, Copy, Home, Images, MessagesSquare, Trash2, Users } from "lucide-react";
+import { Bookmark, Copy, Home, Images, MessagesSquare, Pencil, Trash2, Users } from "lucide-react";
 import { UI_MESSAGES } from "@travel-board/shared";
 import { copyBoard, deleteBoard, fetchBoard, toggleBoardLike, toggleBoardSave, uploadImage } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
-import { updateBoard } from "@/lib/boards";
+import { useSignedIn } from "@/hooks/use-signed-in";
+import { updateBoard, type CreateBoardPayload } from "@/lib/boards";
 import {
   applyBoardChange,
   itemMetadata,
@@ -32,12 +32,19 @@ import {
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
+  SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { BoardDetailsForm } from "./board-details-form";
 import { BoardChat } from "./board-chat";
 import { BoardCanvasViewer } from "./board-canvas-viewer";
 import { BoardMembers } from "./board-members";
+import { BoardItinerary } from "./board-itinerary";
 import { BoardReport } from "./board-report";
+import { TravelMapButton } from "./travel-map";
+import { SaveToBoardButton } from "./save-to-board";
 
 /** Money of an expense block — falls back to the raw amount + code. */
 function formatMoney(amount: number, currency: string): string {
@@ -54,7 +61,7 @@ function formatMoney(amount: number, currency: string): string {
 
 /**
  * Read-only preview of a typed block (booking / expense / checklist).
- * The web app never edits these — only the mobile app does.
+ * Typed metadata stays intact when editing generic item fields.
  */
 function BlockPreview({ item }: { item: BoardItem }) {
   const reservation = itemMetadata(item, "RESERVATION");
@@ -166,7 +173,8 @@ export function BoardDetailView({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const boardKey = queryKeys.board(initialBoard.id);
+  const boardKey = useMemo(() => queryKeys.board(initialBoard.id), [initialBoard.id]);
+  const signedIn = useSignedIn();
 
   // Board detail lives in the React Query cache; socket events, comments and
   // the like/save mutations all write through it, so every surface (stats row,
@@ -192,6 +200,19 @@ export function BoardDetailView({
   const [deleted, setDeleted] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const editDetails = useMutation({
+    mutationFn: (values: CreateBoardPayload) => updateBoard(board.id, {
+      ...values,
+      startDate: values.startDate ?? null,
+      endDate: values.endDate ?? null,
+    }),
+    onSuccess: (updated) => {
+      setBoard(updated);
+      setDetailsOpen(false);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myBoards });
+    },
+  });
   // Like/save/cover/delete are mutations that write through the cache, with an
   // optimistic flip on like/save and rollback if the request fails.
   const likeMutation = useMutation({
@@ -301,31 +322,36 @@ export function BoardDetailView({
   const saveCount = board.saveCount;
   const uploadingCover = coverMutation.isPending;
 
-  // Holds the socket + subscribed handlers so unmount can leave cleanly.
-  const liveRef = useRef<{
-    socket: Socket;
-    handlers: { event: string; remove: () => void }[];
-  } | null>(null);
-
   useEffect(() => {
+    if (!signedIn) return;
     let cancelled = false;
+    let cleanup: (() => void) | undefined;
 
     getBoardSocket()
       .then((socket) => {
         if (cancelled) {
           return;
         }
-        socket.emit(
-          "board:join",
-          { boardId: board.id },
-          (res: { ok: boolean }) => {
-            if (!cancelled && res?.ok) {
-              setJoined(true);
-            }
-          },
-        );
+        const join = () => {
+          socket.timeout(5_000).emit(
+            "board:join",
+            { boardId: board.id },
+            (error: Error | null, res?: { ok: boolean }) => {
+              if (cancelled) return;
+              setJoined(!error && Boolean(res?.ok));
+              if (!error && res?.ok) {
+                void queryClient.invalidateQueries({ queryKey: boardKey, exact: true });
+              }
+            },
+          );
+        };
+        const disconnect = () => {
+          setJoined(false);
+          setEditors([]);
+        };
 
         const onChange = (event: BoardChangeEvent) => {
+          if (event.boardId !== board.id) return;
           if (event.type === "board:removed") {
             setDeleted(true);
             return;
@@ -333,7 +359,9 @@ export function BoardDetailView({
           if (
             event.type === "board:updated" ||
             event.type === "section:created" ||
-            event.type === "items:removed"
+            event.type === "items:removed" ||
+            event.type === "items:moved" ||
+            event.type === "item:moved"
           ) {
             void queryClient.invalidateQueries({ queryKey: boardKey });
             return;
@@ -341,23 +369,20 @@ export function BoardDetailView({
           setBoard((prev) => applyBoardChange(prev, event));
         };
         const onPresence = (payload: BoardPresenceEvent) => {
-          setEditors(payload.activeUserIds);
+          if (payload.boardId === board.id) setEditors(payload.activeUserIds);
         };
 
         socket.on("board:change", onChange);
         socket.on("board:presence", onPresence);
-        liveRef.current = {
-          socket,
-          handlers: [
-            {
-              event: "board:change",
-              remove: () => socket.off("board:change", onChange),
-            },
-            {
-              event: "board:presence",
-              remove: () => socket.off("board:presence", onPresence),
-            },
-          ],
+        socket.on("connect", join);
+        socket.on("disconnect", disconnect);
+        if (socket.connected) join();
+        cleanup = () => {
+          if (socket.connected) socket.emit("board:leave", { boardId: board.id });
+          socket.off("board:change", onChange);
+          socket.off("board:presence", onPresence);
+          socket.off("connect", join);
+          socket.off("disconnect", disconnect);
         };
       })
       .catch(() => {
@@ -366,17 +391,9 @@ export function BoardDetailView({
 
     return () => {
       cancelled = true;
-      const live = liveRef.current;
-      liveRef.current = null;
-      if (!live) {
-        return;
-      }
-      live.socket.emit("board:leave", { boardId: board.id });
-      for (const h of live.handlers) {
-        h.remove();
-      }
+      cleanup?.();
     };
-  }, [boardKey, board.id, queryClient, setBoard]);
+  }, [boardKey, board.id, queryClient, setBoard, signedIn]);
 
   const handleLike = () => {
     // Optimistic flip lives inside the mutation; the animated button reflects
@@ -471,6 +488,15 @@ export function BoardDetailView({
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 pb-28">
+      {board.archivedAt && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <span className="font-medium">Archived trip</span>
+          <span className="text-amber-800/80 dark:text-amber-200/80">
+            It is hidden from Explore and public links. Choose “Active” in the
+            board details to restore it.
+          </span>
+        </div>
+      )}
       {/* Cover */}
       <div
         className="group relative h-56 w-full overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 sm:h-72"
@@ -529,10 +555,16 @@ export function BoardDetailView({
           )}
         </div>
         <div className="absolute right-3 top-3 flex gap-2">
-          {board.boardType === "ITINERARY" && (
+          {board.category ? (
             <span className="rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white backdrop-blur">
-              Itinerary
+              {board.category.name}
             </span>
+          ) : (
+            board.boardType === "ITINERARY" && (
+              <span className="rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white backdrop-blur">
+                Itinerary
+              </span>
+            )
           )}
           {board.visibility === "PRIVATE" && (
             <span className="rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white backdrop-blur">
@@ -656,14 +688,51 @@ export function BoardDetailView({
         </div>
       )}
 
-      {/* Read-only board view — editing lives in the mobile app. */}
-      {/* Canvas view of a freeform board (EDITOR_V2_PLAN.md Phase 5). */}
+      <div className="mt-6 flex flex-wrap gap-2">
+        {(board.role === "OWNER" || board.role === "EDITOR") && (
+          <Button variant="outline" className="shadow-none" onClick={() => { editDetails.reset(); setDetailsOpen(true); }}>
+            <Pencil aria-hidden /> Edit board
+          </Button>
+        )}
+        {board.sections.some((section) => section.items.some((item) => item.lat !== null && item.lng !== null)) && (
+          <TravelMapButton
+            title="Trip map"
+            points={board.sections.flatMap((section) => section.items.flatMap((item) => (
+              item.lat !== null && item.lng !== null ? [{
+                id: item.id,
+                name: item.title,
+                latitude: item.lat,
+                longitude: item.lng,
+                href: item.placeCategory && item.placeId ? `/places/${encodeURIComponent(item.placeId)}` : undefined,
+              }] : []
+            )))}
+          />
+        )}
+      </div>
+      <Sheet open={detailsOpen} onOpenChange={(open) => { if (!editDetails.isPending) setDetailsOpen(open); }}>
+        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Edit board</SheetTitle>
+            <SheetDescription>Update the trip details and visibility.</SheetDescription>
+          </SheetHeader>
+          <div className="px-4 pb-5">
+            <BoardDetailsForm
+              initial={board}
+              pending={editDetails.isPending}
+              error={editDetails.error?.message}
+              onSubmit={(values) => editDetails.mutate(values)}
+              onCancel={() => setDetailsOpen(false)}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
       {board.boardType === "FREEFORM" ? (
         <BoardCanvasViewer board={board} />
       ) : null}
 
-      {/* Sections + items */}
-      {board.sections.length === 0 ? (
+      {board.role === "OWNER" || board.role === "EDITOR" ? (
+        <BoardItinerary board={board} renderDetails={(item) => <BlockPreview item={item} />} />
+      ) : board.sections.length === 0 ? (
         <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-700">
           <p className="text-zinc-500 dark:text-zinc-400">
             This board has no sections yet.
@@ -685,6 +754,9 @@ export function BoardDetailView({
                   {section.items.map((item) => (
                     <div key={item.id} className="mb-4">
                       <ItemCard item={item} />
+                      <div className="mt-2">
+                        <SaveToBoardButton source={{ kind: "item", itemId: item.id, title: item.title }} variant="ghost" />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -692,13 +764,6 @@ export function BoardDetailView({
             </section>
           ))}
         </div>
-      )}
-
-      {/* The web app is read-only — point members at the mobile editor. */}
-      {(board.role === "OWNER" || board.role === "EDITOR") && (
-        <p className="mt-8 text-center text-xs text-zinc-400 dark:text-zinc-600">
-          {UI_MESSAGES.BOARDS.EDIT_ON_MOBILE}
-        </p>
       )}
 
       <p className="mt-10 text-center text-xs text-zinc-400 dark:text-zinc-600">

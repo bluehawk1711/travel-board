@@ -1,0 +1,27 @@
+# Release checklist
+
+## Web gate
+
+- [x] Local backend lint, build and tests, isolated catalog tests, and Next production build.
+- [x] Local two-session board and chat, catalog search, account deletion, catalog administration and catalog outage checks.
+- [ ] Main and catalog migration journals verified in staging and backup/recovery recorded.
+- [ ] At least 50 real published places with geographic coordinates and accessible attributed images.
+- [ ] Main and catalog health, supported place outage behavior and benchmark report.
+- [ ] Email/password, Google OAuth, session and logout, profile/avatar, reset and account management verified.
+- [ ] Board lifecycle, itinerary, editable canvas, MapLibre, manual pins and snapshots verified by reload.
+- [ ] Discovery, search, likes, saving, save-to-day, public sharing and private data authorization verified.
+- [ ] Invitations, roles, two browsers, realtime edits and reconnect verified.
+- [ ] Direct, group and board messaging with persistent storage, receipts and membership checks.
+- [ ] Essential admin CRUD, cache invalidation, moderation, media and audit logging verified.
+- [ ] Browser, accessibility, responsiveness, deployment and privacy/terms review complete.
+- [ ] API lint/build/test, web production build and live staged smoke complete.
+- [ ] External source and image notices checked against release artifacts.
+
+## Distribution
+
+- [ ] Web acceptance recorded before starting demo distribution.
+- [x] Capacitor debug/demo APK exists with a distinct package identity (`app.outcasts.demo`): built at `capacitor/android/app/build/outputs/apk/debug/app-debug.apk`.
+- [ ] That APK is installed on a device and passes the workflow smoke (sign-in, board edit, place search, message, Android back).
+- [ ] Expo release APK built and verified on Android. The owner moved Expo ahead of the Capacitor demo after the local web milestone.
+- [ ] Verify native login, the selected-day grid, adding and reordering stops, map fallback and configured map, collaboration, discovery, chat, account settings, keyboard behavior and reconnect. Native freeform canvas is deferred.
+- [ ] Completion report records verified and pending workflows, known defects, migration/import/benchmark totals, build paths, setup and licensing obligations.

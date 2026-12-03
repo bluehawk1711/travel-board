@@ -114,6 +114,7 @@ export interface ItemWritePayload {
   imageUrl?: string;
   url?: string;
   placeId?: string;
+  placeCategory?: string;
   date?: string;
   startTime?: string;
   position?: number;
@@ -174,9 +175,18 @@ export interface BoardDetail {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: 'ITINERARY' | 'FREEFORM';
+  category: {
+    id: string;
+    name: string;
+    slug: string;
+    icon: string | null;
+    color: string | null;
+  } | null;
   visibility: 'PUBLIC' | 'PRIVATE';
   startDate: string | null;
   endDate: string | null;
+  /** Set when the owner archived the trip. */
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
   owner: BoardOwner;

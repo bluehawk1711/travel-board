@@ -77,6 +77,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     } finally {
       await clearTokens();
       disconnectSocket();
+      // Never leave one account's private board/chat cache visible to the next
+      // account that signs in on this device.
+      queryClient.clear();
       set({ status: 'unauthenticated', user: null });
     }
   },

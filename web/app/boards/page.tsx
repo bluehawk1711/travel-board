@@ -38,6 +38,11 @@ function MyBoardCard({ board }: { board: MyBoard }) {
             Private
           </span>
         )}
+        {board.archivedAt && (
+          <span className="absolute right-2 top-2 rounded-full bg-amber-500/90 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">
+            Archived
+          </span>
+        )}
       </div>
       <h3 className="mt-2 line-clamp-2 font-medium leading-snug text-zinc-900 dark:text-zinc-50">
         {board.title}

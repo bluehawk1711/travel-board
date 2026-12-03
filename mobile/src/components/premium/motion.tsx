@@ -30,10 +30,7 @@ export function Reveal({
   return (
     <Animated.View
       entering={FadeInDown.delay(delay)
-        .duration(420)
-        .springify()
-        .damping(18)
-        .stiffness(160)}
+        .duration(280)}
       style={style}
     >
       {children}
