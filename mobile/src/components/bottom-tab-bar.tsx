@@ -1,4 +1,4 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -21,7 +21,7 @@ import { UI_MESSAGES } from '@travel-board/shared';
  * label; the icon and label settle with a short spring on every switch.
  */
 
-type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 type Destination = {
   key: string;
@@ -41,25 +41,25 @@ const DESTINATIONS: Destination[] = [
   {
     key: 'search',
     label: UI_MESSAGES.NAV.SEARCH,
-    route: 'explore',
-    icon: { active: 'magnify', inactive: 'magnify' },
+    route: 'search',
+    icon: { active: 'search', inactive: 'search-outline' },
   },
   {
     key: 'create',
     label: UI_MESSAGES.NAV.CREATE,
-    icon: { active: 'plus', inactive: 'plus' },
+    icon: { active: 'add', inactive: 'add' },
   },
   {
     key: 'chats',
     label: UI_MESSAGES.NAV.CHATS,
     route: 'chat/index',
-    icon: { active: 'chat', inactive: 'chat-outline' },
+    icon: { active: 'chatbox', inactive: 'chatbox-outline' },
   },
   {
     key: 'boards',
     label: UI_MESSAGES.NAV.BOARDS,
     route: 'boards',
-    icon: { active: 'view-headline', inactive: 'view-headline' },
+    icon: { active: 'grid', inactive: 'grid-outline' },
   },
 ];
 
@@ -113,7 +113,7 @@ function TabItem({
       style={({ pressed }) => [styles.item, pressed && styles.pressed]}
     >
       <Animated.View style={iconStyle}>
-        <MaterialCommunityIcons
+        <Ionicons
           name={focused ? destination.icon.active : destination.icon.inactive}
           size={24}
           color={color}

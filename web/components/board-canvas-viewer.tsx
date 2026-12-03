@@ -2,7 +2,8 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { GripVertical, Maximize2, Minus, Plus } from "lucide-react";
+import { GripVertical, Maximize2, Minus } from "lucide-react";
+import { Plus } from "@/components/ui/brand-icons";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

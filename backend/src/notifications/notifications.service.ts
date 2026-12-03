@@ -379,7 +379,7 @@ export class NotificationsService {
         };
       case 'MENTION':
       default:
-        return { title: 'Travel Board', body: 'You have a new notification' };
+        return { title: 'Outscout', body: 'You have a new notification' };
     }
   }
 }

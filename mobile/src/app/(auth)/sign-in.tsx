@@ -57,7 +57,6 @@ export default function SignInScreen() {
       });
       await setSession(tokens);
       queryClient.clear();
-      router.replace('/(tabs)');
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,

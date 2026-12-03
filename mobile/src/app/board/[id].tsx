@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -7,19 +7,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   FlatList,
   Linking,
   Modal,
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import DraggableFlatList from 'react-native-draggable-flatlist';
+import { useReducedMotion } from 'react-native-reanimated';
 import type { Socket } from 'socket.io-client';
 import { UI_MESSAGES } from '@travel-board/shared';
 
@@ -30,6 +32,7 @@ import {
   type CanvasInsertPoint,
 } from '@/components/board/board-canvas';
 import { BoardReportSheet } from '@/components/board/board-report-sheet';
+import { BoardShareSheet } from '@/components/board/board-share-sheet';
 import { ItineraryWorkspace } from '@/components/board/itinerary-workspace';
 import { StopSelectionBar } from '@/components/board/stop-selection-bar';
 import { StopActionSheet } from '@/components/board/stop-action-sheet';
@@ -42,6 +45,7 @@ import { FloatingActionMenu, type FloatingAction } from '@/components/premium/fl
 import { GlassButton } from '@/components/premium/glass';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ReactionBar } from '@/components/reactions/reaction-bar';
+import { useAnimateScrollView } from '@/components/reacticx/parallax-header/hooks/useAnimatedScrollView';
 import { ThemedText } from '@/components/themed-text';
 import { Chip, PillButton } from '@/components/ui/pill-button';
 import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
@@ -408,6 +412,9 @@ export default function BoardDetailScreen() {
   const showToast = useToastStore((s) => s.showToast);
   const theme = useTheme();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
+  const [coverScroll, coverOnScroll, coverScale, , coverShift] = useAnimateScrollView(Math.min(width, MaxContentWidth) * 0.75, reducedMotion);
   const queryClient = useQueryClient();
   const viewer = useAuthStore((state) => state.user);
   const { id, day: dayParam } = useLocalSearchParams<{
@@ -475,6 +482,7 @@ export default function BoardDetailScreen() {
     | null
   >(null);
   const [showMembers, setShowMembers] = useState(false);
+  const [sharing, setSharing] = useState(false);
   /** Multi-select of stops for bulk move/copy/delete (EDITOR_V2_PLAN.md Phase 4.4). */
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -637,22 +645,10 @@ export default function BoardDetailScreen() {
     saveMutation.mutate(board.id);
   };
 
-  const handleShare = async () => {
+  const handleShare = () => {
     if (!board) return;
-    const webBase = (
-      process.env.EXPO_PUBLIC_WEB_URL ?? 'https://travel-board.app'
-    ).replace(/\/$/, '');
-    const link = `${webBase}/boards/${board.id}`;
-    try {
-      await Share.share({
-        title: board.title,
-        message: `${board.title} — Outcasts\n${link}`,
-        url: link,
-      });
-      track('clickShareBoard', { boardId: board.id });
-    } catch {
-      // Dismissing the native share sheet rejects on iOS — expected, not an error.
-    }
+    setSharing(true);
+    track('clickShareBoard', { boardId: board.id });
   };
 
   const handleDeleteBoard = () => {
@@ -1591,7 +1587,9 @@ export default function BoardDetailScreen() {
       {/* ── Hero ── */}
       <View style={[styles.hero, { backgroundColor: theme.backgroundElement }]}>
         {board.coverImageUrl ? (
-          <Image source={{ uri: board.coverImageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, !reducedMotion && { transform: [{ scale: coverScale }, { translateY: coverShift }] }]}>
+            <Image source={{ uri: board.coverImageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+          </Animated.View>
         ) : (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.primary }]} />
         )}
@@ -2126,6 +2124,7 @@ export default function BoardDetailScreen() {
               keyboardShouldPersistTaps="handled"
               autoscrollThreshold={60}
               autoscrollSpeed={140}
+              onScrollOffsetChange={editingItinerary || reducedMotion ? undefined : (offset) => coverScroll.setValue(offset)}
             />
           ) : tab === 'canvas' && !deleted && board.boardType === 'FREEFORM' ? (
             <View style={styles.canvasScreen}>
@@ -2184,7 +2183,7 @@ export default function BoardDetailScreen() {
               ) : null}
             </View>
           ) : (
-            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+            <Animated.ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} onScroll={reducedMotion ? undefined : coverOnScroll} scrollEventThrottle={16}>
               {header}
 
               {!deleted && tab === 'places' ? (
@@ -2256,7 +2255,7 @@ export default function BoardDetailScreen() {
               ) : null}
 
               {!deleted ? <BoardComments boardId={board.id} /> : null}
-            </ScrollView>
+            </Animated.ScrollView>
           )
         ) : null}
       </SafeAreaView>
@@ -2352,6 +2351,7 @@ export default function BoardDetailScreen() {
         />
       ) : null}
       {id ? <MembersModal visible={showMembers} onClose={() => setShowMembers(false)} boardId={id} /> : null}
+      {board && sharing ? <BoardShareSheet id={board.id} title={board.title} onClose={() => setSharing(false)} /> : null}
       {board ? (
         <BudgetSheet
           visible={budgetOpen}

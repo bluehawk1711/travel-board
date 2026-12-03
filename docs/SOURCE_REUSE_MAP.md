@@ -1,5 +1,16 @@
 # Source reuse map
 
+## Native motion and discovery
+
+| Feature | Verified source at `ca19ee82ee4ae29da5892f97452ec0b60549d65a` | Destination | Adaptation |
+|---|---|---|---|
+| Banner motion | ReactiCX `src/components/molecules/scale-carousel` | `mobile/src/components/reacticx/scale-carousel` | MIT. Snap to each banner and report the selected index. Use the configured activity icon in pagination. |
+| Search focus | ReactiCX `src/components/base/scrollable-search` | `mobile/src/components/reacticx/scrollable-search` | MIT. Use the inline search variant in Search and the Explore map. React Native Reanimated, Worklets and Expo Blur. |
+| Toasts and board QR | ReactiCX `src/components/molecules/Toast`, `src/components/base/qr-code` | `mobile/src/components/reacticx/Toast`, `mobile/src/components/reacticx/qr-code` | MIT. Use the global feedback store and share the registered `travelboard` scheme. QR uses `react-native-qrcode-styled` and `react-native-svg`. |
+| Parallax | ReactiCX `src/components/templates/parallax-header` | `mobile/src/components/reacticx/parallax-header` | MIT. Use the animated image header on place detail. |
+
+Reviewed `03-full-bottom-sheet/components/BottomSheet.tsx` in `enzomanuelmangano/what-about-gestures` at `eb3a9995e2cfa7c26a985f34eca162ed843650a0`. The checked source had no reuse license. The inspiration filter uses the Expo UI sheet already present in Outscout. Device QA and distributions are tracked in [PROGRESS.md](PROGRESS.md).
+
 References are shallow clones under ignored `tmp/references/`. Commit pins below refer to locally inspected Git trees. Outcasts retains its current licensing posture by owner decision. TREK is the primary behavioral reference and stays outside the distributed application. Slade Chat and TripBuddy had no reuse license in the audited trees and are behavioral references.
 
 ## TREK behavior inventory

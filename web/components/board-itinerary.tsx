@@ -21,17 +21,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronDown,
-  Copy,
-  GripVertical,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Copy, GripVertical, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Plus } from "@/components/ui/brand-icons";
 import { BoardItemForm, ITEM_LABELS } from "@/components/board-item-form";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

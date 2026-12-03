@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { addDays, startOfMonth, endOfMonth } from "date-fns";
 import type { DateRange } from "react-day-picker";
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/ui/brand-icons";
 import IconAutocomplete from "@/components/shadcn-space/autocomplete/autocomplete-06";
 import RangeCalendar from "@/components/shadcn-space/calendar/calendar-14";
 import { Button } from "@/components/ui/button";

@@ -127,6 +127,13 @@
       "when": 1796275315826,
       "tag": "0017_quick_the_santerians",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796289773134,
+      "tag": "0018_discovery_banners",
+      "breakpoints": true
     }
   ]
 }

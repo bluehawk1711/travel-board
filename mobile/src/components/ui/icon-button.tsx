@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@/components/ui/brand-icons';
 import {
   ActivityIndicator,
   Pressable,

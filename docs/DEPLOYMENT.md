@@ -18,11 +18,15 @@ Before staging, confirm HTTPS app/API origins, credentialed CORS, OAuth callback
 
 Apply additive catalog and main migrations to disposable or staging databases, then deploy catalog and API before the dependent web version. Keep independent backups and record the applied migration journal and image manifest. Roll back binaries and disable the catalog adapter if needed while keeping additive data. Restore from an approved backup if recovery requires it. Run demo reset commands only on disposable development data.
 
-## Local Expo Android build
+## Expo Android APK on GitHub Actions
+
+Use the **Build Android** workflow and select **release** for an APK with the JavaScript bundle included. It launches independently of Metro and uses the configured keystore when available. The workflow falls back to debug signing for personal testing. Successful runs upload `travel-board-android-apk` to the run summary for 14 days. Set `EXPO_PUBLIC_API_URL` as a repository secret. Clients with a custom web origin need `EXPO_PUBLIC_WEB_URL` at bundle time for board share links.
+
+### Local Expo Android reference
 
 Set `EXPO_PUBLIC_API_URL` to the running main API and `EXPO_PUBLIC_WEB_URL` to the public web app. Copy the relevant keys from `mobile/.env.example`. `GOOGLE_MAPS_ANDROID_KEY` configures the native Android map. An unconfigured build uses the saved place list and map links. OAuth needs the native client identifiers and the build signing certificate registered with Google.
 
-Install the Android SDK Platform 36, Build Tools 36.0.0, platform-tools, NDK `27.1.12297006`, and CMake `3.22.1`. In PowerShell, run these commands from `mobile/` with `ANDROID_HOME` and `JAVA_HOME` pointing to the installed SDK and JDK.
+Install the Android SDK Platform 36, Build Tools 36.0.0, platform-tools, NDK `27.1.12297006`, and CMake `3.22.1`. Use JDK 21 to match Android CI. In PowerShell, run these commands from `mobile/` with `ANDROID_HOME` and `JAVA_HOME` pointing to the installed SDK and JDK.
 
 ```powershell
 pnpm install --frozen-lockfile

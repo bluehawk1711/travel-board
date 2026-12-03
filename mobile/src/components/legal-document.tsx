@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { useRouter } from 'expo-router';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -108,7 +108,7 @@ export function LegalDocument({
             <View style={styles.footer}>
               <Ionicons name="shield-checkmark-outline" size={16} color={theme.textSecondary} />
               <ThemedText type="small" themeColor="textSecondary" style={styles.footerText}>
-                Travel Board · Questions? Contact support@travelboard.app
+                Outscout · Questions? Contact support@travelboard.app
               </ThemedText>
             </View>
           </View>

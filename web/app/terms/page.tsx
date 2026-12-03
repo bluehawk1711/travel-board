@@ -8,9 +8,9 @@ export default function TermsPage() {
     <main className="mx-auto w-full max-w-2xl flex-1 space-y-8 px-5 py-12 leading-relaxed">
       <h1 className="text-4xl font-bold tracking-tight">Terms of service</h1>
       <section className="space-y-2">
-        <h2 className="text-xl font-semibold">Using Outcasts</h2>
+        <h2 className="text-xl font-semibold">Using Outscout</h2>
         <p>
-          Outcasts lets you discover, plan and share trips. Keep your login
+          Outscout lets you discover, plan and share trips. Keep your login
           secure, and use the service only if you agree to these terms.
         </p>
       </section>
@@ -18,8 +18,8 @@ export default function TermsPage() {
         <h2 className="text-xl font-semibold">Content and conduct</h2>
         <p>
           Share only content you have permission to use. You keep ownership of
-          your content and give Outcasts permission to store, display and sync
-          it according to how you use the service. Outcasts may remove content
+          your content and give Outscout permission to store, display and sync
+          it according to how you use the service. Outscout may remove content
           or restrict accounts that infringe rights, harass others, mislead
           people or send spam.
         </p>

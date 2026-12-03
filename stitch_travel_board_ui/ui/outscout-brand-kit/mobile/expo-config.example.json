@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "Outscout",
+    "slug": "outscout",
+    "icon": "./assets/brand/app-icon.png",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/android-adaptive-foreground.png",
+        "backgroundColor": "#F4F1E8",
+        "monochromeImage": "./assets/brand/android-monochrome-icon.png"
+      }
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/brand/splash-icon.png",
+          "imageWidth": 150,
+          "resizeMode": "contain",
+          "backgroundColor": "#F4F1E8",
+          "dark": {
+            "image": "./assets/brand/splash-icon-dark.png",
+            "backgroundColor": "#111111"
+          }
+        }
+      ]
+    ]
+  }
+}

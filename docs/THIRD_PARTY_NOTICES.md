@@ -2,6 +2,8 @@
 
 Reference repositories under `tmp/references/` are excluded from the application. [SOURCE_REUSE_MAP.md](SOURCE_REUSE_MAP.md) records the material adapted from those references.
 
+ReactiCX vendored components are MIT licensed, copyright 2026 rit3zh. Preserve the [included license](../mobile/src/components/reacticx/LICENSE) in distributed copies. The Stitch icons include separately sourced artwork. Confirm the icon packs' original notices and terms for the distribution inventory.
+
 Direct catalog runtime packages are Fastify and pg under MIT, Drizzle ORM under Apache-2.0, and lru-cache under BlueOak-1.0.0. The main API and import tool use AWS SDK v3 under Apache-2.0. Local import and test tools also use Sharp and PGlite under Apache-2.0 and entities under BSD-2-Clause. Preserve the packages' license and notice material in distributions and audit the exact lockfile dependency graph ahead of release.
 
 Wikimedia image rights are recorded per file. The importer retains source URLs, creator credit, license and modification notice. Apply each source license to its photo derivative, including share-alike where required. The local photo review receipts have the exact source evidence.

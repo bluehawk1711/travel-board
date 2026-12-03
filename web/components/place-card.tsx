@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, MapPin } from "lucide-react";
+import { ArrowUpRight, MapPin } from "@/components/ui/brand-icons";
 import { Card, CardContent } from "@/components/ui/card";
 import type { CatalogPlace } from "@/lib/catalog";
 

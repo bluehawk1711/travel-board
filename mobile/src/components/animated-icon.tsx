@@ -38,7 +38,7 @@ export function AnimatedSplashOverlay() {
     },
   });
 
-  const image = <Image style={styles.image} source={require('@/assets/images/logo.png')} />;
+  const image = <Image style={styles.image} source={require('@/assets/brand/symbol-dark.png')} />;
 
   return animate ? (
     <Animated.View

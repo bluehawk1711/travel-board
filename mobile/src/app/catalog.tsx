@@ -1,13 +1,14 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { ScreenHeader } from '@/components/premium/screen-header';
+import { AnimatedScrollView } from '@/components/reacticx/parallax-header';
 import { ThemedText } from '@/components/themed-text';
 import { PillButton } from '@/components/ui/pill-button';
 import { SearchField } from '@/components/ui/search-field';
@@ -120,8 +121,11 @@ function PlaceDetail({ id }: { id: string }) {
     <>
       <ScreenHeader title={item?.city.name ?? 'Place'} divider />
       {item ? (
-        <ScrollView contentContainerStyle={styles.list}>
-          {item.primaryImageUrl ? <Image source={item.primaryImageUrl} style={[styles.hero, { backgroundColor: theme.backgroundElement }]} contentFit="cover" accessibilityLabel={item.name} /> : null}
+        <AnimatedScrollView
+          headerImage={item.primaryImageUrl ? { uri: item.primaryImageUrl } : undefined}
+          headerMaxHeight={item.primaryImageUrl ? 230 : 1}
+          contentContainerStyle={styles.list}
+        >
           <ThemedText type="title" accessibilityRole="header" style={styles.title}>{item.name}</ThemedText>
           <ThemedText type="smallBold">{item.city.name} · {item.category.name}</ThemedText>
           {item.description || item.shortDescription ? <ThemedText>{item.description ?? item.shortDescription}</ThemedText> : null}
@@ -141,7 +145,7 @@ function PlaceDetail({ id }: { id: string }) {
           ) : null}
           {photos.isError ? <PillButton compact label="Retry photo credits" variant="ghost" onPress={() => void photos.refetch()} /> : null}
           {linkFailed ? <ThemedText accessibilityRole="alert" themeColor="danger">Couldn’t open the link.</ThemedText> : null}
-        </ScrollView>
+        </AnimatedScrollView>
       ) : (
         <View style={styles.list}>
           <CatalogStatus loading={place.isPending} failed={place.isError} retry={() => void place.refetch()} empty="This place is unavailable." />

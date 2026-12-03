@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import type { Socket } from "socket.io-client";
-import { MessagesSquare, Pencil, Search, Users, X } from "lucide-react";
+import { MessagesSquare, Pencil, Users, X } from "lucide-react";
+import { Search } from "@/components/ui/brand-icons";
 import {
   createDirectConversation,
   createGroupConversation,

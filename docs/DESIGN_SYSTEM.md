@@ -1,8 +1,8 @@
 # Design system
 
-Use **Outcasts** for user-facing product copy. The shared display configuration uses this name. Package identifiers, OAuth redirect schemes and established domains retain their current values.
+Use **Outscout** for user-facing product copy. The Stitch brand kit is the artwork source. Package identifiers, OAuth redirect schemes and established domains retain their current values.
 
-The supplied mark uses two pebbles around a compass-shaped gap. Its variants and the app icon are under `mobile/assets/images/` and `stitch_travel_board_ui/ui/`. Preserve the mark, keep a pebble of clear space and use the filled version at favicon size. Reference themes include `stitch_travel_board_ui/terra_nova_travel/DESIGN.md` and the itinerary, discovery and chat screenshots beside it. See the preserved [brand reference](BRAND_IDENTITY.md) and [icon mappings](UI_ICONS.md).
+The supplied mark uses two pebbles around a compass-shaped gap. The client copies are in `mobile/assets/brand/` and `web/public/brand/`. Keep the mark's aspect ratio and clear space. Use the dark wordmark on pale surfaces and the ivory or white variant on dark surfaces. The mobile Search screen follows `stitch_travel_board_ui/ui/explore page.pdf`, with editorial banners and horizontal photo shelves. See the [icon mappings](UI_ICONS.md).
 
 | Token | Role |
 |---|---|

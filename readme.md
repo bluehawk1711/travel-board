@@ -1,4 +1,4 @@
-# Outcasts
+# Outscout
 
 Discover travel boards, build a trip itinerary or canvas, and plan together. The web application is the first MVP release target, followed by native Expo parity and the Capacitor Android demo.
 

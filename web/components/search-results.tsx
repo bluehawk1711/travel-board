@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { Search } from "@/components/ui/brand-icons";
 import type { ExploreResult } from "@/lib/types";
 import { BoardCard } from "./board-card";
 import { Input } from "@/components/ui/input";

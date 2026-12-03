@@ -10,7 +10,7 @@ export default function PrivacyPage() {
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">Account and trip information</h2>
         <p>
-          Outcasts stores your account details, profile, travel boards, saved
+          Outscout stores your account details, profile, travel boards, saved
           places, uploaded images and messages to provide the service. You can
           edit your profile and preferences in Settings.
         </p>
@@ -29,7 +29,7 @@ export default function PrivacyPage() {
         <p>
           When you request your location, your browser asks whether to share it
           with the map. Pins you add to a board are stored with that board.
-          Outcasts uses service providers for maps, hosting, Google sign-in, and
+          Outscout uses service providers for maps, hosting, Google sign-in, and
           transactional email such as password resets and invitations.
         </p>
       </section>

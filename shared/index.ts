@@ -1,5 +1,5 @@
 /**
- * Outcasts — shared brand & design tokens.
+ * Outscout — shared brand & design tokens.
  *
  * Single source of truth for values that must stay in sync across the
  * NestJS API, the Next.js web app, and the Expo mobile app: app identity,
@@ -11,15 +11,15 @@
  */
 
 export const APP = {
-  name: 'Outcasts',
+  name: 'Outscout',
   /** Plural form used in marketing copy, headers and SEO titles. */
-  namePlural: 'Outcasts',
+  namePlural: 'Outscout',
   tagline: 'Discover · Plan · Go Together',
   description:
-    'Outcasts is a social travel planner: discover boards, plan trips together, and keep every place, reservation and day in one shareable itinerary.',
+    'Outscout is a social travel planner: discover boards, plan trips together, and keep every place, reservation and day in one shareable itinerary.',
   /** Semantic version, mirrored in mobile/app.json and web/package.json. */
   version: '1.0.0',
-  companyName: 'Outcasts',
+  companyName: 'Outscout',
   supportEmail: 'support@outscout.app',
   urls: {
     web: 'https://outscout.app',
@@ -27,6 +27,20 @@ export const APP = {
     terms: 'https://outscout.app/terms',
   },
 } as const;
+
+export const DISCOVERY_BANNER_ICONS = ['winter', 'desert', 'coast', 'adventure'] as const;
+
+export interface DiscoveryBanner {
+  id: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  badge: string;
+  icon: (typeof DISCOVERY_BANNER_ICONS)[number];
+  citySlug: string;
+  position: number;
+  active: boolean;
+}
 
 /**
  * Outscout core palette (`docs/BRAND_IDENTITY.md` §2).

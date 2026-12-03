@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { MenuView } from '@expo/ui/community/menu';
 import { Image } from 'expo-image';
 import { ScrollView, StyleSheet, View, Pressable } from 'react-native';

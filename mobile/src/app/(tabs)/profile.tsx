@@ -1,4 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -170,9 +171,12 @@ export default function ProfileScreen() {
         ? 'No itinerary trips yet — create one from the New Board tile.'
         : 'No boards yet — start with the New Board tile below.';
 
+  const profileCover = myBoards.find((board) => board.coverImageUrl)?.coverImageUrl;
   const header = (
     <View style={[styles.header, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
-      {/* Identity block: avatar + edit, name, handle, bio */}
+      <View style={[styles.profileCover, { backgroundColor: theme.primaryContainer }]}>
+        {profileCover ? <Image source={profileCover} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      </View>
       <Reveal style={styles.identityRow}>
         <Pressable onPress={() => void pickAvatar()} style={styles.avatarWrap}>
           <Avatar uri={user.avatarUrl} name={user.name} size={76} />
@@ -185,11 +189,6 @@ export default function ProfileScreen() {
             <ThemedText type="subtitle" style={styles.name} numberOfLines={1}>
               {user.name}
             </ThemedText>
-            <View style={[styles.creatorBadge, { backgroundColor: theme.primaryContainer }]}>
-              <ThemedText type="smallBold" style={{ color: theme.primaryDark, fontSize: 10, letterSpacing: 0.6 }}>
-                CREATOR
-              </ThemedText>
-            </View>
           </View>
           <ThemedText type="small" themeColor="textSecondary">
             @{handle}
@@ -367,6 +366,8 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  profileCover: { height: 146, overflow: 'hidden', borderRadius: 14, marginBottom: -22 },
+
   safeArea: {
     flex: 1,
     width: '100%',

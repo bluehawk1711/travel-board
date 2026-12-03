@@ -1,5 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Ionicons } from '@/components/ui/brand-icons';
+import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 
 import { IconButton } from '@/components/ui/icon-button';
 import { Spacing } from '@/constants/theme';
@@ -10,11 +10,17 @@ export function SearchField({
   onChangeText,
   placeholder = 'Search',
   autoFocus = false,
+  onFocus,
+  onBlur,
+  onSubmitEditing,
 }: {
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
   autoFocus?: boolean;
+  onFocus?: TextInputProps['onFocus'];
+  onBlur?: TextInputProps['onBlur'];
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
 }) {
   const theme = useTheme();
   return (
@@ -26,6 +32,9 @@ export function SearchField({
         placeholderTextColor={theme.textSecondary}
         value={value}
         onChangeText={onChangeText}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onSubmitEditing={onSubmitEditing}
         autoFocus={autoFocus}
         autoCapitalize="none"
         autoCorrect={false}

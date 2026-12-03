@@ -27,11 +27,10 @@ async function prefetchHomeData(user: AuthUser): Promise<void> {
       queryKey: queryKeys.unreadNotifications(),
       queryFn: api.getUnreadNotificationCount,
     }),
-    queryClient.prefetchInfiniteQuery({
-      queryKey: queryKeys.home('foryou'),
-      queryFn: ({ pageParam }) =>
-        api.getExplore('newest', 20, (pageParam as number) ?? 0),
-      initialPageParam: 0,
+    queryClient.prefetchQuery({
+      queryKey: ['catalog', 'home-inspiration'],
+      queryFn: ({ signal }) => api.getCatalogPlaces({ limit: 50 }, signal),
+      staleTime: 60_000,
     }),
   ]);
 }

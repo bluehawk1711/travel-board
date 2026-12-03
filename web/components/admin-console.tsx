@@ -11,23 +11,8 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
-  Compass,
-  Flag,
-  LayoutGrid,
-  MessageSquare,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Tags,
-  Users,
-  Map,
-  MapPin,
-  Globe,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Flag, RefreshCw, ShieldCheck, Tags, Users, Map, Globe } from "lucide-react";
+import { ArrowUpRight, Compass, LayoutGrid, MessageSquare, Search, MapPin } from "@/components/ui/brand-icons";
 import { AdminActivity } from "@/components/admin-activity";
 import { AdminAudit } from "@/components/admin-audit";
 import type { AccountControlsRecord } from "@/components/admin-account-controls";
@@ -514,7 +499,7 @@ function Operations() {
   if (!overview.data || overview.isError) {
     return (
       <main className="mx-auto w-full max-w-lg space-y-4 px-5 py-16">
-        <h1 className="text-2xl font-bold">Outcasts Admin</h1>
+        <h1 className="text-2xl font-bold">Outscout Admin</h1>
         {overview.isFetching ? (
           <p role="status">Checking admin access…</p>
         ) : overview.error instanceof ApiError &&
@@ -545,14 +530,14 @@ function Operations() {
           <aside className="border-b border-border bg-[#eee9df] px-4 py-4 lg:flex lg:flex-col lg:border-r lg:border-b-0 lg:px-4 lg:py-6">
             <div className="mb-4 flex items-center gap-3 lg:mb-10">
               <Image
-                src="/logo.png"
+                src="/brand/logos/symbol-dark.svg"
                 width={34}
                 height={34}
                 alt=""
                 className="rounded-lg"
               />
               <span className="font-extrabold tracking-tight">
-                Outcasts{" "}
+                Outscout{" "}
                 <span className="block text-xs font-medium text-muted-foreground">
                   Admin workspace
                 </span>
@@ -596,6 +581,7 @@ function Operations() {
                 <Button asChild variant="ghost" size="sm" className="justify-start lg:h-11">
                   <Link href="/admin/board-taxonomy"><Tags aria-hidden /> Trip taxonomy</Link>
                 </Button>
+                <Button variant="ghost" size="sm" asChild><Link href="/admin/discovery-banners">Discovery banners</Link></Button>
               </nav>
             </LayoutGroup>
             <Button
@@ -605,7 +591,7 @@ function Operations() {
               className="mt-3 justify-start lg:mt-auto"
             >
               <Link href="/">
-                <Compass /> Open Outcasts{" "}
+                <Compass /> Open Outscout{" "}
                 <ArrowUpRight className="size-3" />
               </Link>
             </Button>
@@ -688,7 +674,7 @@ export function AdminConsole() {
     <Operations />
   ) : (
     <main className="mx-auto w-full max-w-lg space-y-4 px-5 py-16">
-      <h1 className="text-2xl font-bold">Outcasts Admin</h1>
+      <h1 className="text-2xl font-bold">Outscout Admin</h1>
       <Button asChild variant="outline">
         <Link href="/login?next=%2Fadmin">Sign in to continue</Link>
       </Button>

@@ -5,6 +5,7 @@
  */
 export const MESSAGES = {
   ADMIN: {
+    BANNER_NOT_FOUND: 'Discovery banner not found.',
     ACCESS_REQUIRED: 'Admin access is required',
     REPORT_NOT_FOUND: 'Board report not found',
     REPORT_ALREADY_REVIEWED: 'This report has already been reviewed',

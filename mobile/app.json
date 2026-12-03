@@ -1,30 +1,32 @@
 {
   "expo": {
-    "name": "Outcasts",
+    "name": "Outscout",
     "slug": "travel-board",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/brand/app-icon.png",
     "scheme": "travelboard",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "app.travelboard.mobile",
       "infoPlist": {
-        "CFBundleDisplayName": "Outcasts"
+        "CFBundleDisplayName": "Outscout"
       }
     },
     "android": {
       "package": "app.travelboard.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#EDE6D9",
-        "foregroundImage": "./assets/images/logo.png"
+        "backgroundColor": "#F4F1E8",
+        "foregroundImage": "./assets/brand/android-adaptive-foreground.png",
+        "backgroundImage": "./assets/brand/android-adaptive-background.png",
+        "monochromeImage": "./assets/brand/android-monochrome-icon.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png",
-      "name": "Outcasts",
+      "favicon": "./assets/brand/favicon.png",
+      "name": "Outscout",
       "themeColor": "#111111",
       "backgroundColor": "#FAF8F3"
     },
@@ -33,9 +35,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FAF8F3",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#F4F1E8",
+          "image": "./assets/brand/splash-icon.png",
+          "imageWidth": 76,
+          "dark": {
+            "backgroundColor": "#111111",
+            "image": "./assets/brand/splash-icon-dark.png"
+          }
         }
       ],
       "expo-secure-store",

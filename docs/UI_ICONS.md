@@ -5,8 +5,8 @@ the same artwork travels with the code:
 
 ```
 stitch_travel_board_ui/ui/icons/*.svg   ← original export (reference)
-mobile/assets/icons/*.svg               ← mobile copy (24 files)
-web/public/icons/*.svg                  ← web/admin copy, served at /icons/<name>.svg
+mobile/assets/icons/                    ← mobile copy
+web/public/icons/                       ← web/admin copy, served at /icons/<name>.svg
 ```
 
 Web can render them directly:
@@ -15,17 +15,15 @@ Web can render them directly:
 <img src="/icons/heart fill.svg" alt="" width={18} height={18} />
 ```
 
-Mobile renders icons through `@expo/vector-icons` (no `react-native-svg` dependency, no
-native rebuild). Each Stitch icon maps to the closest icon in the loaded font, so the
-visual language matches without shipping a second icon runtime:
+Mobile renders the supplied SVG artwork through `mobile/src/components/ui/brand-icons.tsx` and Expo Image. Web and admin render the same assets through `web/components/ui/brand-icons.tsx`. The adapters cover the dock, Search, location, filters, save, like, share, chat, and notifications. The existing icon libraries supply actions for which the kit has no equivalent.
 
 | Stitch file | Mobile component | Used for |
 |---|---|---|
-| `mingcute--home-3-fill.svg` | `MaterialCommunityIcons name="home"` | Home tab (active) |
-| `material-symbols-light--explore-outline-rounded.svg` | `MaterialCommunityIcons name="magnify"` | Explore tab |
-| `akar-icons--plus.svg` | `MaterialCommunityIcons name="plus"` | Create FAB |
-| `mingcute--message-1-fill.svg` | `MaterialCommunityIcons name="chat"` | Chat tab (active) |
-| `mingcute--message-1-line.svg` | `MaterialCommunityIcons name="chat-outline"` | Chat tab |
+| `mingcute--home-3-fill.svg` | `Ionicons name="home"` | Home tab (active) |
+| `material-symbols-light--explore-outline-rounded.svg` | `Ionicons name="compass-outline"` | Explore link |
+| `akar-icons--plus.svg` | `Ionicons name="add"` | Create action |
+| `mingcute--message-1-fill.svg` | `Ionicons name="chatbox"` | Chat tab (active) |
+| `mingcute--message-1-line.svg` | `Ionicons name="chatbox-outline"` | Chat tab |
 | `mingcute--notification-fill.svg` | `Ionicons name="notifications"` | Notifications |
 | `mingcute--notification-line.svg` | `Ionicons name="notifications-outline"` | Notifications (inactive) |
 | `andrsrxn--bookmark.svg` / `-filled` | `Ionicons name="bookmark-outline"` / `"bookmark"` | Save |
@@ -38,7 +36,7 @@ visual language matches without shipping a second icon runtime:
 | `board icon.svg` / `board fill.svg` | `Ionicons name="grid-outline"` | Board / saved boards |
 | `gridicons--create.svg` | `Ionicons name="create-outline"` | Edit |
 | `akar-icons--arrow-up-right.svg` | `Ionicons name="arrow-up-outline"` | Open / jump |
-| `home_24dp…svg` | `MaterialCommunityIcons name="home-outline"` | Home (inactive) |
+| `home_24dp…svg` | `Ionicons name="home-outline"` | Home (inactive) |
 | `icon-park-outline--like.svg` / `-solid` | `Ionicons name="thumbs-up-outline"` / `"thumbs-up"` | Like (alternate) |
 
 Rules:

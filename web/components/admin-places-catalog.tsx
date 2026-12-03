@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Pencil, Plus, Search } from "lucide-react";
+import { ChevronDown, Pencil } from "lucide-react";
+import { Plus, Search } from "@/components/ui/brand-icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

@@ -35,7 +35,7 @@ export class MailService {
     this.resend = apiKey ? new Resend(apiKey) : null;
     this.from = config.get<string>(
       'MAIL_FROM',
-      'Outcasts <noreply@outscout.app>',
+      'Outscout <noreply@outscout.app>',
     );
     this.replyTo = config.get<string>('MAIL_REPLY_TO') || undefined;
     this.appWebUrl =
@@ -46,7 +46,7 @@ export class MailService {
     const url = new URL('/reset-password', this.appWebUrl ?? frontendUrl);
     url.hash = new URLSearchParams({ token }).toString();
     return this.send(to, {
-      subject: 'Reset your Outcasts password',
+      subject: 'Reset your Outscout password',
       body: 'Use this link to choose a new password. It expires in one hour and can be used once.',
       action: 'Reset password',
       url,
@@ -58,11 +58,11 @@ export class MailService {
   async sendWelcomeEmail(to: string, name: string) {
     const url = new URL('/', this.appWebUrl ?? 'http://localhost:3000');
     return this.send(to, {
-      subject: 'Welcome to Outcasts',
+      subject: 'Welcome to Outscout',
       body: `Hi ${name}, explore a destination or create a board for your next trip.`,
-      action: 'Explore Outcasts',
+      action: 'Explore Outscout',
       url,
-      footnote: 'You received this email after creating an Outcasts account.',
+      footnote: 'You received this email after creating an Outscout account.',
     });
   }
 
@@ -78,7 +78,7 @@ export class MailService {
     );
     url.hash = new URLSearchParams({ token }).toString();
     return this.send(to, {
-      subject: 'You’re invited to an Outcasts board',
+      subject: 'You’re invited to an Outscout board',
       body: `${sender} invited you to join ${boardName}. Accept within seven days using the account for this email address.`,
       action: 'Open invitation',
       url,
@@ -105,7 +105,7 @@ export class MailService {
         html: `
           <div style="background:#faf8f3;color:#111111;padding:32px 16px;font-family:Arial,sans-serif">
             <div style="max-width:520px;margin:auto;background:#fff;padding:28px;border:1px solid #ede6d9;border-radius:12px">
-              <p style="font-weight:700;margin:0 0 24px">Outcasts</p>
+              <p style="font-weight:700;margin:0 0 24px">Outscout</p>
               <h1 style="font-size:24px;line-height:1.25;margin:0 0 12px">${escapeHtml(email.subject)}</h1>
               <p style="font-size:16px;line-height:1.6;margin:0 0 20px">${escapeHtml(email.body)}</p>
               <a href="${escapeHtml(url)}" style="display:inline-block;background:#e58b68;color:#1a0f0a;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:700">${escapeHtml(email.action)}</a>

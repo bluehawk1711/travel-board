@@ -1,28 +1,16 @@
 import { create } from 'zustand';
+import { toast } from '@/components/reacticx/Toast';
 
 export type ToastType = 'error' | 'success' | 'info';
 
-export interface ToastState {
-  message: string | null;
-  type: ToastType;
+interface ToastState {
   showToast: (message: string, type?: ToastType) => void;
   hideToast: () => void;
 }
 
-let hideTimer: ReturnType<typeof setTimeout> | null = null;
-
-export const useToastStore = create<ToastState>((set) => ({
-  message: null,
-  type: 'info',
+export const useToastStore = create<ToastState>(() => ({
   showToast: (message, type = 'info') => {
-    if (hideTimer) clearTimeout(hideTimer);
-    set({ message, type });
-    hideTimer = setTimeout(() => {
-      set({ message: null });
-    }, 3_000);
+    toast[type](message);
   },
-  hideToast: () => {
-    if (hideTimer) clearTimeout(hideTimer);
-    set({ message: null });
-  },
+  hideToast: toast.dismissAll,
 }));

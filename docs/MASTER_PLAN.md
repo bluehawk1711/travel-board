@@ -1,6 +1,6 @@
 # Outcasts MVP release plan
 
-Outcasts is a travel discovery and planning community. A traveler can move from a public board or destination to a private trip, edit its itinerary with companions, and coordinate in the trip room. After the local web milestone, the owner moved the existing Expo app and its Android build ahead of the Capacitor demo. The native MVP uses a day-by-day board. Freeform canvas work resumes after the MVP.
+Outscout is a travel discovery and planning community. A traveler can move from a public board or destination to a private trip, edit its itinerary with companions, and coordinate in the trip room. After the local web milestone, the owner moved the existing Expo app and its Android build ahead of the Capacitor demo. The native MVP uses a day-by-day board. Freeform canvas work resumes after the MVP.
 
 ## Audit baseline
 

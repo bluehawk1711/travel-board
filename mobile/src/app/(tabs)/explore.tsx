@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
@@ -15,7 +15,6 @@ import {
   ScrollView,
   Share,
   StyleSheet,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -23,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Image } from 'expo-image';
 
+import { DiscoverySearchField } from '@/components/discovery/discovery-search-field';
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { PlaceMap, type MapPlace } from '@/components/place-map';
 import { ThemedText } from '@/components/themed-text';
@@ -259,7 +259,7 @@ export default function ExploreScreen() {
     if (!selected) return;
     try {
       await Share.share({
-        message: `${selected.name}${selected.formattedAddress ? ` — ${selected.formattedAddress}` : ''} (via Outcasts)`,
+        message: `${selected.name}${selected.formattedAddress ? ` — ${selected.formattedAddress}` : ''} (via Outscout)`,
       });
     } catch {
       // silent
@@ -290,28 +290,8 @@ export default function ExploreScreen() {
         pointerEvents="box-none"
       >
         <View style={styles.searchRow}>
-          <View
-            style={[
-              styles.searchBar,
-              { backgroundColor: `${theme.background}F2`, borderColor: theme.borderSubtle },
-            ]}
-          >
-            <Ionicons name="search" size={17} color={theme.textSecondary} />
-            <TextInput
-              style={[styles.searchInput, { color: theme.text }]}
-              placeholder="Search destinations, hotels, food…"
-              placeholderTextColor={theme.textSecondary}
-              value={input}
-              onChangeText={setInput}
-              onSubmitEditing={submitSearch}
-              returnKeyType="search"
-              autoCapitalize="none"
-            />
-            {input.length > 0 || committedQuery ? (
-              <Pressable onPress={clearSearch} hitSlop={8}>
-                <Ionicons name="close-circle" size={16} color={theme.textSecondary} />
-              </Pressable>
-            ) : null}
+          <View style={styles.searchField}>
+            <DiscoverySearchField value={input} onChangeText={(value) => value ? setInput(value) : clearSearch()} onSubmitEditing={submitSearch} placeholder="Search nearby places" />
           </View>
           <Pressable
             onPress={handleLocate}
@@ -680,6 +660,7 @@ function PlacePhoto({ url }: { url: string }) {
 }
 
 const styles = StyleSheet.create({
+  searchField: { flex: 1 },
   screen: { flex: 1 },
   mapWrap: { ...StyleSheet.absoluteFill },
 

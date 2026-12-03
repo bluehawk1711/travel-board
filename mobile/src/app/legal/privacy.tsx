@@ -4,7 +4,7 @@ const SECTIONS: LegalSection[] = [
   {
     heading: 'What we collect',
     paragraphs: [
-      'To run Travel Board we store your account details, the boards you create, and the places you save. When you upload photos or avatars, those images are stored so they can be shown to you and your collaborators.',
+      'To run Outscout we store your account details, the boards you create, and the places you save. When you upload photos or avatars, those images are stored so they can be shown to you and your collaborators.',
     ],
     bullets: [
       'Account: name, email, and optionally a bio and avatar.',
@@ -21,7 +21,7 @@ const SECTIONS: LegalSection[] = [
   {
     heading: 'Sharing & collaboration',
     paragraphs: [
-      'When you add someone to a board or send a chat message, they can see that content. Public boards are visible to anyone using Travel Board; private boards stay visible only to their members.',
+      'When you add someone to a board or send a chat message, they can see that content. Public boards are visible to anyone using Outscout; private boards stay visible only to their members.',
     ],
   },
   {

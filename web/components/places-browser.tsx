@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { Search } from "@/components/ui/brand-icons";
 import { PlaceCard } from "@/components/place-card";
 import { TravelMapButton, type TravelMapBounds } from "@/components/travel-map";
 import { Button } from "@/components/ui/button";

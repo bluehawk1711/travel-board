@@ -3,7 +3,8 @@
 import Image from "next/image";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, Trash2 } from "lucide-react";
+import { Plus } from "@/components/ui/brand-icons";
 import {
   Accordion,
   AccordionContent,

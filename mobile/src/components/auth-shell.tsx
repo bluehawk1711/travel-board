@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Shadows, Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { APP, UI_MESSAGES } from '@travel-board/shared';
 
@@ -31,54 +31,18 @@ export interface AuthShellProps {
 }
 
 export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
-  const theme = useTheme();
-
   return (
     <View style={styles.shell}>
+      <View style={styles.hero}>
+        <Image source={require('@/assets/images/onboarding/discover-coastal.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" />
+        <View style={styles.heroShade} />
+        <Image source={require('@/assets/brand/logo-horizontal-white.png')} style={styles.logo} contentFit="contain" accessibilityLabel={APP.name} />
+      </View>
       <View style={styles.brand}>
-        <View
-          style={[
-            styles.logoWrap,
-            {
-              backgroundColor: theme.surfaceCard,
-              borderColor: theme.borderSubtle,
-            },
-            Shadows.card,
-          ]}
-        >
-          <Image
-            source={require('@/assets/images/logo.png')}
-            style={styles.logo}
-            contentFit="cover"
-            transition={150}
-            accessibilityLabel={`${APP.name} logo`}
-          />
-        </View>
-        <ThemedText type="smallBold" themeColor="primary" style={styles.eyebrow}>
-          {APP.namePlural.toUpperCase()}
-        </ThemedText>
-        <ThemedText type="subtitle" style={styles.title}>
-          {title}
-        </ThemedText>
-        {subtitle ? (
-          <ThemedText themeColor="textSecondary" style={styles.subtitle}>
-            {subtitle}
-          </ThemedText>
-        ) : null}
+        <ThemedText type="title" style={styles.title} accessibilityRole="header">{title}</ThemedText>
+        {subtitle ? <ThemedText themeColor="textSecondary">{subtitle}</ThemedText> : null}
       </View>
-
-      <View
-        style={[
-          styles.card,
-          {
-            backgroundColor: theme.surfaceCard,
-            borderColor: theme.borderSubtle,
-          },
-          Shadows.card,
-        ]}
-      >
-        {children}
-      </View>
+      <View style={styles.card}>{children}</View>
 
       {footer ? <View style={styles.footer}>{footer}</View> : null}
     </View>
@@ -230,38 +194,14 @@ const styles = StyleSheet.create({
     gap: Spacing.four,
   },
   brand: {
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: Spacing.two,
   },
-  logoWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  logo: {
-    width: '100%',
-    height: '100%',
-  },
-  eyebrow: {
-    fontSize: 11,
-    lineHeight: 16,
-    letterSpacing: 1.6,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  subtitle: {
-    textAlign: 'center',
-    maxWidth: 320,
-  },
-  card: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
+  hero: { minHeight: 142, justifyContent: 'flex-end', borderRadius: Radius.xl, overflow: 'hidden', padding: Spacing.four },
+  heroShade: { ...StyleSheet.absoluteFill, backgroundColor: '#11111155' },
+  logo: { width: 138, height: 34 },
+  title: { fontSize: 35, lineHeight: 40 },
+  card: { gap: Spacing.three },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',

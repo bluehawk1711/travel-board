@@ -1,4 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { useQuery } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -8,10 +9,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { BoardCard, type BoardCardModel } from '@/components/board-card';
-import { Dissolve, Reveal } from '@/components/premium/motion';
+import { PillButton } from '@/components/ui/pill-button';
+import { IconButton } from '@/components/ui/icon-button';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
-import { BottomTabInset, MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
+import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import type { PublicProfile, SearchUser, UserBoardFeedItem } from '@/lib/types';
@@ -61,127 +63,45 @@ function UserRow({ user, onPress }: { user: SearchUser; onPress?: () => void }) 
 }
 
 /** Premium profile header: tinted hero band, ringed avatar, stats, actions, tabs. */
-function ProfileHeader({
-  profile,
-  tab,
-  onTab,
-  onFollow,
-  onChat,
-}: {
-  profile: PublicProfile;
-  tab: Tab;
-  onTab: (t: Tab) => void;
-  onFollow: () => void;
-  onChat: () => void;
+function ProfileHeader({ profile, cover, tab, onTab, onFollow, onChat }: {
+  profile: PublicProfile; cover?: string | null; tab: Tab; onTab: (t: Tab) => void; onFollow: () => void; onChat: () => void;
 }) {
   const theme = useTheme();
   return (
     <View style={styles.headerWrap}>
-      {/* Hero band */}
-      <Dissolve style={styles.heroBand} color={theme.primary} speed={0.35} intensity={0.8}>
-        <View style={styles.heroSpacer} />
-      </Dissolve>
-
+      <View style={[styles.heroBand, { backgroundColor: theme.primaryContainer }]}>
+        {cover ? <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      </View>
       <View style={styles.headerContent}>
-        {/* Avatar with ring */}
-        <Reveal style={styles.avatarRing}>
-          <View style={[styles.ring, { borderColor: theme.primary }]}>
+        <View style={styles.profileControls}>
+          <View style={[styles.ring, { backgroundColor: theme.background, borderColor: theme.background }]}>
             <Avatar uri={profile.avatarUrl} name={profile.name} size={84} />
           </View>
-        </Reveal>
-
-        <Reveal delay={80} style={styles.nameBlock}>
-          <ThemedText type="subtitle" style={styles.name}>
-            {profile.name}
-          </ThemedText>
-          {profile.bio ? (
-            <ThemedText type="small" themeColor="textSecondary" style={styles.bio}>
-              {profile.bio}
-            </ThemedText>
-          ) : null}
-          {profile.isMe ? (
-            <View style={[styles.youBadge, { backgroundColor: theme.primaryContainer }]}>
-              <Ionicons name="sparkles" size={11} color={theme.primaryDark} />
-              <ThemedText type="smallBold" style={{ color: theme.primaryDark, fontSize: 11 }}>
-                Your profile
-              </ThemedText>
+          {!profile.isMe ? (
+            <View style={styles.actionsRow}>
+              <PillButton label={profile.isFollowing ? 'Following' : 'Follow'} variant={profile.isFollowing ? 'secondary' : 'primary'} onPress={onFollow} />
+              <IconButton icon="chatbox-outline" label="Message" backgroundColor={theme.backgroundElement} onPress={onChat} />
             </View>
           ) : null}
-        </Reveal>
-
-        {/* Stat cards */}
-        <Reveal delay={140} style={styles.statsRow}>
-          {[
-            { label: 'Boards', value: profile.publicBoardCount, icon: 'grid-outline' as const },
-            { label: 'Followers', value: profile.followerCount, icon: 'people-outline' as const },
-            { label: 'Following', value: profile.followingCount, icon: 'person-add-outline' as const },
-          ].map((s) => (
-            <View key={s.label} style={[styles.statCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }, Shadows.card]}>
-              <Ionicons name={s.icon} size={16} color={theme.primary} />
-              <ThemedText type="smallBold" style={styles.statValue}>
-                {s.value}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
-                {s.label}
-              </ThemedText>
-            </View>
-          ))}
-        </Reveal>
-
-        {/* Actions */}
-        {!profile.isMe ? (
-          <Reveal delay={200} style={styles.actionsRow}>
-            <Pressable
-              onPress={onFollow}
-              style={({ pressed }) => [
-                styles.followBtn,
-                {
-                  backgroundColor: profile.isFollowing ? theme.backgroundElement : theme.primary,
-                  borderColor: profile.isFollowing ? theme.borderSubtle : 'transparent',
-                },
-                !profile.isFollowing && Shadows.fab,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons
-                name={profile.isFollowing ? 'checkmark' : 'person-add'}
-                size={16}
-                color={profile.isFollowing ? theme.text : theme.onPrimary}
-              />
-              <ThemedText type="smallBold" style={{ color: profile.isFollowing ? theme.text : theme.onPrimary }}>
-                {profile.isFollowing ? 'Following' : 'Follow'}
-              </ThemedText>
-            </Pressable>
-            <Pressable
-              onPress={onChat}
-              style={({ pressed }) => [
-                styles.chatBtn,
-                { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons name="chatbubble-outline" size={16} color={theme.text} />
-              <ThemedText type="smallBold">Message</ThemedText>
-            </Pressable>
-          </Reveal>
-        ) : null}
-
-        {/* Segmented tabs */}
-        <View style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>
-          {TABS.map((t) => {
-            const active = t.key === tab;
-            return (
-              <Pressable
-                key={t.key}
-                onPress={() => onTab(t.key)}
-                style={[styles.segmentItem, active && { backgroundColor: theme.surfaceCard, ...Shadows.card }]}
-              >
-                <ThemedText type="smallBold" themeColor={active ? 'text' : 'textSecondary'}>
-                  {t.label}
-                </ThemedText>
+        </View>
+        <View style={styles.profileMeta}>
+          <ThemedText type="subtitle" style={styles.name} numberOfLines={2}>{profile.name}</ThemedText>
+          <View style={styles.statsRow}>
+            {([{ label: 'Following', value: profile.followingCount, tab: 'following' }, { label: 'Followers', value: profile.followerCount, tab: 'followers' }] as const).map((item) => (
+              <Pressable accessibilityRole="button" key={item.label} onPress={() => onTab(item.tab)} style={styles.statCard}>
+                <ThemedText type="smallBold" style={styles.statValue}>{item.value}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">{item.label}</ThemedText>
               </Pressable>
-            );
-          })}
+            ))}
+          </View>
+        </View>
+        {profile.bio ? <ThemedText style={styles.bio}>{profile.bio}</ThemedText> : null}
+        <View style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>
+          {TABS.map((item) => (
+            <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: tab === item.key }} onPress={() => onTab(item.key)} style={[styles.segmentItem, tab === item.key && { backgroundColor: theme.surfaceCard }]}>
+              <ThemedText type="smallBold" themeColor={tab === item.key ? 'text' : 'textSecondary'}>{item.label}</ThemedText>
+            </Pressable>
+          ))}
         </View>
       </View>
     </View>
@@ -257,6 +177,7 @@ export default function UserProfileScreen() {
   const header = profile ? (
     <ProfileHeader
       profile={profile}
+      cover={boardsQuery.data?.items.find((item) => item.coverImageUrl)?.coverImageUrl}
       tab={tab}
       onTab={setTab}
       onFollow={() => void handleFollow()}
@@ -350,14 +271,16 @@ const styles = StyleSheet.create({
   // Header
   headerWrap: { marginBottom: Spacing.three },
   heroBand: {
-    height: 96,
+    height: 155,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     marginHorizontal: -Spacing.three,
     overflow: 'hidden',
   },
   heroSpacer: { flex: 1 },
-  headerContent: { alignItems: 'center', marginTop: -44, gap: Spacing.two },
+  headerContent: { marginTop: -40, gap: Spacing.two },
+  profileControls: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  profileMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   avatarRing: { padding: 4 },
   ring: {
     width: 92,
@@ -370,8 +293,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   nameBlock: { alignItems: 'center', gap: Spacing.half, marginTop: Spacing.one },
-  name: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
-  bio: { textAlign: 'center', lineHeight: 18, paddingHorizontal: Spacing.four },
+  name: { flex: 1, fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
+  bio: { lineHeight: 21 },
   youBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -381,18 +304,11 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full,
     marginTop: Spacing.one,
   },
-  statsRow: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two },
-  statCard: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-    paddingVertical: Spacing.two + Spacing.half,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-  },
+  statsRow: { flexDirection: 'row', gap: Spacing.three },
+  statCard: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   statValue: { fontSize: 16, fontWeight: '800' },
   statLabel: { fontSize: 11 },
-  actionsRow: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two, width: '100%' },
+  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   followBtn: {
     flex: 1,
     flexDirection: 'row',

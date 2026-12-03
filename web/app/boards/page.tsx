@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/ui/brand-icons";
 import { type MyBoard } from "@/lib/boards";
 import { useMyBoards } from "@/lib/queries";
 import { Button } from "@/components/ui/button";

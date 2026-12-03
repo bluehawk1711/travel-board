@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
- * Outcasts Android demo (CAP-01).
+ * Outscout Android demo (CAP-01).
  *
  * The web app is server-rendered (Next.js App Router), so a static export would
  * lose the public board pages, image optimization and auth cookies. The demo
@@ -21,7 +21,7 @@ const host = serverUrl ? new URL(serverUrl).host : null;
 
 const config: CapacitorConfig = {
   appId: 'app.outcasts.demo',
-  appName: 'Outcasts Demo',
+  appName: 'Outscout Demo',
   webDir: 'www',
   ...(serverUrl
     ? {

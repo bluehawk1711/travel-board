@@ -14,6 +14,17 @@ module.exports = defineConfig([
     },
   },
   {
+    // The pinned ReactiCX implementation uses Reanimated shared values and
+    // compound memo components that React's standard hook rules cannot infer.
+    files: ['src/components/reacticx/**/*.{ts,tsx}'],
+    rules: {
+      'react/display-name': 'off',
+      'react-hooks/immutability': 'off',
+      'react-hooks/refs': 'off',
+      'react-hooks/static-components': 'off',
+    },
+  },
+  {
     ignores: ["dist/*"],
   }
 ]);

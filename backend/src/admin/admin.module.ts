@@ -10,6 +10,7 @@ import { BoardReportsService } from './board-reports.service';
 import { AdminControlsController } from './admin-controls.controller';
 import { AdminControlsService } from './admin-controls.service';
 import { CatalogManagementController } from './catalog-management.controller';
+import { DiscoveryBannersController } from './discovery-banners.controller';
 
 @Module({
   imports: [DrizzleModule, BoardsModule, PlacesModule],
@@ -18,6 +19,7 @@ import { CatalogManagementController } from './catalog-management.controller';
     BoardReportsController,
     AdminControlsController,
     CatalogManagementController,
+    DiscoveryBannersController,
   ],
   providers: [
     AdminGuard,

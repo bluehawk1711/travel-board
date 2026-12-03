@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ImagePlus, MapPin } from "lucide-react";
+import { ImagePlus } from "lucide-react";
+import { MapPin } from "@/components/ui/brand-icons";
 import { CoordinatePicker } from "@/components/travel-map";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

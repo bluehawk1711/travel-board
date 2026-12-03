@@ -1,267 +1,179 @@
-import { FlashList } from '@shopify/flash-list';
-import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import {
-  ActivityIndicator,
-  Keyboard,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { DiscoveryBanner } from '@travel-board/shared';
 
-import { ScreenHeader } from '@/components/premium/screen-header';
-import { ThemedText } from '@/components/themed-text';
 import { Avatar } from '@/components/avatar';
-import { BottomTabInset, Radius, Spacing } from '@/constants/theme';
+import { DiscoverySearchField } from '@/components/discovery/discovery-search-field';
+import { PlacePhotoCard } from '@/components/discovery/place-photo-card';
+import { ScaleCarousel } from '@/components/reacticx/scale-carousel';
+import { ThemedText } from '@/components/themed-text';
+import { Ionicons } from '@/components/ui/brand-icons';
+import { PillButton } from '@/components/ui/pill-button';
+import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ApiError } from '@/lib/api';
-import { track } from '@/lib/analytics';
-import { queryKeys } from '@/lib/query-keys';
-import { useToastStore } from '@/lib/toast-store';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { api } from '@/lib/api';
+
+const bannerIcons: Record<DiscoveryBanner['icon'], keyof typeof Ionicons.glyphMap> = {
+  winter: 'snow-outline', desert: 'sunny-outline', coast: 'water-outline', adventure: 'trail-sign-outline',
+};
 
 export default function SearchScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const showToast = useToastStore((state) => state.showToast);
+  const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
-  const [submittedQuery, setSubmittedQuery] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(input.trim().slice(0, 120)), 280);
+    return () => clearTimeout(timer);
+  }, [input]);
 
-  // User search runs through React Query, keyed by the submitted term.
-  const searchQuery = useQuery({
-    queryKey: queryKeys.userSearch(submittedQuery),
-    queryFn: () => api.searchUsers(submittedQuery),
-    enabled: submittedQuery.length > 0,
+  const places = useQuery({
+    queryKey: ['catalog', 'mobile-search', query],
+    queryFn: ({ signal }) => api.getCatalogPlaces({ q: query, limit: query ? 24 : 50 }, signal),
+    staleTime: 60_000,
   });
-
-  const chatMutation = useMutation({
-    mutationFn: api.createDirectConversation,
-    onSuccess: async (conversation) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
-      router.push(`/chat/${conversation.id}`);
-    },
-    onError: (error) => {
-      showToast(
-        error instanceof ApiError ? error.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
-        'error',
-      );
-    },
+  const travelers = useQuery({
+    queryKey: ['travelers', 'mobile-search', query],
+    queryFn: () => api.searchUsers(query),
+    enabled: Boolean(query),
   });
-
-  const results = searchQuery.data?.users ?? [];
-  const loading = searchQuery.isFetching;
-  const searched = submittedQuery.length > 0;
-  const queryError = searchQuery.error;
-  const error =
-    queryError instanceof ApiError
-      ? queryError.message
-      : queryError
-        ? UI_MESSAGES.SEARCH.SEARCH_FAILED
-        : null;
-
-  const doSearch = useCallback(() => {
-    const q = query.trim();
-    if (!q) return;
-    Keyboard.dismiss();
-    setSubmittedQuery(q);
-    track('clickSearchUsers', { query: q });
-  }, [query]);
+  const banners = useQuery({
+    queryKey: ['explore', 'banners'],
+    queryFn: ({ signal }) => api.getDiscoveryBanners(signal),
+    staleTime: 30_000,
+  });
+  const catalog = places.data?.items ?? [];
+  const cityPhotos = [...new Map(catalog.filter((item) => item.primaryImageUrl).reverse().map((item) => [item.city.slug, item])).values()];
+  const featured = ['Jaipur', 'Jodhpur', 'Udaipur'];
+  const cityOrder = (name: string) => {
+    const index = featured.indexOf(name);
+    return index < 0 ? featured.length : index;
+  };
+  cityPhotos.sort((left, right) => cityOrder(left.city.name) - cityOrder(right.city.name));
+  const openPlace = (id: string) => router.push({ pathname: '/catalog', params: { place: id } });
 
   return (
-    <SafeAreaView
-      style={[styles.screen, { backgroundColor: theme.background }]}
-      edges={['top', 'left', 'right']}
-    >
-      {/* Secondary destination (hidden dock tab) — premium back bar. */}
-      <ScreenHeader
-        variant="large"
-        title="Find your people"
-        subtitle="Discover travelers and plan your next trip together."
-        style={styles.header}
-      />
-      <View style={[styles.searchPanel, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
-        <View style={[styles.searchRow, { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle }]}>
-          <Ionicons name="search-outline" size={19} color={theme.textSecondary} />
-          <TextInput
-            style={[styles.searchInput, { color: theme.text }]}
-            placeholder="Search by name"
-            placeholderTextColor={theme.textSecondary}
-            autoCapitalize="none"
-            returnKeyType="search"
-            value={query}
-            onChangeText={setQuery}
-            onSubmitEditing={doSearch}
-          />
-          {query ? (
-            <Pressable onPress={() => { setQuery(''); setSubmittedQuery(''); }} hitSlop={8} accessibilityLabel="Clear search">
-              <Ionicons name="close-circle" size={19} color={theme.textSecondary} />
-            </Pressable>
-          ) : null}
-          <Pressable
-            onPress={doSearch}
-            disabled={loading || !query.trim()}
-            style={({ pressed }) => [styles.searchBtn, { backgroundColor: theme.primary }, pressed && styles.pressed, (!query.trim() || loading) && styles.disabled]}
-          >
-            {loading ? <ActivityIndicator size="small" color={theme.onPrimary} /> : <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>Search</ThemedText>}
-          </Pressable>
-        </View>
-        <View style={styles.searchHint}>
-          <Ionicons name="sparkles-outline" size={14} color={theme.primary} />
-          <ThemedText type="small" themeColor="textSecondary">
-            Find trip makers, explore their boards, and start a conversation.
-          </ThemedText>
-        </View>
-      </View>
-
-      {error ? (
-        <View style={[styles.errorCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
-          <View style={[styles.errorIcon, { backgroundColor: `${theme.danger}18` }]}>
-            <Ionicons name="cloud-offline-outline" size={19} color={theme.danger} />
-          </View>
-          <View style={styles.errorCopy}>
-            <ThemedText type="smallBold">Search is unavailable</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {error}. Check your connection or API URL in Settings, then try again.
-            </ThemedText>
-          </View>
-          <View style={styles.errorActions}>
-            <Pressable onPress={() => router.push('/settings')} hitSlop={6}>
-              <ThemedText type="smallBold" style={{ color: theme.primary }}>Settings</ThemedText>
-            </Pressable>
-            <Pressable onPress={() => void searchQuery.refetch()} hitSlop={8} accessibilityLabel="Retry search">
-              <Ionicons name="refresh" size={19} color={theme.primary} />
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
-
-      <View style={styles.sectionHeader}>
-        <View>
-          <ThemedText type="smallBold">{searched ? 'People' : 'Start with a name'}</ThemedText>
-          {searched && !error ? (
-            <ThemedText type="small" themeColor="textSecondary">{results.length} {results.length === 1 ? 'traveler' : 'travelers'} found</ThemedText>
-          ) : null}
-        </View>
-        {searched ? (
-          <Pressable onPress={() => { setSubmittedQuery(''); setQuery(''); }} hitSlop={8}>
-            <ThemedText type="smallBold" style={{ color: theme.primary }}>Clear</ThemedText>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <FlashList
-        data={results}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <View style={[styles.resultRow, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
-            <Pressable onPress={() => router.push(`/user/${item.id}`)} style={styles.personPress}>
-              <Avatar uri={item.avatarUrl} name={item.name} size={50} />
-            <View style={styles.resultInfo}>
-                <ThemedText type="smallBold" numberOfLines={1}>{item.name}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">View profile</ThemedText>
+    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
+      <View style={styles.search}><DiscoverySearchField value={input} onChangeText={setInput} placeholder="Search place, outing spot or user" /></View>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={places.isRefetching || banners.isRefetching} onRefresh={() => {
+          void places.refetch();
+          void banners.refetch();
+          if (query) void travelers.refetch();
+        }} />}
+      >
+        {!input.trim() ? (
+          <>
+            {banners.data?.length ? <BannerCarousel banners={banners.data} onSelect={(city) => router.push({ pathname: '/catalog', params: { city } })} /> : null}
+            {banners.isError ? <View style={styles.inset}><PillButton compact variant="ghost" label="Retry featured collections" onPress={() => void banners.refetch()} /></View> : null}
+            {cityPhotos.length > 0 ? (
+              <View style={styles.section}>
+                <ThemedText accessibilityRole="header" type="default" style={styles.heading}>Popular Destinations</ThemedText>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
+                  {cityPhotos.slice(0, 12).map((item) => <PlacePhotoCard key={item.city.slug} title={item.city.name} image={item.primaryImageUrl} tall onPress={() => router.push({ pathname: '/catalog', params: { city: item.city.slug } })} />)}
+                </ScrollView>
+              </View>
+            ) : null}
+            <View style={styles.section}>
+              <ThemedText accessibilityRole="header" type="default" style={styles.heading}>Attractions</ThemedText>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
+                {catalog.slice(0, 12).map((item) => <PlacePhotoCard key={item.id} title={item.name} image={item.primaryImageUrl} tall onPress={() => openPlace(item.id)} />)}
+              </ScrollView>
             </View>
-            </Pressable>
-            <Pressable
-              onPress={() => chatMutation.mutate(item.id)}
-              disabled={chatMutation.isPending}
-              accessibilityRole="button"
-              accessibilityLabel={`Message ${item.name}`}
-              style={({ pressed }) => [styles.messageBtn, { backgroundColor: theme.backgroundElement }, pressed && styles.pressed]}
-            >
-              {chatMutation.isPending ? (
-                <ActivityIndicator size="small" color={theme.primary} />
-              ) : (
-                <>
-                  <Ionicons name="chatbubble-ellipses-outline" size={17} color={theme.primary} />
-                  <ThemedText type="smallBold" style={{ color: theme.primary }}>Message</ThemedText>
-                </>
-              )}
-            </Pressable>
+            <View style={styles.inset}><PillButton variant="ghost" label="Explore the map" onPress={() => router.push('/(tabs)/explore')} /></View>
+          </>
+        ) : (
+          <View style={styles.results}>
+            <ThemedText type="subtitle" accessibilityRole="header">Places</ThemedText>
+            {catalog.map((item) => <PlacePhotoCard key={item.id} title={item.name} detail={item.city.name} image={item.primaryImageUrl} onPress={() => openPlace(item.id)} />)}
+            {query && !places.isFetching && !places.isError && catalog.length === 0 ? <ThemedText themeColor="textSecondary">No matching places.</ThemedText> : null}
+            <ThemedText type="subtitle" accessibilityRole="header">Travelers</ThemedText>
+            {travelers.data?.users.map((user) => (
+              <Pressable key={user.id} accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={[styles.person, { borderColor: theme.borderSubtle }]}>
+                <Avatar name={user.name} uri={user.avatarUrl} size={38} />
+                <ThemedText type="smallBold" style={styles.personName}>{user.name}</ThemedText>
+                <Ionicons name="chevron-forward" color={theme.textSecondary} size={17} />
+              </Pressable>
+            ))}
+            {travelers.isError ? <PillButton compact variant="ghost" label="Retry travelers" onPress={() => void travelers.refetch()} /> : null}
+            {query && !travelers.isFetching && !travelers.isError && !travelers.data?.users.length ? <ThemedText themeColor="textSecondary">No matching travelers.</ThemedText> : null}
           </View>
         )}
-        contentContainerStyle={[styles.listContent, { paddingBottom: BottomTabInset + Spacing.four }]}
-        ListEmptyComponent={
-          searched && !loading && !error ? (
-            <View style={styles.emptyState}>
-              <View style={[styles.emptyIcon, { backgroundColor: theme.backgroundElement }]}>
-                <Ionicons name="people-outline" size={24} color={theme.textSecondary} />
-              </View>
-              <ThemedText type="smallBold">No travelers found</ThemedText>
-              <ThemedText themeColor="textSecondary" style={styles.emptyText}>Try another name or a shorter search.</ThemedText>
-            </View>
-          ) : !searched ? (
-            <View style={styles.emptyState}>
-              <View style={[styles.emptyIcon, { backgroundColor: theme.backgroundElement }]}>
-                <Ionicons name="compass-outline" size={24} color={theme.primary} />
-              </View>
-              <ThemedText type="smallBold">Your next travel connection starts here</ThemedText>
-              <ThemedText themeColor="textSecondary" style={styles.emptyText}>Search travelers by name, open their boards, and message them directly.</ThemedText>
-            </View>
-          ) : null
-        }
-      />
+        {places.isFetching ? <ThemedText themeColor="textSecondary" style={styles.inset}>Finding places?</ThemedText> : null}
+        {places.isError ? <View style={styles.inset}><PillButton variant="ghost" label="Retry places" onPress={() => void places.refetch()} /></View> : null}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
+function BannerCarousel({ banners, onSelect }: { banners: DiscoveryBanner[]; onSelect: (city: string) => void }) {
+  const { width } = useWindowDimensions();
+  const theme = useTheme();
+  const [selected, setSelected] = useState(0);
+  const data = banners.map((item) => ({ ...item, image: { uri: item.imageUrl } }));
+  const active = Math.min(selected, banners.length - 1);
+  return (
+    <View style={styles.banners}>
+      <ScaleCarousel
+        data={data}
+        keyExtractor={(item) => item.id}
+        itemWidth={Math.min(width - 22, 420)}
+        itemHeight={178}
+        spacing={5}
+        scaleRange={[1.13, 1, 1.13]}
+        rotationRange={[0, 0, 0]}
+        onIndexChange={setSelected}
+        renderItem={({ item }) => (
+          <Pressable accessibilityRole="link" accessibilityLabel={item.title} onPress={() => onSelect(item.citySlug)} style={styles.banner}>
+            <View style={styles.bannerBadge}>
+              <Ionicons name={bannerIcons[item.icon]} size={13} color="#111" />
+              {item.badge ? <ThemedText type="smallBold" style={styles.badgeText}>{item.badge}</ThemedText> : null}
+            </View>
+            <ThemedText accessibilityRole="header" style={styles.bannerTitle} numberOfLines={2}>{item.title}</ThemedText>
+            {item.description ? <ThemedText type="small" style={styles.bannerDescription} numberOfLines={2}>{item.description}</ThemedText> : null}
+            <ThemedText type="smallBold" style={styles.bannerAction}>Explore collection ?</ThemedText>
+          </Pressable>
+        )}
+      />
+      <View style={styles.pagination} accessibilityLabel={`Collection ${active + 1} of ${banners.length}`}>
+        {banners.map((banner, index) => index === active ? (
+          <Animated.View key={`active-${banner.id}`} entering={ZoomIn.springify()} style={styles.page}>
+            <Ionicons name={bannerIcons[banner.icon]} size={16} color={theme.text} />
+          </Animated.View>
+        ) : (
+          <Animated.View key={banner.id} entering={FadeIn} style={styles.page}><View style={[styles.dot, { backgroundColor: theme.textSecondary }]} /></Animated.View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  header: { paddingTop: Spacing.two, paddingHorizontal: Spacing.three },
-  searchPanel: { marginHorizontal: Spacing.three, marginBottom: Spacing.four, padding: Spacing.two, borderWidth: 1, borderRadius: Radius.xl, gap: Spacing.two },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    minHeight: 56,
-    paddingHorizontal: Spacing.two,
-    borderWidth: 1,
-    borderRadius: Radius.lg,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 16,
-    minHeight: 48,
-  },
-  searchBtn: {
-    minHeight: 42,
-    minWidth: 78,
-    borderRadius: Radius.md,
-    paddingHorizontal: Spacing.three,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchHint: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.four, paddingBottom: Spacing.two },
-  errorCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginHorizontal: Spacing.three, marginBottom: Spacing.three, padding: Spacing.three, borderWidth: 1, borderRadius: Radius.lg },
-  errorIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.md },
-  errorCopy: { flex: 1, gap: 2 },
-  errorActions: { alignItems: 'center', gap: Spacing.one },
-  listContent: { paddingHorizontal: Spacing.three, paddingTop: Spacing.one },
-  resultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    marginBottom: Spacing.two,
-    padding: Spacing.two,
-    borderWidth: 1,
-    borderRadius: Radius.lg,
-  },
-  personPress: { minHeight: 56, flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  resultInfo: { flex: 1, gap: 3 },
-  messageBtn: { minWidth: 46, minHeight: 44, flexDirection: 'row', gap: 6, paddingHorizontal: Spacing.two, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  emptyState: {
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    paddingTop: Spacing.six,
-  },
-  emptyIcon: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
-  emptyText: { textAlign: 'center', maxWidth: 300, lineHeight: 20 },
-  pressed: { opacity: 0.8 },
-  disabled: { opacity: 0.55 },
+  screen: { flex: 1 },
+  search: { padding: 10 },
+  content: { paddingBottom: BottomTabInset + Spacing.four, gap: Spacing.four },
+  inset: { paddingHorizontal: 12 },
+  section: { gap: Spacing.three },
+  heading: { paddingHorizontal: 12, fontWeight: '800', fontSize: 17 },
+  shelf: { gap: 8, paddingHorizontal: 10 },
+  results: { gap: Spacing.three, paddingHorizontal: 12 },
+  person: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  personName: { flex: 1 },
+  banners: { paddingLeft: 5, gap: 3 },
+  banner: { ...StyleSheet.absoluteFill, margin: 5, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center', alignItems: 'flex-start', gap: 4, borderRadius: 20, backgroundColor: '#11111158' },
+  bannerBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fffe', gap: 4, paddingHorizontal: 7, borderRadius: 8 },
+  badgeText: { color: '#111', fontSize: 10 },
+  bannerTitle: { color: '#fff', fontSize: 23, lineHeight: 26, fontWeight: '800', maxWidth: '78%' },
+  bannerDescription: { color: '#fff', maxWidth: '76%' },
+  bannerAction: { paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#fff', color: '#111', borderRadius: 9, overflow: 'hidden' },
+  pagination: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  page: { width: 17, height: 20, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 5, height: 5, borderRadius: 3, opacity: 0.5 },
 });

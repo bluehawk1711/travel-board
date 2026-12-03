@@ -1,5 +1,7 @@
 # API contract
 
+`GET /explore/banners` serves up to 12 active mobile discovery banners in display order. The staff-only `/admin/discovery-banners` routes control the photo URL, copy, destination, icon, display position and published status. Changes are recorded in the main administration audit log. Main migration `0018_discovery_banners` adds banner storage.
+
 Main NestJS API is the public entry point. The code and Swagger decorators in `backend/src` are definitive for existing DTOs. Errors come from `backend/src/common/messages.ts`. Use normal HTTP status codes, ISO timestamps, stable opaque IDs, AbortSignal for client lookups, and bounded pagination.
 
 | Current endpoints | Notes |

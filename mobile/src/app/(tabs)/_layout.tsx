@@ -25,13 +25,13 @@ export default function TabsLayout() {
     >
       {/* The five bottom-bar destinations. */}
       <Tabs.Screen name="index" options={{ title: UI_MESSAGES.NAV.HOME }} />
-      <Tabs.Screen name="explore" options={{ title: UI_MESSAGES.NAV.SEARCH }} />
+      <Tabs.Screen name="search" options={{ title: UI_MESSAGES.NAV.SEARCH }} />
       <Tabs.Screen name="chat/index" options={{ title: UI_MESSAGES.NAV.CHATS }} />
       <Tabs.Screen name="boards" options={{ title: UI_MESSAGES.NAV.BOARDS }} />
       {/* Secondary destinations — reached from Home/Explore chips, the avatar
           in the Home header or deep links; hidden from the bottom bar. */}
       <Tabs.Screen name="following" options={{ href: null }} />
-      <Tabs.Screen name="search" options={{ href: null }} />
+      <Tabs.Screen name="explore" options={{ href: null }} />
       {/* Profile is opened from the avatar in the Home header; its gear leads
           to Settings, which is hidden from the bar as well. */}
       <Tabs.Screen name="profile" options={{ href: null }} />

@@ -58,7 +58,7 @@ export function DeleteAccount({ email }: { email: string }) {
       </SheetTrigger>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
-          <SheetTitle>Delete your Outcasts account</SheetTitle>
+          <SheetTitle>Delete your Outscout account</SheetTitle>
           <SheetDescription>
             Your profile and boards you own will be removed. This action is
             permanent.

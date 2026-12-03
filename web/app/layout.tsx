@@ -38,6 +38,9 @@ export const metadata: Metadata = {
   description: APP.description,
   applicationName: APP.name,
   authors: [{ name: APP.companyName }],
+  manifest: "/brand/web/site.webmanifest",
+  icons: { apple: "/brand/web/apple-touch-icon.png" },
+  openGraph: { images: ["/brand/social/og-image-light.png"] },
 };
 
 /**

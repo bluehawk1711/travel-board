@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { randomUUID } from 'expo-crypto';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -385,7 +385,7 @@ function ConversationScreen({ id }: { id: string }) {
   return (
     <KeyboardAvoidingView
       style={[styles.keyboard, { backgroundColor: theme.chatSurface }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={0}
     >
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>

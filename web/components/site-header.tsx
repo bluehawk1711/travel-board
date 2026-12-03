@@ -4,19 +4,8 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  Bell,
-  Compass,
-  LayoutGrid,
-  LogOut,
-  MapPin,
-  MessagesSquare,
-  Rss,
-  Search,
-  Settings,
-  User,
-  X,
-} from "lucide-react";
+import { LogOut, MessagesSquare, Rss, Settings, User, X } from "lucide-react";
+import { Bell, Compass, LayoutGrid, MapPin, Search } from "@/components/ui/brand-icons";
 import { logoutSession } from "@/lib/auth";
 import { queryKeys, useMe, useUnreadNotificationCount, useUserSearch } from "@/lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
@@ -127,13 +116,14 @@ export function SiteHeader() {
           className="flex shrink-0 items-center gap-2 font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
         >
           <Image
-            src="/logo.png"
+            src="/brand/logos/logo-horizontal-dark.svg"
             alt=""
-            width={28}
+            width={112}
             height={28}
-            className="size-7 rounded-lg"
+            className="h-7 w-28 object-contain object-left dark:hidden"
           />
-          {APP.namePlural}
+          <Image src="/brand/logos/logo-horizontal-light.svg" alt="" width={112} height={28} className="hidden h-7 w-28 object-contain object-left dark:block" />
+          <span className="sr-only">{APP.name}</span>
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">

@@ -667,6 +667,23 @@ export const adminActions = pgTable(
   (table) => [index('admin_actions_created_idx').on(table.createdAt, table.id)],
 );
 
+export const discoveryBanners = pgTable('discovery_banners', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  title: text('title').notNull(),
+  description: text('description').notNull(),
+  imageUrl: text('image_url').notNull(),
+  badge: text('badge').notNull(),
+  icon: text('icon', {
+    enum: ['winter', 'desert', 'coast', 'adventure'],
+  }).notNull(),
+  citySlug: text('city_slug').notNull(),
+  position: integer('position').notNull().default(0),
+  active: boolean('active').notNull().default(false),
+});
+
+export type DiscoveryBanner = typeof discoveryBanners.$inferSelect;
+export type NewDiscoveryBanner = typeof discoveryBanners.$inferInsert;
+
 export const boardReportsRelations = relations(boardReports, ({ one }) => ({
   board: one(boards, {
     fields: [boardReports.boardId],

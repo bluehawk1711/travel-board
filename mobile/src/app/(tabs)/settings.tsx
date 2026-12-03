@@ -1,11 +1,13 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@/components/ui/brand-icons';
 import type { ComponentProps } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  BackHandler,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -77,6 +79,35 @@ function SectionCard({
   );
 }
 
+type SettingsPanel = 'profile' | 'security' | 'notifications' | 'appearance' | 'connection' | 'about';
+
+function SettingsGroup({ label, rows }: {
+  label: string;
+  rows: { label: string; icon: IoniconName; detail?: string; onPress: () => void }[];
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.menuGroup}>
+      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
+      <View style={[styles.menuCard, { backgroundColor: theme.surfaceCard }]}>
+        {rows.map((row, index) => (
+          <Pressable
+            key={row.label}
+            accessibilityRole="button"
+            onPress={row.onPress}
+            style={({ pressed }) => [styles.menuRow, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.borderSubtle }, pressed && { opacity: 0.7 }]}
+          >
+            <Ionicons name={row.icon} size={21} color={theme.text} />
+            <ThemedText type="default" style={styles.menuLabel}>{row.label}</ThemedText>
+            {row.detail ? <ThemedText type="small" themeColor="textSecondary">{row.detail}</ThemedText> : null}
+            <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export default function SettingsScreen() {
   const theme = useTheme();
   const router = useRouter();
@@ -87,6 +118,7 @@ export default function SettingsScreen() {
   const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
   const user = meQuery.data?.user;
 
+  const [panel, setPanel] = useState<SettingsPanel | null>(null);
   const [name, setName] = useState(user?.name ?? '');
   const [bio, setBio] = useState(user?.bio ?? '');
   const [saved, setSaved] = useState(false);
@@ -235,19 +267,63 @@ export default function SettingsScreen() {
     return applyUrlChange('');
   }, [applyUrlChange]);
 
+  const passwordReset = useMutation({ mutationFn: api.forgotPassword });
+  const panelTitles: Record<SettingsPanel, string> = {
+    profile: 'Manage Profile', security: 'Password & Security', notifications: 'Notifications',
+    appearance: 'Appearance', connection: 'Connection & diagnostics', about: 'About Outscout',
+  };
+
+  useFocusEffect(useCallback(() => {
+    if (!panel) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPanel(null);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [panel]));
+
+  if (!panel) {
+    return (
+      <SafeAreaView style={[styles.screen, { backgroundColor: theme.backgroundElement }]} edges={['top', 'left', 'right']}>
+        <View style={[styles.settingsBar, { backgroundColor: theme.surfaceCard }]}><ScreenHeader title="Settings" /></View>
+        <ScrollView contentContainerStyle={styles.menuContent} showsVerticalScrollIndicator={false}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Manage Profile" onPress={() => setPanel('profile')} style={[styles.menuProfile, { backgroundColor: theme.surfaceCard }]}>
+            <Avatar uri={user?.avatarUrl} name={user?.name} size={66} />
+            <View style={styles.profileText}>
+              <ThemedText type="subtitle" style={styles.profileName}>{user?.name ?? 'Profile'}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">{user?.email}</ThemedText>
+            </View>
+          </Pressable>
+          <SettingsGroup label="Account" rows={[
+            { label: 'Manage Profile', icon: 'person-circle-outline', onPress: () => setPanel('profile') },
+            { label: 'Password & Security', icon: 'lock-closed-outline', onPress: () => setPanel('security') },
+            { label: 'Notifications', icon: 'notifications-outline', onPress: () => setPanel('notifications') },
+          ]} />
+          <SettingsGroup label="Preferences" rows={[
+            { label: 'About Outscout', icon: 'information-circle-outline', onPress: () => setPanel('about') },
+            { label: 'Theme', icon: 'contrast-outline', detail: themeMode === 'SYSTEM' ? 'System' : themeMode === 'DARK' ? 'Dark' : 'Light', onPress: () => setPanel('appearance') },
+          ]} />
+          <SettingsGroup label="Support" rows={[
+            { label: 'Contact support', icon: 'help-circle-outline', onPress: () => void Linking.openURL('mailto:support@travelboard.app').catch(() => undefined) },
+            { label: 'Connection & diagnostics', icon: 'pulse-outline', onPress: () => setPanel('connection') },
+          ]} />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
         {/* Sticky premium top bar */}
-        <ScreenHeader title="Settings" divider />
+        <ScreenHeader title={panelTitles[panel]} onBack={() => setPanel(null)} divider />
 
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Profile hero */}
-          <Reveal>
+          {panel === 'profile' ? <Reveal>
             <View
               style={[
                 styles.card,
@@ -339,10 +415,9 @@ export default function SettingsScreen() {
                 )}
               </Pressable>
             </View>
-          </Reveal>
+          </Reveal> : null}
 
-          {/* Appearance */}
-          <SectionCard icon="color-palette-outline" title="Appearance" delay={60}>
+          {panel === 'appearance' ? <SectionCard icon="color-palette-outline" title="Appearance" delay={60}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.rowLabel}>
               Theme
             </ThemedText>
@@ -380,10 +455,9 @@ export default function SettingsScreen() {
                 <ThemedText type="small" style={{ color: theme.tertiary }}>Preferences saved</ThemedText>
               </View>
             ) : null}
-          </SectionCard>
+          </SectionCard> : null}
 
-          {/* Notifications */}
-          <SectionCard icon="notifications-outline" title="Notifications" delay={120}>
+          {panel === 'notifications' ? <SectionCard icon="notifications-outline" title="Notifications" delay={120}>
             {([
               { key: 'notificationsEnabled' as const, label: 'Push notifications', hint: 'Trip updates and mentions', icon: 'notifications-outline' as const },
               { key: 'emailUpdates' as const, label: 'Email updates', hint: 'Weekly discovery digest', icon: 'mail-outline' as const },
@@ -421,9 +495,9 @@ export default function SettingsScreen() {
                 </Pressable>
               </View>
             ))}
-          </SectionCard>
+          </SectionCard> : null}
 
-          {/* Connection */}
+          {panel === 'connection' ? <>
           <SectionCard icon="git-network-outline" title={UI_MESSAGES.SETTINGS.CONNECTION} delay={150}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.rowLabel}>
               {UI_MESSAGES.SETTINGS.API_URL_LABEL}
@@ -486,8 +560,8 @@ export default function SettingsScreen() {
             </Pressable>
           </SectionCard>
 
-          {/* About */}
-          <SectionCard icon="information-circle-outline" title="About" delay={210}>
+          </> : null}
+          {panel === 'about' ? <SectionCard icon="information-circle-outline" title="About" delay={210}>
             {[
               { label: 'Privacy Policy', icon: 'lock-closed-outline' as const, href: '/legal/privacy' as const },
               { label: 'Terms & Conditions', icon: 'document-text-outline' as const, href: '/legal/terms' as const },
@@ -506,16 +580,20 @@ export default function SettingsScreen() {
                 </Pressable>
               </View>
             ))}
-          </SectionCard>
+          </SectionCard> : null}
 
-          {user ? (
-            <SectionCard icon="shield-outline" title="Account" delay={225}>
+          {panel === 'security' && user ? (
+            <SectionCard icon="shield-outline" title="Password & security" delay={225}>
+              <PillButton label="Email a password reset link" onPress={() => passwordReset.mutate(user.email)} loading={passwordReset.isPending} />
+              {passwordReset.isSuccess ? <ThemedText type="small" themeColor="textSecondary">Check your inbox for a password reset link.</ThemedText> : null}
+              {passwordReset.error ? <ThemedText type="small" accessibilityRole="alert" themeColor="danger">{passwordReset.error.message}</ThemedText> : null}
+
               <PillButton label="Delete account" variant="ghost" onPress={() => setDeleteOpen(true)} />
             </SectionCard>
           ) : null}
 
           {/* Sign out */}
-          <Reveal delay={240}>
+          {panel === 'security' ? <Reveal delay={240}>
             <Pressable
               onPress={handleSignOut}
               style={({ pressed }) => [
@@ -530,9 +608,9 @@ export default function SettingsScreen() {
               </ThemedText>
             </Pressable>
             <ThemedText type="small" themeColor="textSecondary" style={styles.version}>
-              Outcasts · v1.0.0
+              Outscout · v1.0.0
             </ThemedText>
-          </Reveal>
+          </Reveal> : null}
         </ScrollView>
       </SafeAreaView>
       <Modal visible={deleteOpen} animationType="slide" transparent onRequestClose={dismissDeletion}>
@@ -579,6 +657,14 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  settingsBar: { paddingVertical: 6 },
+  menuContent: { width: '100%', maxWidth: 580, alignSelf: 'center', padding: 14, gap: 21, paddingBottom: 106 },
+  menuProfile: { flexDirection: 'row', alignItems: 'center', gap: 15, borderRadius: 17, padding: 16 },
+  menuGroup: { gap: 8 },
+  menuCard: { borderRadius: 15, paddingHorizontal: 14, overflow: 'hidden' },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
+  menuLabel: { flex: 1 },
+
   deleteOverlay: { flex: 1, justifyContent: 'flex-end' },
   deleteSheet: { maxHeight: '92%', borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl },
   deleteFields: { padding: Spacing.five, gap: Spacing.three },

@@ -1,5 +1,5 @@
-import { useRouter, useSegments } from 'expo-router';
-import { useEffect } from 'react';
+import { usePathname, useRouter, useSegments } from 'expo-router';
+import { useEffect, useRef } from 'react';
 
 import { useAuthStore } from '@/lib/auth-store';
 import { useOnboardingStore } from '@/lib/onboarding-store';
@@ -15,6 +15,8 @@ import { useOnboardingStore } from '@/lib/onboarding-store';
 export function useAuthGuard(): void {
   const router = useRouter();
   const segments = useSegments();
+  const pathname = usePathname();
+  const pendingBoard = useRef<string | null>(null);
   const status = useAuthStore((state) => state.status);
   const seenOnboarding = useOnboardingStore((state) => state.seen);
 
@@ -26,6 +28,7 @@ export function useAuthGuard(): void {
     const inAuthGroup = segments[0] === '(auth)';
 
     if (status === 'unauthenticated' && !inAuthGroup) {
+      pendingBoard.current = /^\/board\/([0-9a-f-]{36})$/i.exec(pathname)?.[1] ?? null;
       // First run from the app home → intro carousel once; deep links and
       // returning users go straight to sign-in.
       const firstRun = !seenOnboarding && segments[0] === '(tabs)';
@@ -34,7 +37,9 @@ export function useAuthGuard(): void {
     }
 
     if (status === 'authenticated' && inAuthGroup) {
-      router.replace('/(tabs)');
+      const id = pendingBoard.current;
+      pendingBoard.current = null;
+      router.replace(id ? { pathname: '/board/[id]', params: { id } } : '/(tabs)');
     }
-  }, [router, segments, status, seenOnboarding]);
+  }, [router, segments, status, seenOnboarding, pathname]);
 }

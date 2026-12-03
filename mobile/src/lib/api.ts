@@ -36,6 +36,7 @@ import type {
   TokensResponse,
   UserBoardsResult,
 } from './types';
+import type { DiscoveryBanner } from '@travel-board/shared';
 import type { ReportReason, UserSettings } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
@@ -317,6 +318,10 @@ export const api = {
     return apiFetch<ExploreResult>(
       `/explore/following?limit=${limit}&offset=${offset}`,
     );
+  },
+
+  getDiscoveryBanners(signal?: AbortSignal) {
+    return apiFetch<DiscoveryBanner[]>('/explore/banners', { signal });
   },
 
   getCatalogPlaces(filters: {
