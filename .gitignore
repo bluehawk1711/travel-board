@@ -18,13 +18,23 @@ dist/
 .next/
 .expo/
 
+# Capacitor Android build output (the generated project itself is committed)
+capacitor/android/.gradle/
+capacitor/android/build/
+capacitor/android/app/build/
+capacitor/android/local.properties
+
 # react-doctor reports (local quality artifacts)
 rd*.json
 
 # runtime uploads (multer disk storage)
 uploads/
+uploads-chat-private/
 .refs/
 
-tmp-rea-clone/*
+# Local reference repositories and audit backups
+/tmp/
+/tmp-references/
+/tmp-reference-clone/
 /tmp-rea-clone/
 /tmp-patch-issues.ps1

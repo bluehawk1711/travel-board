@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Outcasts Demo</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #faf8f3;
+        --ink: #14100c;
+        --muted: #6b6257;
+        --line: #e4dccd;
+        --accent: #1f5c4b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+          sans-serif;
+        padding: calc(env(safe-area-inset-top, 0px) + 28px) 22px
+          calc(env(safe-area-inset-bottom, 0px) + 28px);
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .mark {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: var(--accent);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+      label {
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+      }
+      input {
+        width: 100%;
+        margin-top: 8px;
+        padding: 14px;
+        font-size: 15px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--ink);
+      }
+      button {
+        width: 100%;
+        margin-top: 12px;
+        padding: 15px;
+        font-size: 15px;
+        font-weight: 600;
+        border: 0;
+        border-radius: 999px;
+        background: var(--ink);
+        color: #fff;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      .status {
+        min-height: 20px;
+        font-size: 13px;
+        color: #a3482a;
+      }
+      footer {
+        margin-top: auto;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      a {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="mark">O</div>
+      <div>
+        <h1>Outcasts Demo</h1>
+        <p>Android wrapper for the Outcasts web app.</p>
+      </div>
+    </header>
+
+    <p>
+      Point this demo at a deployed Outcasts web server. The address is stored on
+      the device, so the next launch opens it straight away.
+    </p>
+
+    <div>
+      <label for="server">Server address</label>
+      <input
+        id="server"
+        type="url"
+        inputmode="url"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        placeholder="https://outcasts.example.com"
+      />
+      <div class="status" id="status" role="status"></div>
+      <button id="open" type="button">Open Outcasts</button>
+    </div>
+
+    <footer>
+      Build the wrapper with an address baked in:
+      <code>CAPACITOR_SERVER_URL=https://… pnpm sync</code>. Google sign-in
+      opens in the system browser; email and password sign-in works in the app.
+    </footer>
+
+    <script>
+      var KEY = 'outcasts.serverUrl';
+      var inputEl = document.getElementById('server');
+      // Not `status`: `window.status` is a legacy string property, so assigning
+      // an element to a variable with that name silently yields a string.
+      var statusEl = document.getElementById('status');
+      var button = document.getElementById('open');
+
+      function normalize(value) {
+        var trimmed = (value || '').trim();
+        if (!trimmed) return '';
+        if (!/^https?:\/\//i.test(trimmed)) trimmed = 'https://' + trimmed;
+        try {
+          var url = new URL(trimmed);
+          return url.protocol === 'https:' ? url.toString() : '';
+        } catch (error) {
+          return '';
+        }
+      }
+
+      function openServer(url) {
+        statusEl.textContent = '';
+        location.replace(url);
+      }
+
+      var saved = '';
+      try {
+        saved = normalize(localStorage.getItem(KEY) || '');
+      } catch (error) {
+        saved = '';
+      }
+      if (saved) {
+        inputEl.value = saved;
+        openServer(saved);
+      }
+
+      button.addEventListener('click', function () {
+        var url = normalize(inputEl.value);
+        if (!url) {
+          statusEl.textContent =
+            'Enter a full https address, for example https://outcasts.example.com';
+          return;
+        }
+        try {
+          localStorage.setItem(KEY, url);
+        } catch (error) {
+          /* storage unavailable — still try to open once */
+        }
+        openServer(url);
+      });
+
+      inputEl.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') button.click();
+      });
+    </script>
+  </body>
+</html>

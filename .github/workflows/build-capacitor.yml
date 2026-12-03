@@ -1,0 +1,82 @@
+name: Build Capacitor Demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'capacitor/**'
+      - '.github/workflows/build-capacitor.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: build-capacitor-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-capacitor:
+    name: Build demo APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.0
+
+      - name: Install dependencies
+        working-directory: capacitor
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Sync Capacitor project
+        working-directory: capacitor
+        env:
+          # Bakes the deployed web origin into the demo. When the secret is
+          # unset the bundled launcher asks for the address on the device.
+          CAPACITOR_SERVER_URL: ${{ secrets.CAPACITOR_SERVER_URL }}
+        run: pnpm exec cap sync android
+
+      - name: Build debug APK
+        working-directory: capacitor/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --console=plain
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: outcasts-capacitor-demo-apk
+          path: capacitor/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Summary
+        run: |
+          {
+            echo "## Capacitor demo build"
+            echo ""
+            echo "- Package: \`app.outcasts.demo\`"
+            if [ -n "${{ secrets.CAPACITOR_SERVER_URL }}" ]; then
+              echo "- Web origin baked into the build"
+            else
+              echo "- Launcher build: set the web origin on the device"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
