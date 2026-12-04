@@ -8,13 +8,14 @@
     "scheme": "travelboard",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "app.travelboard.mobile",
+      "bundleIdentifier": "com.outscout.app",
       "infoPlist": {
         "CFBundleDisplayName": "Outscout"
       }
     },
     "android": {
-      "package": "app.travelboard.mobile",
+      "package": "com.outscout.app",
+      "scheme": "com.outscout.app",
       "adaptiveIcon": {
         "backgroundColor": "#F4F1E8",
         "foregroundImage": "./assets/brand/android-adaptive-foreground.png",

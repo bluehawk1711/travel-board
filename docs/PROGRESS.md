@@ -143,5 +143,11 @@
 
 - The create trip banner grows with the title and uses the shared subtitle line height. Chats use the shared theme-aware filter chips.
 - Modal bottom sheets use `mobile/src/components/ui/app-sheet.tsx` for the native handle, title, close button, scrolling and keyboard insets. Converted board actions, place pickers, reports, sharing, budget, map details, reactions, photo editing and account deletion. Added the shared-sheet rule to `AGENTS.md`.
-- The native board picker appends a tapped catalog place to the selected day with its photo, coordinates, date and place ID. Recommendations use the same action. A form remains available for manual places and other item types.
+- The native board picker appends a tapped catalog place to the selected day with its photo, coordinates, date and place ID. A form remains available for manual places and other item types.
 - TypeScript and lint passed for the changed mobile files. The local API verified that the selected place persisted after an existing stop on Day 2. Backend lint, build, 87 unit tests and 38 HTTP tests passed. The owner will verify the mobile interface on-device.
+
+## 2026-12-04 — Recommendation day picker and Expo app ID
+
+- Recommended place cards open the shared day picker for the current board. Each row shows the day and its date when scheduled. Selecting a day saves the catalog snapshot and opens that day. Days already containing the place are disabled.
+- Set the Expo Android application ID and iOS bundle identifier to `com.outscout.app`. Existing board links use the `travelboard` scheme. Native OAuth clients and iOS provisioning must match the new app ID.
+- Mobile TypeScript and targeted lint passed. A local PostgreSQL-backed API check saved the same place independently to Days 2 and 3, preserved both visit dates and left Day 1 empty. Backend lint, build, 87 unit tests and 38 HTTP tests passed. Mobile runtime acceptance remains with the project owner.

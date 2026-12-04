@@ -2,7 +2,7 @@
 
 CAP-01 packaging of the web app as an installable Android demo. It is a separate
 project with its own application id (`app.outcasts.demo`), so it can be installed
-next to the Expo app (`app.travelboard.mobile`).
+next to the Expo app (`com.outscout.app`).
 
 ## What it is
 
