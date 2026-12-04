@@ -104,17 +104,20 @@ export function GlassButton({
   onPress,
   accessibilityLabel,
   style,
+  tint,
 }: {
   children: React.ReactNode;
   size?: number;
   onPress?: () => void;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  tint?: string;
 }) {
+  const theme = useTheme();
   return (
     <GlassSurface
       radius={size / 2}
-      tint="rgba(255,255,255,0.18)"
+      tint={tint ?? `${theme.surfaceCard}EB`}
       intensity={40}
       variant="clear"
       style={[

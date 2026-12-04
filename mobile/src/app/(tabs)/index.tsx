@@ -1,14 +1,14 @@
 import { LoadingSection } from '@/components/ui/loading-section';
-import { BottomSheet, Host, RNHostView } from '@expo/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
+import { DiscoverySheet } from '@/components/discovery/discovery-sheet';
 import { PlacePhotoCard } from '@/components/discovery/place-photo-card';
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
@@ -75,29 +75,20 @@ export default function HomeScreen() {
         renderItem={({ item }) => (
           <View>
             <PlacePhotoCard title={item.name} detail={item.city.name} image={item.primaryImageUrl} onPress={() => router.push({ pathname: '/catalog', params: { place: item.id } })} />
-            <IconButton icon="bookmark-outline" label={`Save ${item.name} to a board`} color="#fff" backgroundColor="#11111186" style={styles.save} onPress={() => setSaving(item)} />
+            <IconButton icon="bookmark-outline" label={`Save ${item.name} to a board`} color={theme.onImage} backgroundColor="#141416CC" style={styles.save} onPress={() => setSaving(item)} />
           </View>
         )}
         ListEmptyComponent={places.isError
           ? <PillButton variant="ghost" label="Retry places" onPress={() => void places.refetch()} />
           : places.isPending ? <LoadingSection for="places" /> : <ThemedText themeColor="textSecondary">No places match this filter.</ThemedText>}
       />
-      {filtersOpen ? (
-        <Host matchContents>
-          <BottomSheet isPresented onDismiss={() => setFiltersOpen(false)} snapPoints={['half', 'full']} containerColor={theme.background}>
-            <RNHostView>
-              <ScrollView contentContainerStyle={styles.sheet}>
-                <ThemedText type="subtitle" accessibilityRole="header">Filter places</ThemedText>
-                <View style={styles.filters}>
-                  <Chip label="All places" active={category === null} onPress={() => setCategory(null)} />
-                  {categories.map((item) => <Chip key={item.slug} label={item.name} active={category === item.slug} onPress={() => setCategory(item.slug)} />)}
-                </View>
-                <PillButton label="Show places" onPress={() => setFiltersOpen(false)} />
-              </ScrollView>
-            </RNHostView>
-          </BottomSheet>
-        </Host>
-      ) : null}
+      <DiscoverySheet visible={filtersOpen} title="Filter places" onClose={() => setFiltersOpen(false)}>
+        <View style={styles.filters}>
+          <Chip label="All places" active={category === null} onPress={() => setCategory(null)} />
+          {categories.map((item) => <Chip key={item.slug} label={item.name} active={category === item.slug} onPress={() => setCategory(item.slug)} />)}
+        </View>
+        <PillButton label="Show places" onPress={() => setFiltersOpen(false)} />
+      </DiscoverySheet>
       <AddToBoardModal visible={saving != null} place={saving ? asPlaceResult(saving) : null} onClose={() => setSaving(null)} />
     </SafeAreaView>
   );
@@ -106,7 +97,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   list: { paddingHorizontal: 14, paddingBottom: BottomTabInset + Spacing.four, gap: Spacing.three },
-  header: { gap: Spacing.three, paddingTop: Spacing.three },
+  header: { gap: Spacing.two, paddingTop: Spacing.one },
   brandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   logo: { width: 112, height: 31 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
@@ -114,6 +105,5 @@ const styles = StyleSheet.create({
   greeting: { gap: 2 },
   heading: { fontWeight: '800' },
   save: { position: 'absolute', right: 9, top: 9 },
-  sheet: { padding: Spacing.four, gap: Spacing.four },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });

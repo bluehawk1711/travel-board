@@ -64,7 +64,6 @@ function SectionCard({
         style={[
           styles.card,
           { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
-          Shadows.card,
         ]}
       >
         <View style={styles.sectionHead}>
@@ -285,7 +284,7 @@ export default function SettingsScreen() {
   if (!panel) {
     return (
       <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
-        <View style={[styles.settingsBar, { backgroundColor: theme.surfaceCard }]}><ScreenHeader title="Settings" /></View>
+        <ScreenHeader title="Settings" divider />
         <ScrollView contentContainerStyle={styles.menuContent} showsVerticalScrollIndicator={false}>
           <Pressable accessibilityRole="button" accessibilityLabel="Manage Profile" onPress={() => setPanel('profile')} style={[styles.menuProfile, { backgroundColor: theme.surfaceCard }]}>
             <Avatar uri={user?.avatarUrl} name={user?.name} size={66} />
@@ -313,7 +312,7 @@ export default function SettingsScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: theme.background }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
         {/* Sticky premium top bar */}
         <ScreenHeader title={panelTitles[panel]} onBack={() => setPanel(null)} divider />
@@ -422,7 +421,7 @@ export default function SettingsScreen() {
             <ThemedText type="small" themeColor="textSecondary" style={styles.rowLabel}>
               Theme
             </ThemedText>
-            <View style={[styles.chipRow, { backgroundColor: theme.backgroundElement }]}>
+            <View style={styles.chipRow}>
               {(['SYSTEM', 'LIGHT', 'DARK'] as const).map((mode) => (
                 <Chip
                   key={mode}
@@ -430,6 +429,7 @@ export default function SettingsScreen() {
                   active={themeMode === mode}
                   disabled={settingsSaving}
                   onPress={() => {
+                    themeAdoptedRef.current = true;
                     void setThemeMode(mode);
                     void saveSettings({ themeMode: mode });
                   }}
@@ -439,7 +439,7 @@ export default function SettingsScreen() {
             <ThemedText type="small" themeColor="textSecondary" style={styles.rowLabel}>
               Currency
             </ThemedText>
-            <View style={[styles.chipRow, { backgroundColor: theme.backgroundElement }]}>
+            <View style={styles.chipRow}>
               {['USD', 'EUR', 'GBP', 'JPY', 'INR'].map((code) => (
                 <Chip
                   key={code}
@@ -658,7 +658,6 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  settingsBar: { paddingVertical: 6 },
   menuContent: { width: '100%', maxWidth: 580, alignSelf: 'center', padding: 14, gap: 21, paddingBottom: 106 },
   menuProfile: { flexDirection: 'row', alignItems: 'center', gap: 15, borderRadius: 17, padding: 16 },
   menuGroup: { gap: 8 },
@@ -749,8 +748,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.one,
-    padding: Spacing.one + Spacing.half,
-    borderRadius: Radius.full,
   },
   hr: { height: StyleSheet.hairlineWidth },
   toggleRow: {

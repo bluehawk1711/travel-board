@@ -9,6 +9,7 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -36,6 +37,8 @@ import {
 installLogger();
 
 SplashScreen.preventAutoHideAsync();
+
+export const unstable_settings = { initialRouteName: '(tabs)' };
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -89,6 +92,7 @@ export default function RootLayout() {
           notification: theme.danger,
         } }}>
           <AnimatedSplashOverlay ready={fontsLoaded || Boolean(fontError)} />
+          <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           {status === 'loading' ? (
             <View style={[styles.loading, { backgroundColor: theme.background }]}>
               <LoadingSection for="session" />

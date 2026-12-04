@@ -39,6 +39,7 @@ import type {
 import type { BoardDrive, DiscoveryBanner, DrivePlaces, PlaceForecast, PlaceReviews, ReportReason, TripCoverCredit, UserSettings } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
+import { resolveDevelopmentPhoto } from './development-photo';
 
 const ACCESS_TOKEN_KEY = 'auth.accessToken';
 const REFRESH_TOKEN_KEY = 'auth.refreshToken';
@@ -178,7 +179,8 @@ async function apiFetch<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const url = `${getApiUrl()}${path}`;
+  const origin = getApiUrl();
+  const url = `${origin}${path}`;
   const method = init.method ?? 'GET';
 
   let response: Response;
@@ -207,7 +209,10 @@ async function apiFetch<T>(
     throw new ApiError(message, response.status);
   }
   if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  return JSON.parse(await response.text(), (key, value: unknown) => {
+    if (typeof value !== 'string' || !['primaryImageUrl', 'imageUrl', 'coverImageUrl', 'publicUrl'].includes(key)) return value;
+    return resolveDevelopmentPhoto(value, origin);
+  }) as T;
 }
 
 async function extractErrorMessage(response: Response): Promise<string> {
@@ -457,8 +462,8 @@ export const api = {
     startDate?: string | null;
     endDate?: string | null;
     coverImageUrl?: string;
-  }): Promise<MyBoard> {
-    return apiFetch<MyBoard>('/boards', {
+  }): Promise<BoardDetail> {
+    return apiFetch<BoardDetail>('/boards', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

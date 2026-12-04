@@ -1,10 +1,12 @@
 import {
   Controller,
   Get,
+  Header,
   Param,
   ParseEnumPipe,
   ParseUUIDPipe,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -64,6 +66,14 @@ export class CatalogController {
   @Get('places/:id/photos')
   photos(@Param('id', ParseUUIDPipe) id: string) {
     return this.catalog.get(`/places/${id}/photos`);
+  }
+
+  @Get('dev-photos/:file')
+  @Throttle({ default: { limit: 180, ttl: 60_000 } })
+  @Header('Cache-Control', 'public, max-age=600')
+  async devPhoto(@Param('file') file: string) {
+    const photo = await this.catalog.localPhoto(file);
+    return new StreamableFile(photo, { type: 'image/webp' });
   }
 
   @Get('cities/:slug')

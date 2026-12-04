@@ -39,6 +39,8 @@ The Places API exposes `GET /places`, `/places/search`, `/places/autocomplete`, 
 
 Clients use the main API at `/places/catalog`. Its catalog list is the prefix itself. Search, autocomplete, nearby, featured and geography use matching suffixes. Read place details at `/places/catalog/places/:id` and photos at `/places/catalog/places/:id/photos`. Upstream errors resolve to a gateway-level response.
 
+During local development, `GET /places/catalog/dev-photos/:file` serves a seed WebP from the configured loopback Places API. Filenames use the form `Q123.webp`. Expo resolves loopback seed photo URLs through the current main API origin, including ngrok. Hosted deployments use the catalog's published HTTPS image URLs.
+
 Place detail includes `tags: string[]` and `openingHours: string | null`. Staff edit comma-delimited tags and verified local visiting times in the catalog admin. Catalog migration `0002_place_visit_details` adds the fields and preserves existing place IDs.
 
 | Visit endpoint under `/places/catalog/places/:id` | Contract |

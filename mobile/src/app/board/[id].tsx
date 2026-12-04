@@ -1610,8 +1610,8 @@ export default function BoardDetailScreen() {
 
         {/* Top controls */}
         <View style={styles.heroControls}>
-          <GlassButton onPress={() => router.back()} accessibilityLabel="Go back">
-            <Ionicons name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'} size={22} color={theme.text} />
+          <GlassButton onPress={() => router.back()} accessibilityLabel="Go back" tint="#17181AD9">
+            <Ionicons name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'} size={22} color={theme.onImage} />
           </GlassButton>
           <View style={styles.heroRightControls}>
             <Pressable onPress={() => (canEdit ? setShowMembers(true) : void handleShare())}>
@@ -1624,8 +1624,8 @@ export default function BoardDetailScreen() {
                 ))}
               </View>
             </Pressable>
-            <GlassButton onPress={() => void handleShare()} accessibilityLabel="Share board">
-              <Ionicons name="share-outline" size={20} color={theme.text} />
+            <GlassButton onPress={() => void handleShare()} accessibilityLabel="Share board" tint="#17181AD9">
+              <Ionicons name="share-outline" size={20} color={theme.onImage} />
             </GlassButton>
           </View>
         </View>

@@ -2,6 +2,7 @@ import { Ionicons as Fallback } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import type { ComponentProps } from 'react';
 import type { ImageStyle, StyleProp } from 'react-native';
+import { useTheme } from '@/hooks/use-theme';
 
 type IconProps = ComponentProps<typeof Fallback>;
 
@@ -45,6 +46,19 @@ const artwork: Partial<Record<IconProps['name'], number>> = {
 
 export const Ionicons = Object.assign(function Icon({ name, size = 24, color, style, accessibilityLabel }: IconProps) {
   const source = artwork[name];
-  if (source == null || (color != null && typeof color !== 'string')) return <Fallback name={name} size={size} color={color} style={style} accessibilityLabel={accessibilityLabel} />;
-  return <Image source={source} contentFit="contain" tintColor={color} style={[style as StyleProp<ImageStyle>, { width: size, height: size }]} accessibilityLabel={accessibilityLabel} accessible={Boolean(accessibilityLabel)} />;
+  const theme = useTheme();
+  const tint = color ?? theme.text;
+  if (source == null || typeof tint !== 'string') return <Fallback name={name} size={size} color={tint} style={style} accessibilityLabel={accessibilityLabel} />;
+  return (
+    <Image
+      key={`${name}:${tint}`}
+      source={source}
+      cachePolicy="memory"
+      contentFit="contain"
+      tintColor={tint}
+      style={[style as StyleProp<ImageStyle>, { width: size, height: size }]}
+      accessibilityLabel={accessibilityLabel}
+      accessible={Boolean(accessibilityLabel)}
+    />
+  );
 }, { glyphMap: Fallback.glyphMap });

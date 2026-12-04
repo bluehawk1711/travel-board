@@ -17,6 +17,8 @@ Web can render them directly:
 
 Mobile renders the supplied SVG artwork through `mobile/src/components/ui/brand-icons.tsx` and Expo Image. Web and admin render the same assets through `web/components/ui/brand-icons.tsx`. The adapters cover the dock, Search, location, filters, save, like, share, chat, and notifications. The existing icon libraries supply actions for which the kit has no equivalent.
 
+The Expo copies declare a root color for artwork drawn with `currentColor` so the Android SVG renderer can apply the requested tint. Use the resolved theme's foreground for regular controls and the image foreground for controls over a dark photo scrim.
+
 | Stitch file | Mobile component | Used for |
 |---|---|---|
 | `mingcute--home-3-fill.svg` | `Ionicons name="home"` | Home tab (active) |

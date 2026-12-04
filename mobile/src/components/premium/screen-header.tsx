@@ -19,7 +19,7 @@ type ScreenHeaderProps = {
   variant?: 'bar' | 'large';
   /** Back chevron visibility (defaults: bar → true, large → false). */
   showBack?: boolean;
-  /** Overrides the default `router.back()`. */
+  /** Overrides navigation to the last screen. */
   onBack?: () => void;
   /** Right-hand controls (icon buttons, pills…). */
   actions?: ReactNode;
@@ -50,6 +50,7 @@ export function ScreenHeader({
   const handleBack = () => {
     if (onBack) onBack();
     else if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
   };
 
   if (variant === 'large') {
@@ -112,9 +113,9 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 52,
+    minHeight: 48,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    paddingVertical: Spacing.one,
     gap: Spacing.two,
   },
   side: { minWidth: 44, justifyContent: 'center' },

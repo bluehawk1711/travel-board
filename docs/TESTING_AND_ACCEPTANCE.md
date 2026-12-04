@@ -10,7 +10,11 @@
 - Verify direct, group and board messages, pagination, two-session live receive, history, reconnect, retries, rejection of new photo sends and denied non-member reads and writes.
 - Places: import at least 50 real geolocated rows with attributed working images, test partial and typo matching, geography/category filters and map selection. Disconnect the catalog and reopen the board snapshot.
 - Admin: create a city/category, publish and update coordinates for a place, observe cache invalidation and the audit event. Verify non-admin denial.
-- Capacitor and Expo: install actual builds, login, browse, edit itinerary, search place and send a message. Verify Android back, safe area, keyboard and reconnection.
+- Capacitor and Expo device acceptance is handled by the project owner. On the owner's device, verify sign-in, browsing, itinerary editing, place search, messaging, Android Back, safe areas, keyboard behavior and reconnection.
+
+## Mobile testing ownership
+
+The project owner performs all mobile app testing. Agents leave emulators, simulators and physical devices out of their testing workflow. Keep device images, APK downloads and installations out of the agent's local workspace. Record mobile runtime results when the owner reports them.
 
 Use a local or staging environment with explicit provider configuration. Collect test timestamp, build revision and route/device evidence. Measure endpoint server processing separately from internet delay and cold start. Benchmark repeated cached requests and uncached autocomplete under light concurrency with dataset size and percentile distribution recorded. Initial objectives are ~20 ms cached and ~100 ms uncached autocomplete. Record actual Core Web Vitals and device interaction measurements after the relevant features land.
 

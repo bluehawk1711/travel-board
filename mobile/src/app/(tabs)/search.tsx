@@ -158,7 +158,7 @@ function BannerCarousel({ banners, onSelect }: { banners: DiscoveryBanner[]; onS
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  search: { padding: 10 },
+  search: { paddingHorizontal: Spacing.three, paddingTop: Spacing.one, paddingBottom: Spacing.two },
   content: { paddingBottom: BottomTabInset + Spacing.four, gap: Spacing.four },
   inset: { paddingHorizontal: 12 },
   section: { gap: Spacing.three },

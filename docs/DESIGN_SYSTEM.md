@@ -21,3 +21,5 @@ Reuse `web/components/ui/` controls and `web/components/shadcn-space/` blocks fo
 Discovery prioritizes photography and masonry. Editing prioritizes day navigation, canvases and persistent actions. Chat uses list, timeline and optional details, with full-height threads on small screens. Administration uses dense tables, filters and responsive detail forms. Review 360, 390, 768, 1024, 1280 and 1440 px widths across light/dark and keyboard-driven states. Supply intentional skeletons and recovery states.
 
 Expo uses Plus Jakarta Sans with white and black page surfaces. Use shared spacing and radius tokens, neutral separators and translucent glass on floating navigation, trip actions and menus. Use accent colors for selection and semantic feedback. The native trip workspace opens on a two-column day grid. The web itinerary edits the same board data.
+
+Use the theme's surface tokens behind search fields, message chips and composers. Foreground tokens set the icon, text and hint colors. Photo overlay controls pair light glyphs with a dark scrim. The Home filter and Save to board share the same native sheet header, drag handle and keyboard-aware scrolling.

@@ -21,7 +21,7 @@
 
 - [ ] Web acceptance recorded before starting demo distribution.
 - [x] Capacitor debug/demo APK exists with a distinct package identity (`app.outcasts.demo`): built at `capacitor/android/app/build/outputs/apk/debug/app-debug.apk`.
-- [ ] That APK is installed on a device and passes the workflow smoke (sign-in, board edit, place search, message, Android back).
+- [ ] Project owner verifies the Capacitor APK on a device (sign-in, board edit, place search, message, Android Back).
 - [ ] Expo release APK built and verified on Android. The owner moved Expo ahead of the Capacitor demo after the local web milestone.
-- [ ] Verify native login, the selected-day grid, adding, dragging and moving stops to another day, trip setup, map fallback and configured map, collaboration, discovery, chat, account settings, keyboard behavior and reconnect. Native freeform canvas is deferred.
+- [ ] Project owner verifies native login, the selected-day grid, adding, dragging and moving stops to another day, trip setup, map fallback and configured map, collaboration, discovery, chat, account settings, keyboard behavior and reconnect. Native freeform canvas is deferred.
 - [ ] Completion report records verified and pending workflows, known defects, migration/import/benchmark totals, build paths, setup and licensing obligations.

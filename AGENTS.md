@@ -141,6 +141,8 @@ pnpm test     # jest
 ```
 All three must pass. Then, if feasible, boot-smoke the changed routes.
 
+The project owner handles mobile app testing. Agents must leave Android emulators, iOS simulators and physical devices closed or disconnected from agent testing. Do not start a virtual device, connect to or drive a device, install an app for testing, or download device images or test APKs. Report mobile runtime acceptance as pending until the owner verifies it.
+
 ---
 
 ## 9. Git & Commits — ★ MUST FOLLOW

@@ -127,3 +127,14 @@
 - Added reorderable native day cards and a theme-aware glass trip panel. Existing stop actions move a card to another day. Web keeps the itinerary editor. New chat sends are text and past photos remain permission-checked.
 - Added per-day OSRM driving estimates, a catalog search along the road geometry, reusable place snapshots and journals in web and Expo. TREK informed behaviors and Turf supplies corridor distance. Browser smoke verified day switching, private route access, journal photos and persistence, reused stops and a 390 px journal sheet. The 10 Places API tests, 87 backend unit tests and 38 HTTP tests passed. Web production build and Expo type check passed. Expo lint reported 19 warnings and zero errors.
 - The release still requires a configured routing endpoint, staging and device acceptance. The native freeform canvas and extended TREK travel features remain outside this delivery.
+
+## 2026-12-04 — Mobile development login recovery
+
+- The configured Expo origin returned ngrok's offline endpoint error on both `/health` and `/auth/login`. The launcher now detects an Expo ngrok URL, checks that the local API answers, starts ngrok on the configured origin and verifies the public health response. Added `-NoTunnel` and local agent logs. The launcher reuses already running local listeners.
+
+## 2026-12-04 — Mobile contrast, discovery photos and navigation
+
+- Fixed foreground and surface colors for search, chat and shared controls. The supplied SVG art uses a theme tint. Home, Search and Settings use more compact headers. The tab highlights animate with reduced-motion support and Android Back follows visited tabs.
+- The inspiration filter and Save to board use the same native sheet. The save form uses Android keyboard insets and iOS scroll adjustments. It offers editable boards, day selection and a new-board form.
+- Mobile resolves loopback photo URLs from the local seed catalog through the main API. All 50 catalog photos returned valid WebP bytes over the configured Expo tunnel. Published HTTPS photos retain their configured origin.
+- The project owner will verify the updated UI and keyboard on their device. Agents do not run mobile device tests.

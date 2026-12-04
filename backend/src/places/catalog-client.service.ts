@@ -13,10 +13,16 @@ export class CatalogClient {
   private readonly baseUrl: URL | null;
   private readonly timeoutMs: number;
   private readonly internalKey?: string;
+  private readonly allowLocalPhotos: boolean;
 
   constructor(config: ConfigService) {
     const endpoint = config.get<string>('PLACES_API_URL');
     this.baseUrl = this.parseEndpoint(endpoint);
+    this.allowLocalPhotos =
+      config.get('NODE_ENV') !== 'production' &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(
+        this.baseUrl?.hostname ?? '',
+      );
     this.internalKey =
       config.get<string>('PLACES_API_INTERNAL_KEY')?.trim() || undefined;
     const timeout = Number(config.get('PLACES_API_TIMEOUT_MS') ?? 1_500);
@@ -44,6 +50,35 @@ export class CatalogClient {
 
   get(path: string, query: object = {}): Promise<unknown> {
     return this.request(path, query, { method: 'GET' });
+  }
+
+  async localPhoto(file: string): Promise<Buffer> {
+    if (
+      !this.allowLocalPhotos ||
+      !this.baseUrl ||
+      !/^Q\d{1,20}\.webp$/.test(file)
+    ) {
+      throw new NotFoundException(MESSAGES.PLACES.CATALOG_NOT_FOUND);
+    }
+    const url = new URL(`/dev-photos/${file}`, this.baseUrl);
+    try {
+      const response = await fetch(url, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (
+        response.ok &&
+        response.headers.get('content-type') === 'image/webp'
+      ) {
+        return Buffer.from(await response.arrayBuffer());
+      }
+      await response.body?.cancel().catch(() => undefined);
+    } catch {
+      throw new ServiceUnavailableException(
+        MESSAGES.PLACES.CATALOG_UNAVAILABLE,
+      );
+    }
+    throw new NotFoundException(MESSAGES.PLACES.CATALOG_NOT_FOUND);
   }
 
   manage(

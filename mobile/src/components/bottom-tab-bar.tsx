@@ -3,10 +3,10 @@ import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
-  Easing,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -87,21 +87,22 @@ function TabItem({
   const theme = useTheme();
   const color = focused ? theme.text : theme.textSecondary;
 
-  // Spring 0 → 1 on focus: the icon lifts slightly, the label fades up.
   const progress = useSharedValue(focused ? 1 : 0);
   useEffect(() => {
-    progress.value = withTiming(focused ? 1 : 0, {
-      duration: 140,
-      easing: Easing.out(Easing.quad),
-    });
+    progress.set(withSpring(focused ? 1 : 0, {
+      damping: 18,
+      stiffness: 270,
+      overshootClamping: true,
+      reduceMotion: ReduceMotion.System,
+    }));
   }, [focused, progress]);
 
   const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.94 + progress.value * 0.06 }],
+    transform: [{ translateY: -2 * progress.get() }, { scale: 0.92 + progress.get() * 0.12 }],
   }));
-  const labelStyle = useAnimatedStyle(() => ({
-    opacity: 0.72 + progress.value * 0.28,
-    transform: [{ translateY: (1 - progress.value) * 1.5 }],
+  const selectionStyle = useAnimatedStyle(() => ({
+    opacity: progress.get(),
+    transform: [{ scale: 0.78 + progress.get() * 0.22 }],
   }));
 
   return (
@@ -112,6 +113,7 @@ function TabItem({
       onPress={onPress}
       style={({ pressed }) => [styles.item, pressed && styles.pressed]}
     >
+      <Animated.View pointerEvents="none" style={[styles.selection, { backgroundColor: theme.backgroundElement }, selectionStyle]} />
       <Animated.View style={iconStyle}>
         <Ionicons
           name={focused ? destination.icon.active : destination.icon.inactive}
@@ -123,7 +125,6 @@ function TabItem({
         numberOfLines={1}
         style={[
           styles.label,
-          labelStyle,
           { color, fontWeight: focused ? '700' : '600' },
         ]}
       >
@@ -217,6 +218,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
   },
   pressed: { opacity: 0.6 },
+  selection: { ...StyleSheet.absoluteFill, left: 3, right: 3, borderRadius: 22 },
   label: {
     fontSize: 11,
     letterSpacing: -0.1,

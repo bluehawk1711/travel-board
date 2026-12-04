@@ -50,3 +50,11 @@ Local development uses Open-Meteo for weather. Release environments need a licen
 Apply app migrations 0019 and 0020 and catalog migration 0002 before deploying these clients. Set backend `ROUTING_API_URL` to a self-hosted or approved OSRM endpoint. Set `ROUTING_API_TIMEOUT_MS` to override the default in the backend environment example. Without an endpoint, ordinary maps and edits remain available and the driving panel reports that routing is unavailable. Verify road distance, duration and places along the route for a known trip before rollout. [OSRM HTTP API](https://project-osrm.org/docs/v5.24.0/api/)
 
 Trip reminders appear in the notification list. They use UTC dates and the hourly backend scheduler.
+
+## Mobile development tunnel
+
+Set `EXPO_PUBLIC_API_URL` in `mobile/.env` to your ngrok HTTPS origin. With ngrok installed and authenticated, `start-dev.bat` waits for the local NestJS API and starts that exact origin on port 4000. It prints the tunnel status after the public `/health` returns the local API response. Logs are in `tmp/ngrok.out.log` and `tmp/ngrok.err.log`. Existing healthy tunnels are reused.
+
+Use `-NoTunnel` to keep local development private or `-Tunnel` to request the account's default ngrok domain when Expo has no ngrok URL configured. If Expo already saved a different address in **Settings → Connection**, update the saved address or select **Use build default**. An HTTP 404 with `ERR_NGROK_3200` identifies an offline ngrok endpoint. [ngrok error reference](https://ngrok.com/docs/errors/err_ngrok_3200)
+
+With the local catalog running, Expo loads local seed photos through the main API tunnel. Keep both servers running while browsing the seeded catalog.

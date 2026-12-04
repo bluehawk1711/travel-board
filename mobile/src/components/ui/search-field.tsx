@@ -3,7 +3,7 @@ import { Ionicons } from '@/components/ui/brand-icons';
 import { StyleSheet, type TextInputProps, View } from 'react-native';
 
 import { IconButton } from '@/components/ui/icon-button';
-import { Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export function SearchField({
@@ -25,7 +25,7 @@ export function SearchField({
 }) {
   const theme = useTheme();
   return (
-    <View style={[styles.field, { backgroundColor: theme.chatMuted }]}>
+    <View style={[styles.field, { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle }]}>
       <Ionicons name="search-outline" size={20} color={theme.textSecondary} />
       <ThemedInput
         accessibilityLabel={placeholder}
@@ -62,7 +62,8 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     paddingLeft: Spacing.three,
     paddingRight: Spacing.one,
-    borderRadius: 14,
+    borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   input: {
     flex: 1,
