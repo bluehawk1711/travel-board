@@ -29,6 +29,7 @@ export interface AuthUser {
   email: string;
   name: string;
   avatarUrl: string | null;
+  bannerUrl?: string | null;
   bio: string | null;
 }
 
@@ -385,6 +386,7 @@ export class AuthService {
     email: string;
     name: string;
     avatarUrl: string | null;
+    bannerUrl?: string | null;
     bio: string | null;
   }): AuthUser {
     return {
@@ -392,6 +394,7 @@ export class AuthService {
       email: user.email,
       name: user.name,
       avatarUrl: user.avatarUrl,
+      bannerUrl: user.bannerUrl ?? null,
       bio: user.bio,
     };
   }

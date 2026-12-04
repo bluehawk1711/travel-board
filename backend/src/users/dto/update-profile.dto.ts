@@ -15,4 +15,13 @@ export class UpdateProfileDto {
   @IsUrl()
   @MaxLength(500)
   avatarUrl?: string;
+
+  @IsOptional()
+  @IsUrl({
+    protocols: ['http', 'https'],
+    require_protocol: true,
+    require_tld: false,
+  })
+  @MaxLength(2048)
+  bannerUrl?: string;
 }

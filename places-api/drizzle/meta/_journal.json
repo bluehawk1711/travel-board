@@ -15,6 +15,13 @@
       "when": 1796209662850,
       "tag": "0001_sloppy_firebird",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796313024338,
+      "tag": "0002_place_visit_details",
+      "breakpoints": true
     }
   ]
 }

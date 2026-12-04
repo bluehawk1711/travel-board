@@ -4,10 +4,17 @@ import {
   IsEnum,
   IsNotEmpty,
   IsOptional,
+  IsInt,
   IsString,
   IsUUID,
   MaxLength,
+  Matches,
+  Min,
+  Max,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { CoverCreditDto } from './cover-credit.dto';
 
 export class UpdateBoardDto {
   @IsOptional()
@@ -40,20 +47,41 @@ export class UpdateBoardDto {
   visibility?: 'PUBLIC' | 'PRIVATE';
 
   @IsOptional()
-  @IsDateString()
-  startDate?: string;
+  @IsDateString({ strict: true })
+  startDate?: string | null;
 
   @IsOptional()
-  @IsDateString()
-  endDate?: string;
+  @IsDateString({ strict: true })
+  endDate?: string | null;
 
   @IsOptional()
   @IsString()
   @MaxLength(500)
   coverImageUrl?: string;
 
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CoverCreditDto)
+  coverCredit?: CoverCreditDto | null;
+
   /** Archive (true) or restore (false) the board. */
   @IsOptional()
   @IsBoolean()
   archived?: boolean;
+
+  @IsOptional()
+  @Matches(/^[A-Z]{3}$/)
+  currency?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(60)
+  dayCount?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(90)
+  reminderDays?: number | null;
 }

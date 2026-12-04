@@ -118,6 +118,8 @@ export const places = pgTable(
     featured: boolean().notNull().default(false),
     published: boolean().notNull().default(false),
     searchAliases: text("search_aliases").notNull().default(""),
+    tags: text("tags").notNull().default(""),
+    openingHours: text("opening_hours"),
     importMetadata: jsonb("import_metadata").$type<Record<string, unknown>>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

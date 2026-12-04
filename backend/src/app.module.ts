@@ -35,7 +35,11 @@ const CACHE_L1_LRU_SIZE = 5_000;
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath:
+        process.env.NODE_ENV === 'production' ? '.env' : ['.env.local', '.env'],
+    }),
     LoggerModule.forRootAsync({
       // ConfigModule is `isGlobal`, so ConfigService is already injectable —
       // it must NOT go in `imports` (that array only takes modules).

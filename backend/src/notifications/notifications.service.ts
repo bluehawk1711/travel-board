@@ -13,6 +13,7 @@ export type NotificationType =
   | 'NEW_LIKE'
   | 'NEW_SAVE'
   | 'NEW_CHAT_MESSAGE'
+  | 'TRIP_REMINDER'
   | 'MENTION';
 
 export interface CreateNotificationInput {
@@ -362,6 +363,13 @@ export class NotificationsService {
         return {
           title: actorName,
           body: excerpt ?? 'You have a new message',
+        };
+      case 'TRIP_REMINDER':
+        return {
+          title: 'Trip reminder',
+          body: boardTitle
+            ? `${boardTitle} is coming up`
+            : 'Your trip is coming up',
         };
       case 'NEW_LIKE':
         return {

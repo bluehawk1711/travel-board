@@ -1,12 +1,22 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsDateString,
   IsEnum,
   IsNotEmpty,
   IsOptional,
+  IsInt,
   IsString,
   IsUUID,
   MaxLength,
+  Matches,
+  Min,
+  Max,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { CoverCreditDto } from './cover-credit.dto';
 
 export class CreateBoardDto {
   @IsString()
@@ -38,15 +48,43 @@ export class CreateBoardDto {
   visibility?: 'PUBLIC' | 'PRIVATE';
 
   @IsOptional()
-  @IsDateString()
-  startDate?: string;
+  @IsDateString({ strict: true })
+  startDate?: string | null;
 
   @IsOptional()
-  @IsDateString()
-  endDate?: string;
+  @IsDateString({ strict: true })
+  endDate?: string | null;
 
   @IsOptional()
   @IsString()
   @MaxLength(500)
   coverImageUrl?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CoverCreditDto)
+  coverCredit?: CoverCreditDto | null;
+
+  @IsOptional()
+  @Matches(/^[A-Z]{3}$/)
+  currency?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(60)
+  dayCount?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(90)
+  reminderDays?: number | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(12)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  memberIds?: string[];
 }

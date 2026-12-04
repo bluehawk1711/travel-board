@@ -42,6 +42,14 @@ export const MESSAGES = {
     NEED_EDITOR_ACCESS: 'You need editor access to modify this board',
     OWNER_ONLY: 'Only the board owner can do this',
     SECTION_NOT_IN_BOARD: 'Section does not belong to this board',
+    ROUTING_NOT_CONFIGURED: 'Driving routes are unavailable on this server',
+    INVALID_TRIP_DATES: 'The trip must end on or after its start date',
+    TRIP_DAYS_MINIMUM:
+      'Delete unused days individually before reducing the day count',
+    INVALID_TRIP_MEMBERS:
+      'One or more selected travelers are no longer available',
+    ROUTING_UNAVAILABLE:
+      'The driving route could not be loaded. Try again shortly.',
     ITEM_NOT_IN_BOARD: 'Item does not belong to this board',
     EMPTY_FRAME:
       'Frame needs at least one of canvasX, canvasY, canvasW or canvasH',
@@ -75,6 +83,9 @@ export const MESSAGES = {
     DETAILS_FAILED: 'Could not load place details',
     PHOTO_INVALID: 'Invalid place photo reference',
     PHOTO_FAILED: 'Could not load place photo',
+    WEATHER_NOT_CONFIGURED: 'Weather forecasts are currently unavailable',
+    WEATHER_REQUEST_FAILED: 'Could not load the forecast. Try again shortly.',
+    WEATHER_DATE_INVALID: 'Choose a valid calendar date',
   },
   COMMENTS: {
     NOT_FOUND: 'Comment not found',
@@ -86,6 +97,7 @@ export const MESSAGES = {
     UNFOLLOW_SELF: 'You cannot unfollow yourself',
   },
   CHAT: {
+    IMAGES_DISABLED: 'New photo messages are disabled',
     IMAGE_UNAVAILABLE: 'Chat image storage is temporarily unavailable.',
     IMAGE_NOT_FOUND: 'Chat image not found.',
     IMAGE_NOTIFICATION: 'Sent a photo',

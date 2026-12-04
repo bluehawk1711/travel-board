@@ -6,11 +6,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --import tsx --watch src/main.ts",
+    "dev": "tsx watch --exclude \"**/node_modules/**\" --env-file-if-exists=.env src/main.ts",
     "build": "tsc",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "test": "tsx --test test/*.test.ts",
     "import:places": "node --env-file-if-exists=.env --import tsx scripts/import-places.ts",
+    "seed:local": "node --env-file-if-exists=.env --import tsx scripts/seed-local.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env dist/migrate.js"
   },

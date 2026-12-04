@@ -106,6 +106,8 @@ export const managementFields = {
       description: text(3000),
       formattedAddress: text(500),
       searchAliases: { type: "string", maxLength: 600 },
+      tags: { type: "string", maxLength: 300 },
+      openingHours: text(600),
       featured: feature,
       published: feature,
     },

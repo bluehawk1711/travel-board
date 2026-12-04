@@ -16,6 +16,12 @@ export function databaseUrl() {
   return value;
 }
 
+export function isLocalCatalogDatabase(connectionString: string) {
+  const url = new URL(connectionString);
+  return (url.hostname === "127.0.0.1" || url.hostname === "localhost") &&
+    url.pathname === "/outscout_places";
+}
+
 export function serviceConfig() {
   return {
     databaseUrl: databaseUrl(),

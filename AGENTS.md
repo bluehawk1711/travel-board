@@ -165,8 +165,10 @@ All three must pass. Then, if feasible, boot-smoke the changed routes.
 - Local server credentials belong in `backend/.env` and `places-api/.env` (see the
   respective examples). Never hardcode or commit secrets or put them in client code.
 - Required env vars: `DATABASE_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`,
-  `GOOGLE_PLACES_API_KEY`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `GOOGLE_CLIENT_ID`,
+  `JWT_SECRET`, `JWT_REFRESH_SECRET`, `GOOGLE_CLIENT_ID`,
   `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `FRONTEND_URL`.
+- MapLibre and first-party catalog searches do not require a Google Maps or Places key.
+  `GOOGLE_PLACES_API_KEY` applies only to an explicitly configured legacy Google provider.
 
 ---
 

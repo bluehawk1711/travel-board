@@ -134,6 +134,20 @@
       "when": 1796289773134,
       "tag": "0018_discovery_banners",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796313025566,
+      "tag": "0019_profile_banners_place_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796356459382,
+      "tag": "0020_trip_setup_and_reminders",
+      "breakpoints": true
     }
   ]
 }

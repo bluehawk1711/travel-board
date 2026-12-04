@@ -9,12 +9,18 @@ import { BoardInvitationsService } from './board-invitations.service';
 import { BoardsController } from './boards.controller';
 import { BoardsGateway } from './boards.gateway';
 import { BoardsService } from './boards.service';
+import { BoardDrivingController } from './board-driving.controller';
+import { BoardDrivingService } from './board-driving.service';
+import { BoardDrivePlacesService } from './board-drive-places.service';
+import { BoardRemindersService } from './board-reminders.service';
+import { PlacesModule } from '../places/places.module';
 
 @Module({
   imports: [
     DrizzleModule,
     AuthModule,
     MailModule,
+    PlacesModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -24,8 +30,19 @@ import { BoardsService } from './boards.service';
       }),
     }),
   ],
-  controllers: [BoardsController, BoardInvitationsController],
-  providers: [BoardsService, BoardsGateway, BoardInvitationsService],
+  controllers: [
+    BoardsController,
+    BoardInvitationsController,
+    BoardDrivingController,
+  ],
+  providers: [
+    BoardsService,
+    BoardsGateway,
+    BoardInvitationsService,
+    BoardDrivingService,
+    BoardDrivePlacesService,
+    BoardRemindersService,
+  ],
   exports: [BoardsService, BoardsGateway],
 })
 export class BoardsModule {}

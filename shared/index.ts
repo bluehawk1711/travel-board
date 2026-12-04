@@ -28,6 +28,24 @@ export const APP = {
   },
 } as const;
 
+export * from './driving';
+export * from './journal';
+export * from './trip';
+
+export interface BoardPlaceMetadata {
+  kind: 'PLACE_DETAILS';
+  address: string | null;
+  tags: string[];
+}
+
+export function boardPlaceMetadata(address: string, tags: string): BoardPlaceMetadata {
+  return {
+    kind: 'PLACE_DETAILS',
+    address: address.trim().slice(0, 500) || null,
+    tags: [...new Set(tags.split(',').map((tag) => tag.trim().slice(0, 30)).filter(Boolean))].slice(0, 8),
+  };
+}
+
 export const DISCOVERY_BANNER_ICONS = ['winter', 'desert', 'coast', 'adventure'] as const;
 
 export interface DiscoveryBanner {
@@ -470,6 +488,7 @@ export const UI_MESSAGES = {
     NAME_REQUIRED: 'Name is required',
     SAVED: 'Saved!',
     AVATAR_UPLOAD_FAILED: 'Avatar upload failed',
+    BANNER_UPLOAD_FAILED: 'Profile banner upload failed',
     /** Connection section — runtime API base URL override (dev + release). */
     CONNECTION: 'Connection',
     API_URL_LABEL: 'API URL',
@@ -554,3 +573,27 @@ export const UI_MESSAGES = {
     },
   },
 } as const;
+export interface PlaceForecast {
+  date: string;
+  highC: number;
+  lowC: number;
+  precipitationPercent: number;
+  weatherCode: number;
+}
+
+export interface PlaceReviews {
+  count: number;
+  average: number | null;
+  own: { rating: number; body: string | null } | null;
+  items: { userId: string; name: string; avatarUrl: string | null; rating: number; body: string | null; updatedAt: string }[];
+}
+
+export function forecastCondition(code: number): string {
+  if (code === 0) return 'Clear';
+  if (code <= 3) return 'Cloudy';
+  if (code <= 48) return 'Fog';
+  if (code <= 57) return 'Drizzle';
+  if (code <= 67 || (code >= 80 && code <= 82)) return 'Rain';
+  if (code <= 86) return 'Snow';
+  return 'Thunderstorms';
+}

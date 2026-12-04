@@ -39,6 +39,7 @@
     "@nestjs/swagger": "^11.4.7",
     "@nestjs/throttler": "^6.5.0",
     "@nestjs/websockets": "^11.0.0",
+    "@turf/point-to-line-distance": "7.3.4",
     "@upstash/redis": "^1.38.3",
     "bcryptjs": "^3.0.3",
     "cache-manager": "^7.2.9",

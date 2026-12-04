@@ -4,29 +4,24 @@ import {
   Controller,
   Get,
   Header,
+  GoneException,
   Param,
   ParseUUIDPipe,
   ParseIntPipe,
   Post,
   Query,
   StreamableFile,
-  UploadedFile,
-  UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { Throttle } from '@nestjs/throttler';
-import { memoryStorage } from 'multer';
 import { ChatGateway } from './chat.gateway';
 import { ChatService } from './chat.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { MESSAGES } from '../common/messages';
 import type { AuthUser } from '../auth/auth.service';
 import { CreateConversationDto } from './dto/create-conversation.dto';
-import { SendImageMessageDto, SendMessageDto } from './dto/send-message.dto';
+import { SendMessageDto } from './dto/send-message.dto';
 import { MarkReadDto } from './dto/mark-read.dto';
 import { ListMessagesQueryDto } from './dto/list-messages-query.dto';
-import { MAX_IMAGE_BYTES } from '../uploads/image-file';
 
 @ApiTags('chat')
 @ApiBearerAuth('bearer')
@@ -99,34 +94,8 @@ export class ChatController {
   }
 
   @Post('conversations/:conversationId/images')
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @UseInterceptors(
-    FileInterceptor('file', {
-      storage: memoryStorage(),
-      limits: {
-        fileSize: MAX_IMAGE_BYTES,
-        files: 1,
-        fields: 2,
-        fieldSize: 8_000,
-      },
-    }),
-  )
-  async sendImage(
-    @CurrentUser() user: AuthUser,
-    @Param('conversationId', ParseUUIDPipe) conversationId: string,
-    @Body() dto: SendImageMessageDto,
-    @UploadedFile() file?: Express.Multer.File,
-  ) {
-    if (!file) throw new BadRequestException(MESSAGES.UPLOADS.NO_FILE);
-    const { message, recipients } = await this.chatService.sendMessage(
-      user.id,
-      conversationId,
-      dto.body ?? '',
-      dto.clientId,
-      file,
-    );
-    this.chatGateway.broadcastMessage(message, recipients);
-    return message;
+  sendImage() {
+    throw new GoneException(MESSAGES.CHAT.IMAGES_DISABLED);
   }
 
   @Get('conversations/:conversationId/messages/:messageId/image')

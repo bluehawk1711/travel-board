@@ -2,6 +2,7 @@ import { relations, sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -91,6 +92,7 @@ export const users = pgTable(
     passwordHash: text('password_hash'),
     name: text('name').notNull(),
     avatarUrl: text('avatar_url'),
+    bannerUrl: text('banner_url'),
     bio: text('bio'),
     adminStaff: boolean('admin_staff').notNull().default(false),
     suspendedAt: timestamp('suspended_at', { withTimezone: true }),
@@ -110,6 +112,33 @@ export const users = pgTable(
     // NOTE: no `.concurrently()` — drizzle-kit runs migrations inside a
     // transaction and Postgres forbids CONCURRENTLY there.
     index('users_name_trgm_idx').using('gin', sql`${table.name} gin_trgm_ops`),
+  ],
+);
+
+export const placeReviews = pgTable(
+  'place_reviews',
+  {
+    placeId: uuid('place_id').notNull(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    rating: integer('rating').notNull(),
+    body: text('body'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.placeId, table.userId] }),
+    index('place_reviews_recent_idx').on(
+      table.placeId,
+      table.updatedAt,
+      table.userId,
+    ),
+    check('place_reviews_rating_range', sql`${table.rating} BETWEEN 1 AND 5`),
   ],
 );
 
@@ -165,6 +194,11 @@ export const boards = pgTable(
     title: text('title').notNull(),
     description: text('description'),
     coverImageUrl: text('cover_image_url'),
+    coverCredit: jsonb('cover_credit').$type<{
+      attribution: string;
+      sourceUrl: string;
+      licenseUrl: string;
+    }>(),
     /** Free-form destination label, e.g. "Tokyo, Japan". */
     destination: text('destination'),
     boardType: boardTypeEnum('board_type').notNull().default('FREEFORM'),
@@ -175,6 +209,9 @@ export const boards = pgTable(
     visibility: boardVisibilityEnum('visibility').notNull().default('PUBLIC'),
     startDate: date('start_date'),
     endDate: date('end_date'),
+    currency: text('currency').notNull().default('INR'),
+    reminderDays: integer('reminder_days'),
+    reminderSentFor: date('reminder_sent_for'),
     /**
      * Set when the owner archives the trip. Archived boards keep all of their
      * data and stay in the owner's workspace, but disappear from discovery and
@@ -931,6 +968,7 @@ export const notificationTypes = pgEnum('notification_type', [
   'NEW_SAVE',
   'NEW_CHAT_MESSAGE',
   'MENTION',
+  'TRIP_REMINDER',
 ]);
 
 export const notifications = pgTable(

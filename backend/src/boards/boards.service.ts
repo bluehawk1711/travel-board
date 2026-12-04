@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Redis } from '@upstash/redis';
 import { PG_CONNECTION } from '../db/dbProvider';
@@ -106,7 +106,17 @@ export class BoardsService {
 
   async create(user: AuthUser, dto: CreateBoardDto) {
     await this.requireCategory(dto.categoryId);
+    this.assertTripDates(dto.startDate, dto.endDate);
+    const memberIds = (dto.memberIds ?? []).filter((id) => id !== user.id);
     const board = await this.db.transaction(async (tx) => {
+      if (memberIds.length) {
+        const available = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(inArray(users.id, memberIds), isNull(users.suspendedAt)));
+        if (available.length !== memberIds.length)
+          throw new BadRequestException(MESSAGES.BOARDS.INVALID_TRIP_MEMBERS);
+      }
       const [created] = await tx
         .insert(boards)
         .values({
@@ -119,13 +129,26 @@ export class BoardsService {
           visibility: dto.visibility ?? 'PUBLIC',
           startDate: dto.startDate ?? null,
           endDate: dto.endDate ?? null,
+          ...(dto.currency ? { currency: dto.currency } : {}),
+          reminderDays: dto.reminderDays ?? null,
           coverImageUrl: dto.coverImageUrl ?? null,
+          coverCredit: dto.coverCredit ?? null,
           archivedAt: null,
         })
         .returning();
-      await tx
-        .insert(boardMembers)
-        .values({ boardId: created.id, userId: user.id, role: 'OWNER' });
+      await tx.insert(boardMembers).values([
+        { boardId: created.id, userId: user.id, role: 'OWNER' },
+        ...memberIds.map((userId) => ({
+          boardId: created.id,
+          userId,
+          role: 'EDITOR' as const,
+        })),
+      ]);
+      if (created.boardType === 'ITINERARY' && dto.dayCount) {
+        await tx
+          .insert(boardSections)
+          .values(this.tripDays(created.id, 0, 0, dto.dayCount));
+      }
       return created;
     });
 
@@ -133,6 +156,25 @@ export class BoardsService {
       await this.bumpFeedVersion();
     }
     return this.findOne(board.id, user);
+  }
+
+  private assertTripDates(start?: string | null, end?: string | null) {
+    if (start && end && start.slice(0, 10) > end.slice(0, 10)) {
+      throw new BadRequestException(MESSAGES.BOARDS.INVALID_TRIP_DATES);
+    }
+  }
+
+  private tripDays(
+    boardId: string,
+    firstDay: number,
+    firstPosition: number,
+    count: number,
+  ) {
+    return Array.from({ length: count }, (_, index) => ({
+      boardId,
+      title: `Day ${firstDay + index + 1}`,
+      position: firstPosition + index,
+    }));
   }
 
   /** Boards the user owns, is a member of, or has saved. */
@@ -245,17 +287,58 @@ export class BoardsService {
     this.assertCanEdit(role);
     await this.requireCategory(dto.categoryId);
 
-    const { archived, ...fields } = dto;
-    await this.db
-      .update(boards)
-      .set({
-        ...fields,
-        ...(archived !== undefined
-          ? { archivedAt: archived ? new Date() : null }
-          : {}),
-        updatedAt: new Date(),
-      })
-      .where(eq(boards.id, boardId));
+    const { archived, dayCount, ...fields } = dto;
+    if (dto.startDate !== undefined || dto.endDate !== undefined) {
+      const current = await this.db.query.boards.findFirst({
+        where: eq(boards.id, boardId),
+        columns: { startDate: true, endDate: true },
+      });
+      this.assertTripDates(
+        dto.startDate === undefined ? current?.startDate : dto.startDate,
+        dto.endDate === undefined ? current?.endDate : dto.endDate,
+      );
+    }
+    const values = {
+      ...fields,
+      ...(dto.coverImageUrl !== undefined && dto.coverCredit === undefined
+        ? { coverCredit: null }
+        : {}),
+      ...(archived !== undefined
+        ? { archivedAt: archived ? new Date() : null }
+        : {}),
+      updatedAt: new Date(),
+    };
+    if (dayCount === undefined) {
+      await this.db.update(boards).set(values).where(eq(boards.id, boardId));
+    } else {
+      await this.db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(boards)
+          .set(values)
+          .where(eq(boards.id, boardId))
+          .returning({ boardType: boards.boardType });
+        if (updated?.boardType !== 'ITINERARY') return;
+        const days = await tx
+          .select({ position: boardSections.position })
+          .from(boardSections)
+          .where(eq(boardSections.boardId, boardId))
+          .orderBy(asc(boardSections.position));
+        if (dayCount < days.length)
+          throw new BadRequestException(MESSAGES.BOARDS.TRIP_DAYS_MINIMUM);
+        if (dayCount > days.length) {
+          await tx
+            .insert(boardSections)
+            .values(
+              this.tripDays(
+                boardId,
+                days.length,
+                (days.at(-1)?.position ?? -1) + 1,
+                dayCount - days.length,
+              ),
+            );
+        }
+      });
+    }
 
     await this.bumpFeedVersion();
     return this.findOne(boardId, user);
@@ -312,6 +395,9 @@ export class BoardsService {
           visibility: 'PRIVATE',
           startDate: source.startDate,
           endDate: source.endDate,
+          currency: source.currency,
+          reminderDays: source.reminderDays,
+          coverCredit: source.coverCredit,
           coverImageUrl: source.coverImageUrl,
         })
         .returning();

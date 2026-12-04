@@ -47,20 +47,16 @@ export class PlacesService {
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
   ) {
     const requested = (
-      configService.get<string>('PLACES_PROVIDER') ?? 'google'
+      configService.get<string>('PLACES_PROVIDER') ?? 'osm'
     ).toLowerCase();
 
-    if (requested === 'osm') {
-      this.provider = new OsmPlacesProvider(configService);
-    } else {
-      // Unknown values fall back to Google rather than failing boot: a typo in
-      // an env var must not take the API down.
-      if (requested !== 'google') {
-        this.logger.warn(
-          `Unknown PLACES_PROVIDER "${requested}" — using google`,
-        );
-      }
+    if (
+      requested === 'google' &&
+      configService.get<string>('GOOGLE_PLACES_API_KEY')?.trim()
+    ) {
       this.provider = new GooglePlacesProvider(configService);
+    } else {
+      this.provider = new OsmPlacesProvider(configService);
     }
     this.logger.log(`Places provider: ${this.provider.name}`);
   }

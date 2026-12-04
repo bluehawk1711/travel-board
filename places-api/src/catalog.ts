@@ -221,6 +221,8 @@ export class Catalog {
         .select({
           ...locationFields,
           description: places.description,
+          tags: places.tags,
+          openingHours: places.openingHours,
           sourceUrl: places.sourceUrl,
           wikidataId: places.wikidataId,
           overtureId: places.overtureId,
@@ -237,6 +239,7 @@ export class Catalog {
         place: place
           ? {
               ...place,
+              tags: [...new Set(place.tags.split(",").map((tag) => tag.trim()).filter(Boolean))],
               navigationUrl: `https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`,
             }
           : null,

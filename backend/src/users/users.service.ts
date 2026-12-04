@@ -34,6 +34,7 @@ export interface PublicProfile {
   id: string;
   name: string;
   avatarUrl: string | null;
+  bannerUrl: string | null;
   bio: string | null;
   createdAt: string;
   followerCount: number;
@@ -166,7 +167,7 @@ export class UsersService {
     return updated;
   }
 
-  /** Used by the chat UI to find someone to start a DM with. */
+  /** Find an active user by name or by exact email without returning addresses. */
   async search(query: string): Promise<{ users: SearchUser[] }> {
     const q = query.trim();
     if (!q) {
@@ -175,7 +176,14 @@ export class UsersService {
     const rows = await this.db
       .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
       .from(users)
-      .where(ilike(users.name, `%${q}%`))
+      .where(
+        and(
+          isNull(users.suspendedAt),
+          q.includes('@')
+            ? eq(users.email, q.toLowerCase())
+            : ilike(users.name, `%${q}%`),
+        ),
+      )
       .limit(10);
     return { users: rows };
   }
@@ -228,6 +236,7 @@ export class UsersService {
       id: user.id,
       name: user.name,
       avatarUrl: user.avatarUrl,
+      bannerUrl: user.bannerUrl,
       bio: user.bio,
       createdAt: user.createdAt.toISOString(),
       followerCount: Number(followerRow[0]?.total ?? 0),
@@ -326,7 +335,7 @@ export class UsersService {
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
-    const { name, bio, avatarUrl } = dto;
+    const { name, bio, avatarUrl, bannerUrl } = dto;
     const [updated] = await this.db
       .update(users)
       .set({
@@ -335,6 +344,7 @@ export class UsersService {
         // `undefined` keeps Drizzle's skip-undefined behavior for partials.
         bio: bio === undefined ? undefined : bio === '' ? null : bio,
         avatarUrl,
+        bannerUrl,
         updatedAt: new Date(),
       })
       .where(eq(users.id, userId))
@@ -343,6 +353,7 @@ export class UsersService {
         email: users.email,
         name: users.name,
         avatarUrl: users.avatarUrl,
+        bannerUrl: users.bannerUrl,
         bio: users.bio,
       });
     return { user: updated };

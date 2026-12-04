@@ -18,6 +18,13 @@ describe('PlacesService — place details card', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    config.get.mockImplementation((key: string) =>
+      key === 'PLACES_PROVIDER'
+        ? 'google'
+        : key === 'GOOGLE_PLACES_API_KEY'
+          ? 'test-key'
+          : undefined,
+    );
     errorSpy = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
@@ -33,8 +40,13 @@ describe('PlacesService — place details card', () => {
   });
 
   describe('provider selection', () => {
-    it('defaults to Google when PLACES_PROVIDER is unset', () => {
-      expect(service.providerName).toBe('google');
+    it('works without a Google Maps key or configured provider', () => {
+      config.get.mockReturnValue(undefined);
+      const keyless = new PlacesService(
+        config as unknown as ConfigService,
+        cache as unknown as Cache,
+      );
+      expect(keyless.providerName).toBe('osm');
     });
 
     it('selects OpenStreetMap when PLACES_PROVIDER=osm', () => {
@@ -46,13 +58,13 @@ describe('PlacesService — place details card', () => {
       expect(osmService.providerName).toBe('osm');
     });
 
-    it('falls back to Google for an unknown provider', () => {
+    it('falls back to OpenStreetMap for an unknown provider', () => {
       config.get.mockReturnValueOnce('mapbox');
       const fallback = new PlacesService(
         config as unknown as ConfigService,
         cache as unknown as Cache,
       );
-      expect(fallback.providerName).toBe('google');
+      expect(fallback.providerName).toBe('osm');
     });
   });
 
