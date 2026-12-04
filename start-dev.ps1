@@ -13,7 +13,8 @@
 #   -Check      only validate the setup and print the plan (starts nothing)
 #   -NoPlaces   skip the Places catalog service
 #   -NoMobile   skip the Expo/Metro window
-#   -Tunnel     additionally expose the API through ngrok (physical devices)
+#   -Tunnel     expose the API through ngrok even without an Expo ngrok URL
+#   -NoTunnel   keep the API local even when Expo has an ngrok URL configured
 #
 # Keep this file plain ASCII: Windows PowerShell reads .ps1 as ANSI unless it
 # has a BOM, so typographic characters would break parsing.
@@ -25,7 +26,8 @@ param(
     [switch]$Check,
     [switch]$NoPlaces,
     [switch]$NoMobile,
-    [switch]$Tunnel
+    [switch]$Tunnel,
+    [switch]$NoTunnel
 )
 
 $ErrorActionPreference = "Stop"
@@ -50,18 +52,73 @@ function Test-PortInUse([int]$port) {
     }
 }
 
-function Wait-ForHttp([string]$url, [int]$seconds = 90) {
+function Wait-ForHttp([string]$url, [int]$seconds = 90, [string]$expectedBody = "") {
     $deadline = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $deadline) {
         try {
-            $response = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 3 -ErrorAction Stop
-            if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 400) { return $true }
+            $response = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 3 -ErrorAction Stop -Headers @{
+                "ngrok-skip-browser-warning" = "1"
+            }
+            if ($response.StatusCode -eq 200 -and (!$expectedBody -or $response.Content.Trim() -eq $expectedBody)) {
+                return $true
+            }
         } catch {
             # Server not up yet.
         }
         Start-Sleep -Seconds 2
     }
     return $false
+}
+
+function Get-ExpoTunnelOrigin {
+    $script = @'
+const { existsSync, readFileSync } = require('node:fs');
+const { parseEnv } = require('node:util');
+const name = 'EXPO_PUBLIC_API_URL';
+const files = ['.env', '.env.development', '.env.local', '.env.development.local'];
+const settings = Object.assign({}, ...files.map(file => 'mobile/' + file)
+  .filter(existsSync).map(file => parseEnv(readFileSync(file, 'utf8'))));
+const url = URL.parse(process.env[name] ?? settings[name] ?? '');
+if (url?.protocol === 'https:' && !url.port && !url.username && !url.password
+    && url.pathname === '/' && !url.search && !url.hash
+    && /^[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|dev|io)$/.test(url.hostname)) {
+  console.log(url.origin);
+}
+'@
+    $script | node -
+}
+
+function Start-ApiTunnel([string]$origin) {
+    if ($origin -and (Wait-ForHttp "$origin/health" 3 "Hello World!")) { return $origin }
+
+    $tunnelArgs = @("http", "http://127.0.0.1:4000", "--log=stdout")
+    if ($origin) { $tunnelArgs += "--url=$origin" }
+    $logs = Join-Path $root "tmp"
+    New-Item -ItemType Directory -Path $logs -Force | Out-Null
+    $agent = Start-Process -FilePath (Get-Command ngrok.exe).Source -ArgumentList $tunnelArgs `
+        -WorkingDirectory $root -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput (Join-Path $logs "ngrok.out.log") `
+        -RedirectStandardError (Join-Path $logs "ngrok.err.log")
+
+    if (!$origin) {
+        $deadline = (Get-Date).AddSeconds(15)
+        while (!$origin -and !$agent.HasExited -and (Get-Date) -lt $deadline) {
+            try {
+                $tunnels = Invoke-RestMethod -Uri "http://127.0.0.1:4040/api/tunnels" -TimeoutSec 2
+                $origin = $tunnels.tunnels | Where-Object {
+                    $_.public_url -like "https://*" -and $_.config.addr -eq "http://127.0.0.1:4000"
+                } | Select-Object -First 1 -ExpandProperty public_url
+            } catch {
+                # The local ngrok inspector starts with the agent.
+            }
+            if (!$origin) { Start-Sleep -Seconds 1 }
+        }
+    }
+
+    if ($origin -and !$agent.HasExited -and (Wait-ForHttp "$origin/health" 30 "Hello World!")) {
+        return $origin
+    }
+    Write-Warning "ngrok did not reach the Outscout API. Check tmp/ngrok.out.log and tmp/ngrok.err.log."
 }
 
 function Start-Server([string]$title, [string]$pnpmArgs) {
@@ -86,6 +143,18 @@ if (-not (Test-Command "node")) {
     exit 1
 }
 Write-Host ("   node " + (node --version))
+
+$tunnelOrigin = $null
+if (!$NoTunnel -and (!$NoMobile -or $Tunnel)) {
+    $tunnelOrigin = Get-ExpoTunnelOrigin
+}
+$startTunnel = !$NoTunnel -and ($Tunnel -or [bool]$tunnelOrigin)
+$ngrokAvailable = $startTunnel -and (Test-Command "ngrok.exe")
+if ($startTunnel) {
+    $requestedOrigin = if ($tunnelOrigin) { $tunnelOrigin } else { "account default" }
+    Write-Host "   ngrok API tunnel: $requestedOrigin"
+    if (!$ngrokAvailable) { Write-Warning "ngrok.exe is missing. The local services can still start." }
+}
 
 Write-Step "Checking environment files"
 $envFiles = @(
@@ -154,6 +223,10 @@ foreach ($service in $services) {
         Write-Host ("   skipped: " + $service.Name)
         continue
     }
+    if (!$Check -and (Test-PortInUse $service.Port)) {
+        Write-Host ("   using existing listener: " + $service.Name + " on port " + $service.Port)
+        continue
+    }
     Start-Server ("Outcasts " + $service.Name) $service.Args
 }
 
@@ -165,20 +238,27 @@ if ($Check) {
 
 Write-Step "Waiting for the API and web app"
 $apiReady = Wait-ForHttp "http://localhost:4000/health" 120
+$activeTunnel = $null
+if ($startTunnel -and $ngrokAvailable) {
+    if ($apiReady -and (Wait-ForHttp "http://127.0.0.1:4000/health" 3 "Hello World!")) {
+        $activeTunnel = Start-ApiTunnel $tunnelOrigin
+    } else {
+        Write-Warning "ngrok was skipped because the local Outscout API on port 4000 did not answer."
+    }
+}
 $placesReady = $true
 if (-not $NoPlaces) {
     $placesReady = Wait-ForHttp "http://localhost:4001/health" 120
 }
 $webReady = Wait-ForHttp "http://localhost:3000" 180
 
-if ($Tunnel) {
-    Start-Server "Outcasts ngrok" "exec ngrok http 4000"
-}
-
 Write-Step "Ready"
 $apiState = "not answering yet - check its window"
 if ($apiReady) { $apiState = "up" }
 Write-Host ("   API      http://localhost:4000  " + $apiState)
+if ($activeTunnel) {
+    Write-Host ("   Tunnel   " + $activeTunnel + "  up")
+}
 if (-not $NoPlaces) {
     $placesState = "not answering yet - check its window"
     if ($placesReady) { $placesState = "up" }
