@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { UI_MESSAGES } from '@travel-board/shared';
 
-import { DiscoverySheet } from '@/components/discovery/discovery-sheet';
+import { AppSheet } from '@/components/ui/app-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { LoadingSection } from '@/components/ui/loading-section';
@@ -115,7 +115,7 @@ export function AddToBoardModal({ visible, place, onClose }: {
   }
 
   return (
-    <DiscoverySheet visible={visible} title={UI_MESSAGES.BOARDS.SAVE_TO_BOARD} onClose={close}>
+    <AppSheet visible={visible} title={UI_MESSAGES.BOARDS.SAVE_TO_BOARD} onClose={close}>
       {place ? <ThemedText type="small" themeColor="textSecondary">{place.name}</ThemedText> : null}
       {!creatingBoard && (boards.isPending ? <LoadingSection for="boards" /> : boards.isError ? (
         <PillButton label="Retry boards" variant="ghost" onPress={() => void boards.refetch()} />
@@ -169,7 +169,7 @@ export function AddToBoardModal({ visible, place, onClose }: {
       ) : (
         <PillButton label={UI_MESSAGES.BOARDS.NEW_BOARD_INLINE} variant="secondary" disabled={busyId !== null} onPress={() => setCreatingBoard(true)} icon={<Ionicons name="add" size={21} color={theme.text} />} />
       )}
-    </DiscoverySheet>
+    </AppSheet>
   );
 }
 

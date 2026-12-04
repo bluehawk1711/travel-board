@@ -1,8 +1,8 @@
+import { AppSheet } from '@/components/ui/app-sheet';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
 import {
-  Modal,
   Pressable,
   StyleSheet,
   View,
@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Shadows, Spacing } from '@/constants/theme';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   applyImageEdit,
@@ -106,123 +106,103 @@ export function ImageEditSheet({
   };
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.overlay} onPress={onCancel}>
+    <AppSheet expanded title={UI_MESSAGES.IMAGES.EDIT_TITLE} onClose={onCancel}>
+      <View style={styles.previewWrap} onLayout={onLayout}>
+        <Image
+          source={{ uri: asset.uri }}
+          style={[
+            styles.previewImage,
+            overlay?.image ?? { width: '100%', height: '100%' },
+            { transform: [{ rotate: `${rotation}deg` }] },
+          ]}
+          contentFit="contain"
+        />
+        {overlay ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.cropOverlay,
+              {
+                left: overlay.left,
+                top: overlay.top,
+                width: overlay.width,
+                height: overlay.height,
+                borderColor: theme.primary,
+              },
+            ]}
+          />
+        ) : null}
+      </View>
+
+      <View style={styles.toolRow}>
         <Pressable
-          style={[styles.card, { backgroundColor: theme.background }, Shadows.nav]}
-          onPress={(event) => event.stopPropagation()}
+          onPress={() => rotate(-90)}
+          accessibilityLabel={UI_MESSAGES.IMAGES.ROTATE_LEFT}
+          style={[styles.toolBtn, { backgroundColor: theme.backgroundElement }]}
         >
-          <ThemedText type="subtitle">{UI_MESSAGES.IMAGES.EDIT_TITLE}</ThemedText>
-
-          <View style={styles.previewWrap} onLayout={onLayout}>
-            <Image
-              source={{ uri: asset.uri }}
-              style={[
-                styles.previewImage,
-                overlay?.image ?? { width: '100%', height: '100%' },
-                { transform: [{ rotate: `${rotation}deg` }] },
-              ]}
-              contentFit="contain"
-            />
-            {overlay ? (
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.cropOverlay,
-                  {
-                    left: overlay.left,
-                    top: overlay.top,
-                    width: overlay.width,
-                    height: overlay.height,
-                    borderColor: theme.primary,
-                  },
-                ]}
-              />
-            ) : null}
-          </View>
-
-          <View style={styles.toolRow}>
-            <Pressable
-              onPress={() => rotate(-90)}
-              accessibilityLabel={UI_MESSAGES.IMAGES.ROTATE_LEFT}
-              style={[styles.toolBtn, { backgroundColor: theme.backgroundElement }]}
-            >
-              <MaterialCommunityIcons name="rotate-left" size={20} color={theme.text} />
-            </Pressable>
-            <Pressable
-              onPress={() => rotate(90)}
-              accessibilityLabel={UI_MESSAGES.IMAGES.ROTATE_RIGHT}
-              style={[styles.toolBtn, { backgroundColor: theme.backgroundElement }]}
-            >
-              <MaterialCommunityIcons name="rotate-right" size={20} color={theme.text} />
-            </Pressable>
-          </View>
-
-          <View style={styles.cropRow}>
-            {CROP_PRESETS.map((preset) => {
-              const active = crop === preset;
-              return (
-                <Pressable
-                  key={preset}
-                  onPress={() => setCrop(preset)}
-                  style={[
-                    styles.cropPill,
-                    {
-                      backgroundColor: active
-                        ? theme.text
-                        : theme.backgroundElement,
-                    },
-                  ]}
-                >
-                  <ThemedText
-                    type="small"
-                    style={{ color: active ? theme.background : theme.textSecondary }}
-                  >
-                    {CROP_LABELS[preset]}
-                  </ThemedText>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View style={styles.footer}>
-            <Pressable onPress={onCancel} style={styles.footerBtn}>
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                {UI_MESSAGES.COMMON.CANCEL}
-              </ThemedText>
-            </Pressable>
-            <Pressable
-              onPress={() => void apply()}
-              disabled={busy}
-              style={[
-                styles.footerBtn,
-                styles.primaryBtn,
-                { backgroundColor: theme.primary, opacity: busy ? 0.6 : 1 },
-              ]}
-            >
-              <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
-                {UI_MESSAGES.IMAGES.USE_PHOTO}
-              </ThemedText>
-            </Pressable>
-          </View>
+          <MaterialCommunityIcons name="rotate-left" size={20} color={theme.text} />
         </Pressable>
-      </Pressable>
-    </Modal>
+        <Pressable
+          onPress={() => rotate(90)}
+          accessibilityLabel={UI_MESSAGES.IMAGES.ROTATE_RIGHT}
+          style={[styles.toolBtn, { backgroundColor: theme.backgroundElement }]}
+        >
+          <MaterialCommunityIcons name="rotate-right" size={20} color={theme.text} />
+        </Pressable>
+      </View>
+
+      <View style={styles.cropRow}>
+        {CROP_PRESETS.map((preset) => {
+          const active = crop === preset;
+          return (
+            <Pressable
+              key={preset}
+              onPress={() => setCrop(preset)}
+              style={[
+                styles.cropPill,
+                {
+                  backgroundColor: active
+                    ? theme.text
+                    : theme.backgroundElement,
+                },
+              ]}
+            >
+              <ThemedText
+                type="small"
+                style={{ color: active ? theme.background : theme.textSecondary }}
+              >
+                {CROP_LABELS[preset]}
+              </ThemedText>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={styles.footer}>
+        <Pressable onPress={onCancel} style={styles.footerBtn}>
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            {UI_MESSAGES.COMMON.CANCEL}
+          </ThemedText>
+        </Pressable>
+        <Pressable
+          onPress={() => void apply()}
+          disabled={busy}
+          style={[
+            styles.footerBtn,
+            styles.primaryBtn,
+            { backgroundColor: theme.primary, opacity: busy ? 0.6 : 1 },
+          ]}
+        >
+          <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
+            {UI_MESSAGES.IMAGES.USE_PHOTO}
+          </ThemedText>
+        </Pressable>
+      </View>
+    </AppSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
-  card: {
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
   previewWrap: {
     height: PREVIEW_SIZE,
     borderRadius: Radius.lg,

@@ -25,7 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { Socket } from 'socket.io-client';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { boardPlaceMetadata, UI_MESSAGES } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
 import { BoardComments } from '@/components/board-comments';
@@ -34,6 +34,7 @@ import {
   type CanvasInsertPoint,
 } from '@/components/board/board-canvas';
 import { BoardReportSheet } from '@/components/board/board-report-sheet';
+import { BoardPlaceSheet } from '@/components/board/board-place-sheet';
 import { BoardShareSheet } from '@/components/board/board-share-sheet';
 import { ItineraryWorkspace } from '@/components/board/itinerary-workspace';
 import { StopSelectionBar } from '@/components/board/stop-selection-bar';
@@ -477,13 +478,16 @@ export default function BoardDetailScreen() {
         sectionId: string;
         /** Preselected type when opened from the canvas radial menu. */
         type?: BoardItemType;
-        place?: CatalogPlace;
         /** Canvas spot for a create (FREEFORM boards). */
         canvasPoint?: { x: number; y: number };
       }
     | { mode: 'edit'; sectionId: string; item: BoardItem }
     | null
   >(null);
+  const [placeDayId, setPlaceDayId] = useState<string | null>(null);
+  const [addingPlaceId, setAddingPlaceId] = useState<string | null>(null);
+  const [placeAddError, setPlaceAddError] = useState<string>();
+  const addingPlace = useRef(false);
   const [showMembers, setShowMembers] = useState(false);
   const [sharing, setSharing] = useState(false);
   /** Multi-select of stops for bulk move/copy/delete (EDITOR_V2_PLAN.md Phase 4.4). */
@@ -512,6 +516,7 @@ export default function BoardDetailScreen() {
   }
   const activeDay = board?.sections.find((section) => section.id === dayFilter);
   const gridDay = activeDay ?? board?.sections[0];
+  const placeDay = board?.sections.find((section) => section.id === placeDayId);
   const destination = board?.destination?.trim().slice(0, 120);
   const recommendations = useQuery({
     queryKey: ['catalog', 'board-recommendations', destination],
@@ -1197,22 +1202,55 @@ export default function BoardDetailScreen() {
     void handleReorderItems(sectionId, ids);
   };
 
-  /** Quick-add a stop: into the given (or first) section, creating a day if none. */
-  const handleQuickAddItem = () => {
-    if (!board) return;
+  const openPlaceSheet = (sectionId?: string) => {
+    if (!board || !canEdit || addingPlaceId) return;
     track('clickAddStop');
-    if (board.sections.length === 0) {
+    if (!sectionId) {
       setShowAddSection(true);
       return;
     }
-    const section = activeDay ?? board.sections[0]!;
     setCollapsedSections((current) => {
-      if (!current.has(section.id)) return current;
+      if (!current.has(sectionId)) return current;
       const next = new Set(current);
-      next.delete(section.id);
+      next.delete(sectionId);
       return next;
     });
-    setItemModal({ mode: 'create', sectionId: section.id });
+    setPlaceAddError(undefined);
+    setPlaceDayId(sectionId);
+  };
+  const handleQuickAddItem = () => openPlaceSheet(gridDay?.id);
+
+  const addCatalogPlace = async (section: BoardSection, place: CatalogPlace) => {
+    if (!board || !canEdit || addingPlace.current) return;
+    addingPlace.current = true;
+    setAddingPlaceId(place.id);
+    setPlaceAddError(undefined);
+    try {
+      const nextPosition = Math.max(-1, ...section.items.map((item) => item.position)) + 1;
+      const saved = await api.createItem(board.id, section.id, {
+        type: 'PLACE',
+        title: place.name,
+        description: place.shortDescription ?? place.formattedAddress ?? undefined,
+        imageUrl: place.primaryImageUrl ?? undefined,
+        placeId: place.id,
+        placeCategory: place.category.name,
+        lat: place.latitude,
+        lng: place.longitude,
+        position: nextPosition,
+        date: sectionDateValue(board.startDate, board.sections.findIndex((day) => day.id === section.id)) ?? undefined,
+        metadata: boardPlaceMetadata(place.formattedAddress ?? '', ''),
+      });
+      handleSavedItem(saved);
+      setPlaceDayId((current) => current === section.id ? null : current);
+      showToast(UI_MESSAGES.BOARDS.MAP_PLACE_ADDED, 'success');
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : UI_MESSAGES.BOARDS.SAVE_ITEM_FAILED;
+      if (placeDayId === section.id) setPlaceAddError(message);
+      else showToast(message, 'error');
+    } finally {
+      addingPlace.current = false;
+      setAddingPlaceId(null);
+    }
   };
 
   /** Toggle one stop in the multi-select set. */
@@ -1920,7 +1958,7 @@ export default function BoardDetailScreen() {
               onStop={setActionItem}
               onReorder={(sectionId, ids) => void handleReorderItems(sectionId, ids)}
               onPlace={(place) => {
-                if (gridDay) setItemModal({ mode: 'create', sectionId: gridDay.id, place });
+                if (gridDay) void addCatalogPlace(gridDay, place);
               }}
             />
           ) : tab === 'itinerary' && !deleted ? (
@@ -2014,7 +2052,7 @@ export default function BoardDetailScreen() {
                       {canEdit ? (
                         <View style={styles.sectionControls}>
                           <Pressable
-                            onPress={() => setItemModal({ mode: 'create', sectionId: row.section.id })}
+                            onPress={() => openPlaceSheet(row.section.id)}
                             style={[styles.sectionCtl, { backgroundColor: theme.primary }]}
                           >
                             <Ionicons name="add" size={14} color={theme.onPrimary} />
@@ -2352,6 +2390,21 @@ export default function BoardDetailScreen() {
           } : undefined}
         />
       ) : null}
+      {canEdit && placeDay && !deleted ? (
+        <BoardPlaceSheet
+          key={placeDay.id}
+          day={placeDay.title}
+          destination={destination}
+          pendingPlaceId={addingPlaceId ?? undefined}
+          error={placeAddError}
+          onClose={() => setPlaceDayId(null)}
+          onAdd={(place) => void addCatalogPlace(placeDay, place)}
+          onNewItem={() => {
+            setPlaceDayId(null);
+            setItemModal({ mode: 'create', sectionId: placeDay.id });
+          }}
+        />
+      ) : null}
       {board && itemModal ? (
         <ItemFormModal
           visible
@@ -2361,7 +2414,6 @@ export default function BoardDetailScreen() {
           sectionTitle={board.sections.find((section) => section.id === itemModal.sectionId)?.title}
           item={itemModal.mode === 'edit' ? itemModal.item : null}
           initialType={itemModal.mode === 'create' ? itemModal.type : undefined}
-          initialPlace={itemModal.mode === 'create' ? itemModal.place : undefined}
           canvasPoint={itemModal.mode === 'create' ? itemModal.canvasPoint : null}
           showDate
           fixedDate={sectionDateValue(board.startDate, board.sections.findIndex((section) => section.id === itemModal.sectionId))}

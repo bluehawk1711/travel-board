@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PlaceMap } from '@/components/place-map';
 import { DriveSummary } from '@/components/board/drive-summary';
+import { AppSheet } from '@/components/ui/app-sheet';
 import { Chip, PillButton } from '@/components/ui/pill-button';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
@@ -263,7 +265,7 @@ export default function BoardMapScreen() {
                 {results.map((place) => (
                   <Pressable
                     key={place.placeId}
-                    onPress={() => setPicked(place)}
+                    onPress={() => { Keyboard.dismiss(); setPicked(place); }}
                     style={({ pressed }) => [
                       styles.resultRow,
                       { borderColor: theme.borderSubtle },
@@ -306,100 +308,33 @@ export default function BoardMapScreen() {
         </View>
       ) : null}
 
-      {/* Pin card of a stop that is already on the board. */}
-      {selected ? (
-        <SafeAreaView style={styles.sheetWrap} edges={['bottom']} pointerEvents="box-none">
-          <View
-            style={[
-              styles.sheet,
-              {
-                backgroundColor: theme.surfaceCard,
-                borderColor: theme.borderSubtle,
-              },
-              Shadows.nav,
-            ]}
-          >
-            <View style={styles.sheetHead}>
-              <View style={styles.sheetText}>
-                <ThemedText type="smallBold" numberOfLines={2} style={styles.sheetTitle}>
-                  {selected.item.title}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {selected.sectionTitle}
-                  {date ? ` · ${date}` : ''}
-                </ThemedText>
-              </View>
-              <Pressable
-                onPress={() => setSelectedId(null)}
-                hitSlop={8}
-                accessibilityLabel={UI_MESSAGES.COMMON.CLOSE}
-              >
-                <ThemedText type="small" themeColor="textSecondary">
-                  {UI_MESSAGES.COMMON.CLOSE}
-                </ThemedText>
-              </Pressable>
-            </View>
-            <Pressable
-              onPress={() =>
-                router.push({
-                  pathname: '/board/[id]',
-                  params: {
-                    id: id ?? '',
-                    day: String(selected.sectionIndex),
-                  },
-                })
-              }
-              style={[styles.openDayBtn, { backgroundColor: theme.primary }]}
-            >
-              <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
-                {UI_MESSAGES.BOARDS.MAP_OPEN_DAY(selected.sectionTitle)}
-              </ThemedText>
-            </Pressable>
-          </View>
-        </SafeAreaView>
+      {selected && !picked ? (
+        <AppSheet title={selected.item.title} onClose={() => setSelectedId(null)}>
+          <ThemedText type="small" themeColor="textSecondary">
+            {selected.sectionTitle}{date ? ` · ${date}` : ''}
+          </ThemedText>
+          <PillButton
+            label={UI_MESSAGES.BOARDS.MAP_OPEN_DAY(selected.sectionTitle)}
+            onPress={() => {
+              setSelectedId(null);
+              router.push({ pathname: '/board/[id]', params: { id: id ?? '', day: String(selected.sectionIndex) } });
+            }}
+          />
+        </AppSheet>
       ) : null}
 
       {/* Day picker for the place that was just searched. */}
       {picked && !drivingOpen ? (
-        <SafeAreaView style={styles.sheetWrap} edges={['bottom']} pointerEvents="box-none">
-          <View
-            style={[
-              styles.sheet,
-              {
-                backgroundColor: theme.surfaceCard,
-                borderColor: theme.borderSubtle,
-              },
-              Shadows.nav,
-            ]}
-          >
-            <View style={styles.sheetHead}>
-              <View style={styles.sheetText}>
-                <ThemedText type="smallBold" numberOfLines={2} style={styles.sheetTitle}>
-                  {picked.name}
-                </ThemedText>
-                {picked.formattedAddress ? (
-                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-                    {picked.formattedAddress}
-                  </ThemedText>
-                ) : null}
-              </View>
-              <Pressable
-                onPress={() => setPicked(null)}
-                hitSlop={8}
-                accessibilityLabel={UI_MESSAGES.COMMON.CLOSE}
-              >
-                <ThemedText type="small" themeColor="textSecondary">
-                  {UI_MESSAGES.COMMON.CLOSE}
-                </ThemedText>
-              </Pressable>
-            </View>
-
+        <AppSheet title={picked.name} onClose={() => setPicked(null)}>
+          {picked.formattedAddress ? (
+            <ThemedText type="small" themeColor="textSecondary">{picked.formattedAddress}</ThemedText>
+          ) : null}
             {days.length === 0 ? (
               <ThemedText type="small" themeColor="textSecondary">
                 {UI_MESSAGES.BOARDS.MAP_NO_DAYS}
               </ThemedText>
             ) : (
-              <ScrollView style={styles.days} keyboardShouldPersistTaps="handled">
+              <View>
                 {days.map(({ section: day, index }) => (
                   <Pressable
                     key={day.id}
@@ -423,10 +358,9 @@ export default function BoardMapScreen() {
                     )}
                   </Pressable>
                 ))}
-              </ScrollView>
+              </View>
             )}
-          </View>
-        </SafeAreaView>
+        </AppSheet>
       ) : null}
     </View>
   );
@@ -498,32 +432,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.three,
   },
-  sheetWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    padding: Spacing.three,
-  },
-  sheet: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  sheetHead: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.two,
-  },
-  sheetText: { flex: 1, gap: 2 },
-  sheetTitle: { fontSize: 15, lineHeight: 20 },
-  openDayBtn: {
-    borderRadius: Radius.full,
-    paddingVertical: Spacing.two,
-    alignItems: 'center',
-  },
-  days: { maxHeight: 260 },
   dayRow: {
     flexDirection: 'row',
     alignItems: 'center',

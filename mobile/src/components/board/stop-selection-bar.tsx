@@ -1,9 +1,8 @@
+import { AppSheet } from '@/components/ui/app-sheet';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { useState } from 'react';
 import {
-  Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -121,44 +120,27 @@ export function StopSelectionBar({
         </View>
       </View>
 
-      <Modal
-        visible={picker !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPicker(null)}
-      >
-        <Pressable style={styles.overlay} onPress={() => setPicker(null)}>
+      <AppSheet visible={picker !== null} title={UI_MESSAGES.BOARDS.SELECT_DAY_TITLE} onClose={() => setPicker(null)}>
+        {days.map((day) => (
           <Pressable
-            style={[styles.sheet, { backgroundColor: theme.background }, Shadows.nav]}
-            onPress={(event) => event.stopPropagation()}
+            key={day.id}
+            onPress={() => {
+              const mode = picker;
+              setPicker(null);
+              if (mode === 'move') onMove(day.id);
+              else if (mode === 'copy') onCopy(day.id);
+            }}
+            style={({ pressed }) => [
+              styles.dayRow,
+              { borderColor: theme.borderSubtle },
+              pressed && styles.pressed,
+            ]}
           >
-            <ThemedText type="subtitle">
-              {UI_MESSAGES.BOARDS.SELECT_DAY_TITLE}
-            </ThemedText>
-            <ScrollView style={styles.days}>
-              {days.map((day) => (
-                <Pressable
-                  key={day.id}
-                  onPress={() => {
-                    const mode = picker;
-                    setPicker(null);
-                    if (mode === 'move') onMove(day.id);
-                    else if (mode === 'copy') onCopy(day.id);
-                  }}
-                  style={({ pressed }) => [
-                    styles.dayRow,
-                    { borderColor: theme.borderSubtle },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons name="calendar-outline" size={16} color={theme.textSecondary} />
-                  <ThemedText type="smallBold">{day.title}</ThemedText>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <Ionicons name="calendar-outline" size={16} color={theme.textSecondary} />
+            <ThemedText type="smallBold">{day.title}</ThemedText>
           </Pressable>
-        </Pressable>
-      </Modal>
+        ))}
+      </AppSheet>
     </>
   );
 }
@@ -190,19 +172,6 @@ const styles = StyleSheet.create({
   close: { width: 44, height: 36, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.65 },
   disabled: { opacity: 0.45 },
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    justifyContent: 'flex-end',
-    padding: Spacing.three,
-  },
-  sheet: {
-    borderRadius: Radius.xl,
-    padding: Spacing.four,
-    gap: Spacing.three,
-    maxHeight: '70%',
-  },
-  days: { maxHeight: 320 },
   dayRow: {
     flexDirection: 'row',
     alignItems: 'center',

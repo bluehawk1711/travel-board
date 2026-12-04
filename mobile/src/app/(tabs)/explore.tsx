@@ -4,11 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import { DEFAULT_MAP_REGION, type MapRegion as Region } from '@/lib/map-config';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated,
-  Easing,
   Keyboard,
   Linking,
   Platform,
@@ -17,7 +15,6 @@ import {
   Share,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -27,6 +24,7 @@ import { DiscoverySearchField } from '@/components/discovery/discovery-search-fi
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { PlaceMap, type MapPlace } from '@/components/place-map';
 import { ThemedText } from '@/components/themed-text';
+import { AppSheet } from '@/components/ui/app-sheet';
 import { Chip } from '@/components/ui/pill-button';
 import { BottomTabInset, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -87,7 +85,6 @@ function placeKind(p: PlaceResult): {
 export default function ExploreScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { height: winH } = useWindowDimensions();
   // Re-render photo URLs when the runtime API URL override changes.
   useApiUrl();
 
@@ -201,37 +198,7 @@ export default function ExploreScreen() {
   const selected = results.find((p) => p.placeId === selectedId) ?? null;
   const nearby = ranked.filter((p) => p.placeId !== selectedId);
 
-  // ── Sheet: peek/expanded snap heights with drag on the header ──
-  const PEEK = Math.max(268, Math.round(winH * 0.36));
-  const TALL = Math.max(PEEK + 160, Math.round(winH * 0.74));
-  const [expanded, setExpanded] = useState(false);
-  // The animated value lives in state (lazy init).
-  const [sheetH] = useState(() => new Animated.Value(PEEK));
-
-  // Gesture bookkeeping — refs written only from event handlers and this
-  // effect (never read during render, per react-hooks/refs).
-  const heightRef = useRef(PEEK);
-  const startYRef = useRef(0);
-  const dragStartRef = useRef(PEEK);
-  const movedRef = useRef(false);
-  const snapsRef = useRef({ peek: PEEK, tall: TALL });
-
-  useEffect(() => {
-    snapsRef.current = { peek: PEEK, tall: TALL };
-    const toValue = expanded ? TALL : PEEK;
-    heightRef.current = toValue;
-    Animated.timing(sheetH, { toValue, useNativeDriver: false, duration: 240, easing: Easing.out(Easing.cubic) }).start();
-  }, [expanded, PEEK, TALL, sheetH]);
-
-  /** Snap to the nearest edge of the current drag (also used on terminate). */
-  const snapSheet = (dy: number) => {
-    const { peek, tall } = snapsRef.current;
-    const mid = (peek + tall) / 2;
-    const target = heightRef.current > mid || (dy < -40 && heightRef.current > peek) ? tall : peek;
-    heightRef.current = target;
-    setExpanded(target === tall);
-    Animated.timing(sheetH, { toValue: target, useNativeDriver: false, duration: 220, easing: Easing.out(Easing.cubic) }).start();
-  };
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const submitSearch = () => {
     Keyboard.dismiss();
@@ -262,7 +229,6 @@ export default function ExploreScreen() {
     }
   };
 
-  const isTopRated = selected != null && ranked[0]?.placeId === selected.placeId;
   const kind = selected ? placeKind(selected) : null;
   const isLoading = !region || (placesQuery.isFetching && results.length === 0);
 
@@ -274,7 +240,7 @@ export default function ExploreScreen() {
           places={mapPlaces}
           selectedId={selectedId}
           region={region}
-          onSelect={(id) => setPinnedId(id)}
+          onSelect={(id) => { setPinnedId(id); if (id) setSheetOpen(true); }}
           onRegionChangeComplete={(next) => setRegion(next)}
         />
       </View>
@@ -352,7 +318,7 @@ export default function ExploreScreen() {
             {
               backgroundColor: `${theme.background}F2`,
               borderColor: theme.borderSubtle,
-              bottom: PEEK + Spacing.two,
+              bottom: BottomTabInset + Spacing.six * 2,
             },
           ]}
           pointerEvents="none"
@@ -364,276 +330,184 @@ export default function ExploreScreen() {
         </View>
       ) : null}
 
-      {/* Place sheet */}
-      <Animated.View
-        style={[
-          styles.sheet,
-          {
-            height: sheetH,
-            backgroundColor: theme.surfaceCard,
-            borderColor: theme.borderSubtle,
-            paddingBottom: BottomTabInset + Spacing.two,
-          },
-        ]}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={selected ? `View ${selected.name}` : 'Explore places'}
+        onPress={() => setSheetOpen(true)}
+        style={[styles.mapPreview, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}
       >
-        {/* Drag handle / header — touch tracked via the responder system so
-            the sheet drags with the finger; a tap toggles the snap. */}
-        <View
-          style={styles.grabArea}
-          onStartShouldSetResponder={() => true}
-          onResponderGrant={(e) => {
-            movedRef.current = false;
-            startYRef.current = e.nativeEvent.touches[0]?.pageY ?? 0;
-            dragStartRef.current = heightRef.current;
-          }}
-          onResponderMove={(e) => {
-            const y = e.nativeEvent.touches[0]?.pageY;
-            if (y == null) return;
-            const dy = y - startYRef.current;
-            if (Math.abs(dy) > 6) movedRef.current = true;
-            const { peek, tall } = snapsRef.current;
-            const next = Math.min(tall, Math.max(peek, dragStartRef.current - dy));
-            heightRef.current = next;
-            sheetH.setValue(next);
-          }}
-          onResponderRelease={(e) => {
-            if (!movedRef.current) {
-              // Tap on the header toggles between the two snap points.
-              setExpanded((v) => !v);
-              return;
-            }
-            const y = e.nativeEvent.touches[0]?.pageY ?? startYRef.current;
-            snapSheet(y - startYRef.current);
-          }}
-          onResponderTerminate={() => snapSheet(0)}
-        >
-          <View style={[styles.grabber, { backgroundColor: theme.borderSubtle }]} />
-          <View style={styles.sheetHeadRow}>
-            {selected ? (
-              <View
-                style={[
-                  styles.topTag,
-                  { backgroundColor: isTopRated ? theme.primaryContainer : theme.backgroundElement },
+        <Ionicons name="location-outline" size={22} color={theme.text} />
+        <ThemedText type="smallBold" numberOfLines={1} style={styles.previewTitle}>{selected?.name ?? 'Explore places'}</ThemedText>
+        <Ionicons name="chevron-up" size={19} color={theme.text} />
+      </Pressable>
+
+      {!pickerOpen ? <AppSheet visible={sheetOpen} title={selected?.name ?? 'Explore places'} onClose={() => setSheetOpen(false)}>
+      {/* Loading / error / empty states */}
+      {isLoading ? (
+        <View style={styles.stateBlock}>
+          <LoadingSection for="places" />
+        </View>
+      ) : placesQuery.isError && results.length === 0 ? (
+        <View style={styles.stateBlock}>
+          <Ionicons name="cloud-offline-outline" size={26} color={theme.textSecondary} />
+          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+            Couldn&apos;t load places. Check that the API is running.
+          </ThemedText>
+          <Pressable
+            onPress={() => void placesQuery.refetch()}
+            style={[styles.retryBtn, { backgroundColor: theme.primary }]}
+          >
+            <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
+              Retry
+            </ThemedText>
+          </Pressable>
+        </View>
+      ) : !selected ? (
+        <View style={styles.stateBlock}>
+          <Ionicons name="map-outline" size={26} color={theme.textSecondary} />
+          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+            {results.length === 0
+              ? `No places match “${q}” here — move the map or try another search.`
+              : 'Tap a pin to see details.'}
+          </ThemedText>
+        </View>
+      ) : (
+        <>
+          {/* Rating row */}
+          <View style={styles.ratingRow}>
+            <Ionicons name="star" size={14} color={theme.golden} />
+            <ThemedText type="smallBold">
+              {selected.rating != null ? selected.rating.toFixed(1) : 'New'}
+            </ThemedText>
+            {selected.userRatingCount != null ? (
+              <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
+                ({compact(selected.userRatingCount)} reviews)
+              </ThemedText>
+            ) : null}
+            {locality ? (
+              <>
+                <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
+                  ·
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
+                  {locality}
+                </ThemedText>
+              </>
+            ) : null}
+          </View>
+
+          <View style={styles.addressRow}>
+            {kind ? (
+              <Ionicons name={kind.icon} size={14} color={theme.textSecondary} />
+            ) : null}
+            <ThemedText type="small" themeColor="textSecondary" style={styles.addressText} numberOfLines={2}>
+              {kind ? `${kind.label} · ` : ''}
+              {selected.formattedAddress ?? 'Address unavailable'}
+            </ThemedText>
+          </View>
+
+          {(selected.catalogPlace?.primaryImageUrl || selected.photoName) ? (
+            <View style={[styles.photoWrap, { backgroundColor: theme.backgroundElement }]}>
+              <PlacePhoto
+                key={selected.placeId}
+                url={selected.catalogPlace?.primaryImageUrl ?? placePhotoUrl(selected.photoName!)}
+              />
+            </View>
+          ) : null}
+
+          {/* Actions */}
+          <View style={styles.actionRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share place" onPress={() => void handleShare()} style={[styles.secondaryAction, { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle }]}>
+              <Ionicons name="share-outline" size={18} color={theme.text} />
+            </Pressable>
+            <Pressable
+              onPress={() => { setSheetOpen(false); setPickerOpen(true); }}
+              style={({ pressed }) => [
+                styles.primaryAction,
+                { backgroundColor: theme.primary },
+                pressed && { opacity: 0.85 },
+              ]}
+            >
+              <Ionicons name="add-circle-outline" size={17} color={theme.onPrimary} />
+              <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
+                Add to board
+              </ThemedText>
+            </Pressable>
+            {selected.location ? (
+              <Pressable
+                onPress={() =>
+                  void Linking.openURL(mapsUrl(selected.location!.lat, selected.location!.lng))
+                }
+                style={({ pressed }) => [
+                  styles.secondaryAction,
+                  { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
+                  pressed && { opacity: 0.85 },
                 ]}
               >
-                <Ionicons
-                  name={isTopRated ? 'flame' : 'star'}
-                  size={12}
-                  color={isTopRated ? theme.primaryDark : theme.textSecondary}
-                />
-                <ThemedText
-                  type="smallBold"
-                  style={{
-                    fontSize: 11,
-                    color: isTopRated ? theme.primaryDark : theme.textSecondary,
-                  }}
-                >
-                  {isTopRated
-                    ? `Top pick${locality ? ` in ${locality}` : ' nearby'}`
-                    : 'Recommended'}
-                </ThemedText>
-              </View>
-            ) : (
-              <ThemedText type="smallBold" themeColor="textSecondary" style={{ fontSize: 11 }}>
-                EXPLORE
-              </ThemedText>
-            )}
-            <View style={styles.headActions}>
-              {selected ? (
-                <Pressable onPress={() => void handleShare()} hitSlop={8} style={styles.headIcon}>
-                  <Ionicons name="share-outline" size={17} color={theme.textSecondary} />
-                </Pressable>
-              ) : null}
-              <Pressable
-                onPress={() => setExpanded((v) => !v)}
-                hitSlop={8}
-                style={styles.headIcon}
-                accessibilityLabel={expanded ? 'Collapse sheet' : 'Expand sheet'}
-              >
-                <Ionicons
-                  name={expanded ? 'chevron-down' : 'chevron-up'}
-                  size={18}
-                  color={theme.textSecondary}
-                />
+                <Ionicons name="navigate-outline" size={16} color={theme.text} />
+                <ThemedText type="smallBold">Directions</ThemedText>
               </Pressable>
-            </View>
+            ) : null}
           </View>
-        </View>
 
-        <ScrollView
-          contentContainerStyle={styles.sheetContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Loading / error / empty states */}
-          {isLoading ? (
-            <View style={styles.stateBlock}>
-              <LoadingSection for="places" />
-            </View>
-          ) : placesQuery.isError && results.length === 0 ? (
-            <View style={styles.stateBlock}>
-              <Ionicons name="cloud-offline-outline" size={26} color={theme.textSecondary} />
-              <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-                Couldn&apos;t load places. Check that the API is running.
-              </ThemedText>
-              <Pressable
-                onPress={() => void placesQuery.refetch()}
-                style={[styles.retryBtn, { backgroundColor: theme.primary }]}
+          {/* Popular nearby */}
+          {nearby.length > 0 ? (
+            <View style={styles.nearbyBlock}>
+              <View style={styles.nearbyHead}>
+                <View style={[styles.nearbyIcon, { backgroundColor: theme.primaryContainer }]}>
+                  <Ionicons name="sparkles-outline" size={12} color={theme.primaryDark} />
+                </View>
+                <ThemedText type="smallBold" style={{ fontSize: 12 }}>
+                  Popular nearby
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
+                  {nearby.length} places
+                </ThemedText>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.nearbyRow}
               >
-                <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
-                  Retry
-                </ThemedText>
-              </Pressable>
+                {nearby.map((p) => {
+                  const k = placeKind(p);
+                  return (
+                    <Pressable
+                      key={p.placeId}
+                      onPress={() => setPinnedId(p.placeId)}
+                      style={({ pressed }) => [
+                        styles.nearbyCard,
+                        {
+                          backgroundColor: pressed ? theme.backgroundElement : theme.background,
+                          borderColor: theme.borderSubtle,
+                        },
+                      ]}
+                    >
+                      <View style={[styles.nearbyThumb, { backgroundColor: theme.backgroundElement }]}>
+                        <Ionicons name={k.icon} size={16} color={theme.primary} />
+                      </View>
+                      <ThemedText type="smallBold" numberOfLines={2} style={{ width: 120 }}>
+                        {p.name}
+                      </ThemedText>
+                      <View style={styles.nearbyMeta}>
+                        {p.rating != null ? (
+                          <Ionicons name="star" size={11} color={theme.golden} />
+                        ) : null}
+                        <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
+                          {p.rating != null ? p.rating.toFixed(1) : k.label}
+                        </ThemedText>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             </View>
-          ) : !selected ? (
-            <View style={styles.stateBlock}>
-              <Ionicons name="map-outline" size={26} color={theme.textSecondary} />
-              <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-                {results.length === 0
-                  ? `No places match “${q}” here — move the map or try another search.`
-                  : 'Tap a pin to see details.'}
-              </ThemedText>
-            </View>
-          ) : (
-            <>
-              {/* Rating row */}
-              <View style={styles.ratingRow}>
-                <Ionicons name="star" size={14} color={theme.golden} />
-                <ThemedText type="smallBold">
-                  {selected.rating != null ? selected.rating.toFixed(1) : 'New'}
-                </ThemedText>
-                {selected.userRatingCount != null ? (
-                  <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
-                    ({compact(selected.userRatingCount)} reviews)
-                  </ThemedText>
-                ) : null}
-                {locality ? (
-                  <>
-                    <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
-                      ·
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>
-                      {locality}
-                    </ThemedText>
-                  </>
-                ) : null}
-              </View>
+          ) : null}
+        </>
+      )}
+      </AppSheet> : null}
 
-              {/* Title + address */}
-              <ThemedText type="title" style={styles.placeTitle} numberOfLines={2}>
-                {selected.name}
-              </ThemedText>
-              <View style={styles.addressRow}>
-                {kind ? (
-                  <Ionicons name={kind.icon} size={14} color={theme.textSecondary} />
-                ) : null}
-                <ThemedText type="small" themeColor="textSecondary" style={styles.addressText} numberOfLines={2}>
-                  {kind ? `${kind.label} · ` : ''}
-                  {selected.formattedAddress ?? 'Address unavailable'}
-                </ThemedText>
-              </View>
-
-              {/* Photo (expanded only — one Places photo request per view) */}
-              {expanded && (selected.catalogPlace?.primaryImageUrl || selected.photoName) ? (
-                <View style={[styles.photoWrap, { backgroundColor: theme.backgroundElement }]}>
-                  <PlacePhoto
-                    key={selected.placeId}
-                    url={selected.catalogPlace?.primaryImageUrl ?? placePhotoUrl(selected.photoName!)}
-                  />
-                </View>
-              ) : null}
-
-              {/* Actions */}
-              <View style={styles.actionRow}>
-                <Pressable
-                  onPress={() => setPickerOpen(true)}
-                  style={({ pressed }) => [
-                    styles.primaryAction,
-                    { backgroundColor: theme.primary },
-                    pressed && { opacity: 0.85 },
-                  ]}
-                >
-                  <Ionicons name="add-circle-outline" size={17} color={theme.onPrimary} />
-                  <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
-                    Add to board
-                  </ThemedText>
-                </Pressable>
-                {selected.location ? (
-                  <Pressable
-                    onPress={() =>
-                      void Linking.openURL(mapsUrl(selected.location!.lat, selected.location!.lng))
-                    }
-                    style={({ pressed }) => [
-                      styles.secondaryAction,
-                      { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
-                      pressed && { opacity: 0.85 },
-                    ]}
-                  >
-                    <Ionicons name="navigate-outline" size={16} color={theme.text} />
-                    <ThemedText type="smallBold">Directions</ThemedText>
-                  </Pressable>
-                ) : null}
-              </View>
-
-              {/* Popular nearby */}
-              {nearby.length > 0 ? (
-                <View style={styles.nearbyBlock}>
-                  <View style={styles.nearbyHead}>
-                    <View style={[styles.nearbyIcon, { backgroundColor: theme.primaryContainer }]}>
-                      <Ionicons name="sparkles-outline" size={12} color={theme.primaryDark} />
-                    </View>
-                    <ThemedText type="smallBold" style={{ fontSize: 12 }}>
-                      Popular nearby
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
-                      {nearby.length} places
-                    </ThemedText>
-                  </View>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.nearbyRow}
-                  >
-                    {nearby.map((p) => {
-                      const k = placeKind(p);
-                      return (
-                        <Pressable
-                          key={p.placeId}
-                          onPress={() => setPinnedId(p.placeId)}
-                          style={({ pressed }) => [
-                            styles.nearbyCard,
-                            {
-                              backgroundColor: pressed ? theme.backgroundElement : theme.background,
-                              borderColor: theme.borderSubtle,
-                            },
-                          ]}
-                        >
-                          <View style={[styles.nearbyThumb, { backgroundColor: theme.backgroundElement }]}>
-                            <Ionicons name={k.icon} size={16} color={theme.primary} />
-                          </View>
-                          <ThemedText type="smallBold" numberOfLines={2} style={{ width: 120 }}>
-                            {p.name}
-                          </ThemedText>
-                          <View style={styles.nearbyMeta}>
-                            {p.rating != null ? (
-                              <Ionicons name="star" size={11} color={theme.golden} />
-                            ) : null}
-                            <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
-                              {p.rating != null ? p.rating.toFixed(1) : k.label}
-                            </ThemedText>
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              ) : null}
-            </>
-          )}
-        </ScrollView>
-      </Animated.View>
-
-      <AddToBoardModal visible={pickerOpen} place={selected} onClose={() => setPickerOpen(false)} />
+      {pickerOpen ? <AddToBoardModal visible place={selected} onClose={() => { setPickerOpen(false); setSheetOpen(true); }} /> : null}
     </View>
   );
 }
@@ -708,54 +582,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one + Spacing.half,
   },
 
-  sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    borderWidth: 1,
-    marginBottom: 0,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 18,
-    elevation: 14,
+  mapPreview: {
+    position: 'absolute', bottom: BottomTabInset + Spacing.two, left: Spacing.three, right: Spacing.three,
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.two,
+    minHeight: 48, borderWidth: 1, borderRadius: Radius.lg, paddingHorizontal: Spacing.three,
   },
-  grabArea: { paddingHorizontal: Spacing.three, paddingTop: Spacing.two },
-  grabber: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    alignSelf: 'center',
-    marginBottom: Spacing.two,
-  },
-  sheetHeadRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-  },
-  topTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half + 1,
-    borderRadius: Radius.full,
-  },
-  headActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  headIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  sheetContent: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.four, gap: Spacing.two },
+  previewTitle: { flex: 1 },
   stateBlock: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -769,7 +601,6 @@ const styles = StyleSheet.create({
   },
 
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, flexWrap: 'wrap' },
-  placeTitle: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5, lineHeight: 27 },
   addressRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.one },
   addressText: { flex: 1, lineHeight: 17, fontSize: 12 },
 

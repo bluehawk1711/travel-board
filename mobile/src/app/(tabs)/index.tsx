@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
-import { DiscoverySheet } from '@/components/discovery/discovery-sheet';
+import { AppSheet } from '@/components/ui/app-sheet';
 import { PlacePhotoCard } from '@/components/discovery/place-photo-card';
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
@@ -82,13 +82,13 @@ export default function HomeScreen() {
           ? <PillButton variant="ghost" label="Retry places" onPress={() => void places.refetch()} />
           : places.isPending ? <LoadingSection for="places" /> : <ThemedText themeColor="textSecondary">No places match this filter.</ThemedText>}
       />
-      <DiscoverySheet visible={filtersOpen} title="Filter places" onClose={() => setFiltersOpen(false)}>
+      <AppSheet visible={filtersOpen} title="Filter places" onClose={() => setFiltersOpen(false)}>
         <View style={styles.filters}>
           <Chip label="All places" active={category === null} onPress={() => setCategory(null)} />
           {categories.map((item) => <Chip key={item.slug} label={item.name} active={category === item.slug} onPress={() => setCategory(item.slug)} />)}
         </View>
         <PillButton label="Show places" onPress={() => setFiltersOpen(false)} />
-      </DiscoverySheet>
+      </AppSheet>
       <AddToBoardModal visible={saving != null} place={saving ? asPlaceResult(saving) : null} onClose={() => setSaving(null)} />
     </SafeAreaView>
   );

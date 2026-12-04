@@ -7,7 +7,6 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -16,7 +15,7 @@ import {
   View,
 } from 'react-native';
 
-import { FadeInScale } from '@/components/premium/motion';
+import { AppSheet } from '@/components/ui/app-sheet';
 import { ImageEditSheet } from '@/components/image-edit-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { LoadingSection } from '@/components/ui/loading-section';
@@ -34,7 +33,7 @@ import type {
   ChecklistEntry,
   ItemMetadata,
 } from '@/lib/board-types';
-import type { CatalogPlace, PlaceResult } from '@/lib/types';
+import type { PlaceResult } from '@/lib/types';
 import { boardPlaceMetadata, UI_MESSAGES } from '@travel-board/shared';
 
 /** Types that map to a Google Places result (show the search field). */
@@ -139,7 +138,6 @@ export function ItemFormModal({
   sectionTitle,
   tripCurrency = 'INR',
   initialType = 'PLACE',
-  initialPlace,
   canvasPoint,
 }: {
   visible: boolean;
@@ -157,7 +155,6 @@ export function ItemFormModal({
   tripCurrency?: string;
   /** Type preselected for a create — the canvas add menu opens on Place or Note. */
   initialType?: BoardItemType;
-  initialPlace?: CatalogPlace;
   /** Where the card lands on the canvas (create only, FREEFORM boards). */
   canvasPoint?: { x: number; y: number } | null;
 }) {
@@ -405,17 +402,17 @@ export function ItemFormModal({
         setChecklistDraft('');
       } else {
         setType(initialType);
-        setTitle(initialPlace?.name ?? '');
-        setDescription(initialPlace?.shortDescription ?? initialPlace?.formattedAddress ?? '');
+        setTitle('');
+        setDescription('');
         setUrl('');
         setDate('');
         setStartTime('');
-        setImageUrl(initialPlace?.primaryImageUrl ?? null);
-        setPlaceId(initialPlace?.id ?? null);
-        setPlaceCategory(initialPlace?.category.name ?? null);
-        setAddress(initialPlace?.formattedAddress ?? '');
+        setImageUrl(null);
+        setPlaceId(null);
+        setPlaceCategory(null);
+        setAddress('');
         setTags('');
-        setCoords(initialPlace ? { lat: initialPlace.latitude, lng: initialPlace.longitude } : null);
+        setCoords(null);
         setManualPlace(false);
         setProvider('');
         setConfirmation('');
@@ -629,680 +626,656 @@ export function ItemFormModal({
     color: theme.text,
   };
 
+  if (editImage) {
+    return (
+      <ImageEditSheet
+        visible
+        asset={editImage}
+        onCancel={() => setEditImage(null)}
+        onApply={(edited) => void uploadEditedImage(edited)}
+      />
+    );
+  }
+
   return (
-    <>
-    <Modal visible={visible} transparent animationType="fade">
-      <Pressable style={styles.overlay} onPress={onClose}>
-        <FadeInScale>
-        <Pressable
-          style={[styles.card, { backgroundColor: theme.background }, Shadows.nav]}
-          onPress={(e) => e.stopPropagation()}
-        >
-          <ScrollView keyboardShouldPersistTaps="handled">
-            <ThemedText type="subtitle" style={styles.title}>
-              {isEdit ? 'Edit item' : 'New item'}
-            </ThemedText>
-            {sectionTitle ? <ThemedText type="small" themeColor="textSecondary">{sectionTitle}</ThemedText> : null}
+    <AppSheet visible={visible} expanded title={isEdit ? 'Edit item' : 'New item'} onClose={onClose}>
+      <View style={styles.fields}>
+        {sectionTitle ? <ThemedText type="small" themeColor="textSecondary">{sectionTitle}</ThemedText> : null}
 
-            <View style={styles.typeRow}>
-              {PLACE_TYPES.concat([
-                'IMAGE',
-                'NOTE',
-                'LINK',
-                'RESERVATION',
-                'EXPENSE',
-                'CHECKLIST',
-              ]).map((t) => (
-                <Pressable
-                  key={t}
-                  onPress={() => {
-                    setType(t);
-                    setSubmittedPlaceQuery('');
-                    setQuery('');
-                    if (t === 'RESERVATION') track('clickAddReservation');
-                    else if (t === 'EXPENSE') track('clickAddExpense');
-                    else if (t === 'CHECKLIST') track('clickAddChecklist');
-                  }}
-                  disabled={isEdit}
-                  style={[
-                    styles.typePill,
-                    {
-                      backgroundColor:
-                        type === t ? theme.text : theme.backgroundElement,
-                      opacity: isEdit && type !== t ? 0.5 : 1,
-                    },
-                  ]}
-                >
-                  <ThemedText
-                    type="small"
-                    style={{
-                      color: type === t ? theme.background : theme.text,
-                    }}
-                  >
-                    {TYPE_LABELS[t]}
-                  </ThemedText>
-                </Pressable>
-              ))}
-            </View>
+        <View style={styles.typeRow}>
+          {PLACE_TYPES.concat([
+            'IMAGE',
+            'NOTE',
+            'LINK',
+            'RESERVATION',
+            'EXPENSE',
+            'CHECKLIST',
+          ]).map((t) => (
+            <Pressable
+              key={t}
+              onPress={() => {
+                setType(t);
+                setSubmittedPlaceQuery('');
+                setQuery('');
+                if (t === 'RESERVATION') track('clickAddReservation');
+                else if (t === 'EXPENSE') track('clickAddExpense');
+                else if (t === 'CHECKLIST') track('clickAddChecklist');
+              }}
+              disabled={isEdit}
+              style={[
+                styles.typePill,
+                {
+                  backgroundColor:
+                    type === t ? theme.text : theme.backgroundElement,
+                  opacity: isEdit && type !== t ? 0.5 : 1,
+                },
+              ]}
+            >
+              <ThemedText
+                type="small"
+                style={{
+                  color: type === t ? theme.background : theme.text,
+                }}
+              >
+                {TYPE_LABELS[t]}
+              </ThemedText>
+            </Pressable>
+          ))}
+        </View>
 
 
 
-            {selectedPlace ? (
-              <View style={styles.placeCardBlock}>
-                {cardImageUrl ? (
-                  <Image
-                    source={{ uri: cardImageUrl }}
-                    style={styles.placePhoto}
-                    contentFit="cover"
-                    transition={150}
-                  />
-                ) : null}
-                <ThemedText type="subtitle" numberOfLines={2}>
-                  {selectedPlace.name}
-                </ThemedText>
-                <View style={styles.cardMetaRow}>
-                  <ThemedText type="smallBold" style={{ color: theme.golden }}>
-                    {'★ '}
-                    {details?.rating != null
-                      ? details.rating.toFixed(1)
-                      : selectedPlace.rating != null
-                        ? selectedPlace.rating.toFixed(1)
-                        : 'New'}
-                  </ThemedText>
-                  {(details?.userRatingCount ?? selectedPlace.userRatingCount) !=
-                  null ? (
-                    <ThemedText type="small" themeColor="textSecondary">
-                      (
-                      {details?.userRatingCount ?? selectedPlace.userRatingCount}{' '}
-                      reviews)
-                    </ThemedText>
-                  ) : null}
-                  {priceLabel(details?.priceLevel) ? (
-                    <ThemedText type="smallBold" themeColor="textSecondary">
-                      {priceLabel(details?.priceLevel)}
-                    </ThemedText>
-                  ) : null}
-                  {details?.categoryLabel ? (
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {details.categoryLabel}
-                    </ThemedText>
-                  ) : null}
-                </View>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {selectedPlace.formattedAddress ?? 'Address unavailable'}
-                </ThemedText>
-                {detailsQuery.isLoading ? (
-                  <ActivityIndicator size="small" color={theme.textSecondary} />
-                ) : null}
-                {details?.summary ? (
-                  <ThemedText type="small">{details.summary}</ThemedText>
-                ) : null}
-                {details?.reviews[0] ? (
-                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={3}>
-                    {'“'}
-                    {details.reviews[0].text}
-                    {'”'}
-                    {details.reviews[0].author
-                      ? ` — ${details.reviews[0].author}`
-                      : ''}
-                  </ThemedText>
-                ) : null}
-                <View style={styles.cardActions}>
-                  <Pressable
-                    onPress={() => setSelectedPlace(null)}
-                    style={styles.backBtn}
-                  >
-                    <ThemedText type="small" themeColor="textSecondary">
-                      Back
-                    </ThemedText>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      applyPlace(selectedPlace);
-                      setSelectedPlace(null);
-                    }}
-                    style={[
-                      styles.usePlaceBtn,
-                      { backgroundColor: theme.primary },
-                    ]}
-                  >
-                    <ThemedText
-                      type="smallBold"
-                      style={{ color: theme.onPrimary }}
-                    >
-                      Use this place
-                    </ThemedText>
-                  </Pressable>
-                </View>
-              </View>
-            ) : showPlaceSearch ? (
-              <View style={styles.searchBlock}>
-                <View style={styles.searchRow}>
-                  <ThemedInput
-                    style={[styles.input, styles.searchInput, inputStyle]}
-                    placeholder="Search Google Places…"
-                    placeholderTextColor={theme.textSecondary}
-                    value={query}
-                    onChangeText={setQuery}
-                    onSubmitEditing={() => void searchPlaces()}
-                    returnKeyType="search"
-                  />
-                  <Pressable
-                    onPress={() => void searchPlaces()}
-                    disabled={searching}
-                    style={[styles.searchBtn, { backgroundColor: theme.text }]}
-                  >
-                    {searching ? (
-                      <ActivityIndicator color={theme.background} size="small" />
-                    ) : (
-                      <ThemedText
-                        type="small"
-                        style={{ color: theme.background }}
-                      >
-                        Find
-                      </ThemedText>
-                    )}
-                  </Pressable>
-                </View>
-                {coords ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                     {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
-                  </ThemedText>
-                ) : null}
-                {results.map((place) => (
-                  <Pressable
-                    key={place.placeId}
-                    onPress={() => setSelectedPlace(place)}
-                    style={[
-                      styles.resultRow,
-                      { borderColor: theme.backgroundSelected },
-                    ]}
-                  >
-                    <ThemedText type="smallBold" numberOfLines={1}>
-                      {place.name}
-                    </ThemedText>
-                    {place.formattedAddress ? (
-                      <ThemedText
-                        type="small"
-                        themeColor="textSecondary"
-                        numberOfLines={1}
-                      >
-                        {place.formattedAddress}
-                      </ThemedText>
-                    ) : null}
-                  </Pressable>
-                ))}
-                {/* A place Google doesn't know still belongs on the board:
-                    add it by name, without a place id. */}
-                {manualPlace ? (
-                  <View
-                    style={[
-                      styles.manualRow,
-                      { borderColor: theme.backgroundSelected },
-                    ]}
-                  >
-                    <Ionicons
-                      name="location-outline"
-                      size={16}
-                      color={theme.textSecondary}
-                    />
-                    <ThemedText
-                      type="small"
-                      themeColor="textSecondary"
-                      style={styles.manualText}
-                    >
-                      {UI_MESSAGES.BOARDS.MANUAL_PLACE_ACTIVE}
-                    </ThemedText>
-                    <Pressable
-                      onPress={() => setManualPlace(false)}
-                      hitSlop={8}
-                      accessibilityLabel={UI_MESSAGES.BOARDS.MANUAL_PLACE}
-                    >
-                      <Ionicons
-                        name="close"
-                        size={16}
-                        color={theme.textSecondary}
-                      />
-                    </Pressable>
-                  </View>
-                ) : query.trim() ? (
-                  <Pressable
-                    onPress={() => {
-                      setTitle(query.trim());
-                      setPlaceId(null);
-                      setPlaceCategory(null);
-                      setCoords(null);
-                      setManualLat('');
-                      setManualLng('');
-                      setSelectedPlace(null);
-                      setSubmittedPlaceQuery('');
-                      setManualPlace(true);
-                    }}
-                    style={styles.manualAction}
-                  >
-                    <Ionicons
-                      name="add-circle-outline"
-                      size={16}
-                      color={theme.primary}
-                    />
-                    <ThemedText
-                      type="smallBold"
-                      style={[styles.manualText, { color: theme.primary }]}
-                    >
-                      {UI_MESSAGES.BOARDS.MANUAL_PLACE_ACTION(query.trim())}
-                    </ThemedText>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-            {showPlaceSearch && !isEdit ? (
-              <View style={styles.dateBlock}>
-                <PillButton compact label={savedOpen ? 'Close saved stops' : 'Use a place from your boards'} variant="secondary" onPress={() => setSavedOpen(!savedOpen)} />
-                {savedOpen ? (
-                  <>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                      {(myBoards.data ?? []).map((source) => (
-                        <View key={source.id} style={{ marginRight: Spacing.two }}>
-                          <Chip label={source.title} active={source.id === sourceId} onPress={() => setSourceId(source.id)} />
-                        </View>
-                      ))}
-                    </ScrollView>
-                    <ThemedInput accessibilityLabel="Filter saved stops" style={[styles.input, inputStyle]} placeholder="Filter places in this board" value={savedFilter} onChangeText={setSavedFilter} />
-                    {sourceBoard.isPending ? <LoadingSection for="boards" /> : null}
-                    {sourceBoard.isError ? <PillButton compact label="Retry saved stops" variant="ghost" onPress={() => void sourceBoard.refetch()} /> : null}
-                    {sourceBoard.isSuccess && !savedStops.length ? <ThemedText type="small" themeColor="textSecondary">No saved stops match.</ThemedText> : null}
-                    {savedStops.slice(0, 8).map((stop) => (
-                      <PillButton key={stop.id} compact label={stop.title} variant="ghost" onPress={() => {
-                        setTitle(stop.title);
-                        setDescription(stop.description ?? '');
-                        setImageUrl(stop.imageUrl);
-                        setPlaceId(stop.placeId);
-                        setPlaceCategory(stop.placeCategory ?? null);
-                        setCoords(stop.lat !== null && stop.lng !== null ? { lat: stop.lat, lng: stop.lng } : null);
-                        setAddress(stop.metadata?.kind === 'PLACE_DETAILS' ? stop.metadata.address ?? '' : '');
-                        setTags(stop.metadata?.kind === 'PLACE_DETAILS' ? stop.metadata.tags.join(', ') : '');
-                        setSavedOpen(false);
-                        setManualPlace(false);
-                      }} />
-                    ))}
-                  </>
-                ) : null}
-              </View>
-            ) : null}
-            {showPlaceSearch ? (
-              <View style={styles.dateBlock}>
-                <ThemedInput accessibilityLabel="Address" style={[styles.input, inputStyle]} placeholder="Address (optional)" value={address} maxLength={500} onChangeText={setAddress} />
-                <ThemedInput accessibilityLabel="Tags, separated by commas" style={[styles.input, inputStyle]} placeholder="Tags, separated by commas" value={tags} maxLength={240} onChangeText={setTags} />
-              </View>
-            ) : null}
-            {showPlaceSearch && manualPlace ? (
-              <View style={styles.twoCol}>
-                <ThemedInput
-                  accessibilityLabel="Latitude"
-                  style={[styles.input, styles.col, inputStyle]}
-                  placeholder="Latitude (optional)"
-                  placeholderTextColor={theme.textSecondary}
-                  keyboardType="numbers-and-punctuation"
-                  value={manualLat}
-                  onChangeText={setManualLat}
-                />
-                <ThemedInput
-                  accessibilityLabel="Longitude"
-                  style={[styles.input, styles.col, inputStyle]}
-                  placeholder="Longitude (optional)"
-                  placeholderTextColor={theme.textSecondary}
-                  keyboardType="numbers-and-punctuation"
-                  value={manualLng}
-                  onChangeText={setManualLng}
-                />
-              </View>
-            ) : null}
-            <ThemedInput
-              style={[styles.input, inputStyle]}
-              placeholder={TITLE_HINTS[type] ?? 'Item title *'}
-              placeholderTextColor={theme.textSecondary}
-              value={title}
-              onChangeText={setTitle}
-            />
-            <ThemedInput
-              style={[styles.input, styles.textArea, inputStyle]}
-              placeholder="Notes (optional)"
-              placeholderTextColor={theme.textSecondary}
-              multiline
-              numberOfLines={2}
-              value={description}
-              onChangeText={setDescription}
-            />
-            {type === 'LINK' || url ? (
-              <ThemedInput
-                style={[styles.input, inputStyle]}
-                placeholder="URL (https://…)"
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="none"
-                keyboardType="url"
-                value={url}
-                onChangeText={setUrl}
+        {selectedPlace ? (
+          <View style={styles.placeCardBlock}>
+            {cardImageUrl ? (
+              <Image
+                source={{ uri: cardImageUrl }}
+                style={styles.placePhoto}
+                contentFit="cover"
+                transition={150}
               />
             ) : null}
-            {showDate && fixedDate ? (
-              <ThemedText type="small" themeColor="textSecondary">Day date · {fixedDate}</ThemedText>
+            <ThemedText type="subtitle" numberOfLines={2}>
+              {selectedPlace.name}
+            </ThemedText>
+            <View style={styles.cardMetaRow}>
+              <ThemedText type="smallBold" style={{ color: theme.golden }}>
+                {'★ '}
+                {details?.rating != null
+                  ? details.rating.toFixed(1)
+                  : selectedPlace.rating != null
+                    ? selectedPlace.rating.toFixed(1)
+                    : 'New'}
+              </ThemedText>
+              {(details?.userRatingCount ?? selectedPlace.userRatingCount) !=
+              null ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  (
+                  {details?.userRatingCount ?? selectedPlace.userRatingCount}{' '}
+                  reviews)
+                </ThemedText>
+              ) : null}
+              {priceLabel(details?.priceLevel) ? (
+                <ThemedText type="smallBold" themeColor="textSecondary">
+                  {priceLabel(details?.priceLevel)}
+                </ThemedText>
+              ) : null}
+              {details?.categoryLabel ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {details.categoryLabel}
+                </ThemedText>
+              ) : null}
+            </View>
+            <ThemedText type="small" themeColor="textSecondary">
+              {selectedPlace.formattedAddress ?? 'Address unavailable'}
+            </ThemedText>
+            {detailsQuery.isLoading ? (
+              <ActivityIndicator size="small" color={theme.textSecondary} />
             ) : null}
-            {showDate && !fixedDate ? (
-              <View style={styles.dateBlock}>
-                <Pressable
-                  onPress={() => setShowDatePicker((open) => !open)}
-                  style={[styles.input, styles.dateRow, inputStyle]}
-                >
-                  <ThemedText
-                    type="small"
-                    themeColor={date ? 'text' : 'textSecondary'}
-                  >
-                    {date ? `Date · ${date}` : 'Pick a date'}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {date ? 'Change' : 'Select'}
-                  </ThemedText>
-                </Pressable>
-                {date ? (
-                  <Pressable
-                    onPress={() => setDate('')}
-                    hitSlop={6}
-                    style={styles.dateClear}
-                  >
-                    <ThemedText type="small" style={{ color: theme.danger }}>
-                      Clear date
-                    </ThemedText>
-                  </Pressable>
-                ) : null}
-                {showDatePicker ? (
-                  <DateTimePicker
-                    value={date ? parseDateInput(date) : new Date()}
-                    mode="date"
-                    display={Platform.OS === 'ios' ? 'compact' : 'default'}
-                    onChange={(event, selected) => {
-                      setShowDatePicker(false);
-                      if (event.type === 'dismissed' || !selected) return;
-                      setDate(toInputDate(selected));
-                    }}
-                  />
-                ) : null}
-              </View>
+            {details?.summary ? (
+              <ThemedText type="small">{details.summary}</ThemedText>
             ) : null}
-
-            {showDate ? (
-              <View style={styles.dateBlock}>
-                <Pressable
-                  onPress={() => setShowTimePicker((open) => !open)}
-                  style={[styles.input, styles.dateRow, inputStyle]}
-                  accessibilityRole="button"
-                  accessibilityLabel={startTime ? `Start time ${startTime}` : 'Choose start time'}
-                >
-                  <ThemedText type="small" themeColor={startTime ? 'text' : 'textSecondary'}>
-                    {startTime ? `Start time · ${startTime}` : 'Add a start time (optional)'}
-                  </ThemedText>
-                  <Ionicons name="time-outline" size={18} color={theme.textSecondary} />
-                </Pressable>
-                {startTime ? (
-                  <Pressable onPress={() => setStartTime('')} hitSlop={6} style={styles.dateClear}>
-                    <ThemedText type="small" style={{ color: theme.danger }}>Clear time</ThemedText>
-                  </Pressable>
-                ) : null}
-                {showTimePicker ? (
-                  <DateTimePicker
-                    value={startTime ? parseTimeInput(startTime) : new Date()}
-                    mode="time"
-                    display={Platform.OS === 'ios' ? 'compact' : 'default'}
-                    onChange={(event, selected) => {
-                      setShowTimePicker(false);
-                      if (event.type === 'dismissed' || !selected) return;
-                      setStartTime(toInputTime(selected));
-                    }}
-                  />
-                ) : null}
-              </View>
+            {details?.reviews[0] ? (
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={3}>
+                {'“'}
+                {details.reviews[0].text}
+                {'”'}
+                {details.reviews[0].author
+                  ? ` — ${details.reviews[0].author}`
+                  : ''}
+              </ThemedText>
             ) : null}
-
-            {type === 'RESERVATION' ? (
-              <View style={styles.blockFields}>
-                <ThemedInput
-                  style={[styles.input, inputStyle]}
-                  placeholder="Provider — airline, hotel, rail…"
-                  placeholderTextColor={theme.textSecondary}
-                  value={provider}
-                  onChangeText={setProvider}
-                />
-                <ThemedInput
-                  style={[styles.input, inputStyle]}
-                  placeholder="Confirmation code"
-                  placeholderTextColor={theme.textSecondary}
-                  autoCapitalize="characters"
-                  value={confirmation}
-                  onChangeText={setConfirmation}
-                />
-                <View style={styles.twoCol}>
-                  <ThemedInput
-                    style={[styles.input, styles.col, inputStyle]}
-                    placeholder="From"
-                    placeholderTextColor={theme.textSecondary}
-                    value={fromPlace}
-                    onChangeText={setFromPlace}
-                  />
-                  <ThemedInput
-                    style={[styles.input, styles.col, inputStyle]}
-                    placeholder="To"
-                    placeholderTextColor={theme.textSecondary}
-                    value={toPlace}
-                    onChangeText={setToPlace}
-                  />
-                </View>
-              </View>
-            ) : null}
-
-            {type === 'EXPENSE' ? (
-              <View style={styles.blockFields}>
-                <View style={styles.twoCol}>
-                  <ThemedInput
-                    style={[styles.input, styles.col, inputStyle]}
-                    placeholder="Amount"
-                    placeholderTextColor={theme.textSecondary}
-                    keyboardType="decimal-pad"
-                    value={amount}
-                    onChangeText={setAmount}
-                  />
-                  <ThemedInput
-                    style={[styles.input, styles.currency, inputStyle]}
-                    placeholder={tripCurrency}
-                    placeholderTextColor={theme.textSecondary}
-                    autoCapitalize="characters"
-                    maxLength={3}
-                    value={currency}
-                    onChangeText={setCurrency}
-                  />
-                </View>
-                <ThemedInput
-                  style={[styles.input, inputStyle]}
-                  placeholder="Category — food, transport, stay…"
-                  placeholderTextColor={theme.textSecondary}
-                  value={category}
-                  onChangeText={setCategory}
-                />
-              </View>
-            ) : null}
-
-            {type === 'CHECKLIST' ? (
-              <View style={styles.blockFields}>
-                {checklist.map((entry, index) => (
-                  <View key={entry.id} style={styles.checkRow}>
-                    <Pressable
-                      onPress={() =>
-                        setChecklist((rows) =>
-                          rows.map((row, i) =>
-                            i === index ? { ...row, done: !row.done } : row,
-                          ),
-                        )
-                      }
-                      hitSlop={6}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: entry.done }}
-                    >
-                      <Ionicons
-                        name={entry.done ? 'checkbox' : 'square-outline'}
-                        size={20}
-                        color={entry.done ? theme.primary : theme.textSecondary}
-                      />
-                    </Pressable>
-                    <ThemedInput
-                      style={[styles.input, styles.col, inputStyle]}
-                      value={entry.text}
-                      onChangeText={(text) =>
-                        setChecklist((rows) =>
-                          rows.map((row, i) =>
-                            i === index ? { ...row, text } : row,
-                          ),
-                        )
-                      }
-                    />
-                    <Pressable
-                      onPress={() =>
-                        setChecklist((rows) => rows.filter((_, i) => i !== index))
-                      }
-                      hitSlop={6}
-                      accessibilityLabel="Remove checklist item"
-                    >
-                      <Ionicons name="close" size={18} color={theme.textSecondary} />
-                    </Pressable>
-                  </View>
-                ))}
-                <View style={styles.checkRow}>
-                  <ThemedInput
-                    style={[styles.input, styles.col, inputStyle]}
-                    placeholder={UI_MESSAGES.BOARDS.CHECKLIST_ITEM_PLACEHOLDER}
-                    placeholderTextColor={theme.textSecondary}
-                    value={checklistDraft}
-                    onChangeText={setChecklistDraft}
-                    onSubmitEditing={addChecklistRow}
-                    returnKeyType="done"
-                    blurOnSubmit={false}
-                  />
-                  <Pressable
-                    onPress={addChecklistRow}
-                    disabled={!checklistDraft.trim()}
-                    style={[
-                      styles.addCheckBtn,
-                      { backgroundColor: theme.backgroundElement },
-                      !checklistDraft.trim() && styles.disabled,
-                    ]}
-                  >
-                    <Ionicons name="add" size={16} color={theme.text} />
-                    <ThemedText type="small" style={{ fontSize: 12 }}>
-                      {UI_MESSAGES.BOARDS.ADD_CHECKLIST_ITEM}
-                    </ThemedText>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
-
-            <Pressable onPress={() => void pickImage()} style={styles.imageRow}>
-              <View
-                style={[styles.imageBtn, { borderColor: theme.backgroundSelected }]}
+            <View style={styles.cardActions}>
+              <Pressable
+                onPress={() => setSelectedPlace(null)}
+                style={styles.backBtn}
               >
                 <ThemedText type="small" themeColor="textSecondary">
-                  {imageUrl ? 'Image ✓' : 'Add image'}
-                </ThemedText>
-              </View>
-              {imageUrl ? (
-                <Pressable onPress={() => setImageUrl(null)}>
-                  <ThemedText type="small" style={{ color: theme.danger }}>
-                    Remove
-                  </ThemedText>
-                </Pressable>
-              ) : null}
-            </Pressable>
-
-            {error || placesMessage ? (
-              <ThemedText type="small" style={{ color: theme.danger }}>
-                {error ?? placesMessage}
-              </ThemedText>
-            ) : null}
-
-            {addedCount > 0 ? (
-              <ThemedText type="small" style={{ color: theme.tertiary }}>
-                {addedCount === 1 ? '1 stop added' : `${addedCount} stops added`}
-                {sectionTitle ? ` to ${sectionTitle}` : ''} · keep going or tap Done
-              </ThemedText>
-            ) : null}
-
-            <View style={styles.actions}>
-              <Pressable onPress={onClose} style={styles.cancelBtn}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Cancel
+                  Back
                 </ThemedText>
               </Pressable>
               <Pressable
-                onPress={() => void save()}
-                disabled={saving}
+                onPress={() => {
+                  applyPlace(selectedPlace);
+                  setSelectedPlace(null);
+                }}
                 style={[
-                  styles.primaryBtn,
+                  styles.usePlaceBtn,
                   { backgroundColor: theme.primary },
-                  !saving && Shadows.fab,
-                  saving && styles.disabled,
                 ]}
               >
-                {saving ? (
-                  <ActivityIndicator color={theme.onPrimary} size="small" />
+                <ThemedText
+                  type="smallBold"
+                  style={{ color: theme.onPrimary }}
+                >
+                  Use this place
+                </ThemedText>
+              </Pressable>
+            </View>
+          </View>
+        ) : showPlaceSearch ? (
+          <View style={styles.searchBlock}>
+            <View style={styles.searchRow}>
+              <ThemedInput
+                style={[styles.input, styles.searchInput, inputStyle]}
+                placeholder="Search Google Places…"
+                placeholderTextColor={theme.textSecondary}
+                value={query}
+                onChangeText={setQuery}
+                onSubmitEditing={() => void searchPlaces()}
+                returnKeyType="search"
+              />
+              <Pressable
+                onPress={() => void searchPlaces()}
+                disabled={searching}
+                style={[styles.searchBtn, { backgroundColor: theme.text }]}
+              >
+                {searching ? (
+                  <ActivityIndicator color={theme.background} size="small" />
                 ) : (
                   <ThemedText
-                    type="smallBold"
-                    style={{ color: theme.onPrimary }}
+                    type="small"
+                    style={{ color: theme.background }}
                   >
-                    {isEdit ? 'Save' : addedCount > 0 ? 'Done' : 'Add'}
+                    Find
                   </ThemedText>
                 )}
               </Pressable>
             </View>
-            {!isEdit ? (
+            {coords ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                 {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
+              </ThemedText>
+            ) : null}
+            {results.map((place) => (
               <Pressable
-                onPress={() => void save(true)}
-                disabled={saving}
-                style={[styles.secondaryBtn, { borderColor: theme.primary }, saving && styles.disabled]}
+                key={place.placeId}
+                onPress={() => setSelectedPlace(place)}
+                style={[
+                  styles.resultRow,
+                  { borderColor: theme.backgroundSelected },
+                ]}
               >
-                <Ionicons name="add" size={16} color={theme.primary} />
-                <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                  Save &amp; add another
+                <ThemedText type="smallBold" numberOfLines={1}>
+                  {place.name}
+                </ThemedText>
+                {place.formattedAddress ? (
+                  <ThemedText
+                    type="small"
+                    themeColor="textSecondary"
+                    numberOfLines={1}
+                  >
+                    {place.formattedAddress}
+                  </ThemedText>
+                ) : null}
+              </Pressable>
+            ))}
+            {/* A place Google doesn't know still belongs on the board:
+                add it by name, without a place id. */}
+            {manualPlace ? (
+              <View
+                style={[
+                  styles.manualRow,
+                  { borderColor: theme.backgroundSelected },
+                ]}
+              >
+                <Ionicons
+                  name="location-outline"
+                  size={16}
+                  color={theme.textSecondary}
+                />
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  style={styles.manualText}
+                >
+                  {UI_MESSAGES.BOARDS.MANUAL_PLACE_ACTIVE}
+                </ThemedText>
+                <Pressable
+                  onPress={() => setManualPlace(false)}
+                  hitSlop={8}
+                  accessibilityLabel={UI_MESSAGES.BOARDS.MANUAL_PLACE}
+                >
+                  <Ionicons
+                    name="close"
+                    size={16}
+                    color={theme.textSecondary}
+                  />
+                </Pressable>
+              </View>
+            ) : query.trim() ? (
+              <Pressable
+                onPress={() => {
+                  setTitle(query.trim());
+                  setPlaceId(null);
+                  setPlaceCategory(null);
+                  setCoords(null);
+                  setManualLat('');
+                  setManualLng('');
+                  setSelectedPlace(null);
+                  setSubmittedPlaceQuery('');
+                  setManualPlace(true);
+                }}
+                style={styles.manualAction}
+              >
+                <Ionicons
+                  name="add-circle-outline"
+                  size={16}
+                  color={theme.primary}
+                />
+                <ThemedText
+                  type="smallBold"
+                  style={[styles.manualText, { color: theme.primary }]}
+                >
+                  {UI_MESSAGES.BOARDS.MANUAL_PLACE_ACTION(query.trim())}
                 </ThemedText>
               </Pressable>
             ) : null}
-          </ScrollView>
+          </View>
+        ) : null}
+        {showPlaceSearch && !isEdit ? (
+          <View style={styles.dateBlock}>
+            <PillButton compact label={savedOpen ? 'Close saved stops' : 'Use a place from your boards'} variant="secondary" onPress={() => setSavedOpen(!savedOpen)} />
+            {savedOpen ? (
+              <>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {(myBoards.data ?? []).map((source) => (
+                    <View key={source.id} style={{ marginRight: Spacing.two }}>
+                      <Chip label={source.title} active={source.id === sourceId} onPress={() => setSourceId(source.id)} />
+                    </View>
+                  ))}
+                </ScrollView>
+                <ThemedInput accessibilityLabel="Filter saved stops" style={[styles.input, inputStyle]} placeholder="Filter places in this board" value={savedFilter} onChangeText={setSavedFilter} />
+                {sourceBoard.isPending ? <LoadingSection for="boards" /> : null}
+                {sourceBoard.isError ? <PillButton compact label="Retry saved stops" variant="ghost" onPress={() => void sourceBoard.refetch()} /> : null}
+                {sourceBoard.isSuccess && !savedStops.length ? <ThemedText type="small" themeColor="textSecondary">No saved stops match.</ThemedText> : null}
+                {savedStops.slice(0, 8).map((stop) => (
+                  <PillButton key={stop.id} compact label={stop.title} variant="ghost" onPress={() => {
+                    setTitle(stop.title);
+                    setDescription(stop.description ?? '');
+                    setImageUrl(stop.imageUrl);
+                    setPlaceId(stop.placeId);
+                    setPlaceCategory(stop.placeCategory ?? null);
+                    setCoords(stop.lat !== null && stop.lng !== null ? { lat: stop.lat, lng: stop.lng } : null);
+                    setAddress(stop.metadata?.kind === 'PLACE_DETAILS' ? stop.metadata.address ?? '' : '');
+                    setTags(stop.metadata?.kind === 'PLACE_DETAILS' ? stop.metadata.tags.join(', ') : '');
+                    setSavedOpen(false);
+                    setManualPlace(false);
+                  }} />
+                ))}
+              </>
+            ) : null}
+          </View>
+        ) : null}
+        {showPlaceSearch ? (
+          <View style={styles.dateBlock}>
+            <ThemedInput accessibilityLabel="Address" style={[styles.input, inputStyle]} placeholder="Address (optional)" value={address} maxLength={500} onChangeText={setAddress} />
+            <ThemedInput accessibilityLabel="Tags, separated by commas" style={[styles.input, inputStyle]} placeholder="Tags, separated by commas" value={tags} maxLength={240} onChangeText={setTags} />
+          </View>
+        ) : null}
+        {showPlaceSearch && manualPlace ? (
+          <View style={styles.twoCol}>
+            <ThemedInput
+              accessibilityLabel="Latitude"
+              style={[styles.input, styles.col, inputStyle]}
+              placeholder="Latitude (optional)"
+              placeholderTextColor={theme.textSecondary}
+              keyboardType="numbers-and-punctuation"
+              value={manualLat}
+              onChangeText={setManualLat}
+            />
+            <ThemedInput
+              accessibilityLabel="Longitude"
+              style={[styles.input, styles.col, inputStyle]}
+              placeholder="Longitude (optional)"
+              placeholderTextColor={theme.textSecondary}
+              keyboardType="numbers-and-punctuation"
+              value={manualLng}
+              onChangeText={setManualLng}
+            />
+          </View>
+        ) : null}
+        <ThemedInput
+          style={[styles.input, inputStyle]}
+          placeholder={TITLE_HINTS[type] ?? 'Item title *'}
+          placeholderTextColor={theme.textSecondary}
+          value={title}
+          onChangeText={setTitle}
+        />
+        <ThemedInput
+          style={[styles.input, styles.textArea, inputStyle]}
+          placeholder="Notes (optional)"
+          placeholderTextColor={theme.textSecondary}
+          multiline
+          numberOfLines={2}
+          value={description}
+          onChangeText={setDescription}
+        />
+        {type === 'LINK' || url ? (
+          <ThemedInput
+            style={[styles.input, inputStyle]}
+            placeholder="URL (https://…)"
+            placeholderTextColor={theme.textSecondary}
+            autoCapitalize="none"
+            keyboardType="url"
+            value={url}
+            onChangeText={setUrl}
+          />
+        ) : null}
+        {showDate && fixedDate ? (
+          <ThemedText type="small" themeColor="textSecondary">Day date · {fixedDate}</ThemedText>
+        ) : null}
+        {showDate && !fixedDate ? (
+          <View style={styles.dateBlock}>
+            <Pressable
+              onPress={() => setShowDatePicker((open) => !open)}
+              style={[styles.input, styles.dateRow, inputStyle]}
+            >
+              <ThemedText
+                type="small"
+                themeColor={date ? 'text' : 'textSecondary'}
+              >
+                {date ? `Date · ${date}` : 'Pick a date'}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {date ? 'Change' : 'Select'}
+              </ThemedText>
+            </Pressable>
+            {date ? (
+              <Pressable
+                onPress={() => setDate('')}
+                hitSlop={6}
+                style={styles.dateClear}
+              >
+                <ThemedText type="small" style={{ color: theme.danger }}>
+                  Clear date
+                </ThemedText>
+              </Pressable>
+            ) : null}
+            {showDatePicker ? (
+              <DateTimePicker
+                value={date ? parseDateInput(date) : new Date()}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                onChange={(event, selected) => {
+                  setShowDatePicker(false);
+                  if (event.type === 'dismissed' || !selected) return;
+                  setDate(toInputDate(selected));
+                }}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
+        {showDate ? (
+          <View style={styles.dateBlock}>
+            <Pressable
+              onPress={() => setShowTimePicker((open) => !open)}
+              style={[styles.input, styles.dateRow, inputStyle]}
+              accessibilityRole="button"
+              accessibilityLabel={startTime ? `Start time ${startTime}` : 'Choose start time'}
+            >
+              <ThemedText type="small" themeColor={startTime ? 'text' : 'textSecondary'}>
+                {startTime ? `Start time · ${startTime}` : 'Add a start time (optional)'}
+              </ThemedText>
+              <Ionicons name="time-outline" size={18} color={theme.textSecondary} />
+            </Pressable>
+            {startTime ? (
+              <Pressable onPress={() => setStartTime('')} hitSlop={6} style={styles.dateClear}>
+                <ThemedText type="small" style={{ color: theme.danger }}>Clear time</ThemedText>
+              </Pressable>
+            ) : null}
+            {showTimePicker ? (
+              <DateTimePicker
+                value={startTime ? parseTimeInput(startTime) : new Date()}
+                mode="time"
+                display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                onChange={(event, selected) => {
+                  setShowTimePicker(false);
+                  if (event.type === 'dismissed' || !selected) return;
+                  setStartTime(toInputTime(selected));
+                }}
+              />
+            ) : null}
+          </View>
+        ) : null}
+
+        {type === 'RESERVATION' ? (
+          <View style={styles.blockFields}>
+            <ThemedInput
+              style={[styles.input, inputStyle]}
+              placeholder="Provider — airline, hotel, rail…"
+              placeholderTextColor={theme.textSecondary}
+              value={provider}
+              onChangeText={setProvider}
+            />
+            <ThemedInput
+              style={[styles.input, inputStyle]}
+              placeholder="Confirmation code"
+              placeholderTextColor={theme.textSecondary}
+              autoCapitalize="characters"
+              value={confirmation}
+              onChangeText={setConfirmation}
+            />
+            <View style={styles.twoCol}>
+              <ThemedInput
+                style={[styles.input, styles.col, inputStyle]}
+                placeholder="From"
+                placeholderTextColor={theme.textSecondary}
+                value={fromPlace}
+                onChangeText={setFromPlace}
+              />
+              <ThemedInput
+                style={[styles.input, styles.col, inputStyle]}
+                placeholder="To"
+                placeholderTextColor={theme.textSecondary}
+                value={toPlace}
+                onChangeText={setToPlace}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {type === 'EXPENSE' ? (
+          <View style={styles.blockFields}>
+            <View style={styles.twoCol}>
+              <ThemedInput
+                style={[styles.input, styles.col, inputStyle]}
+                placeholder="Amount"
+                placeholderTextColor={theme.textSecondary}
+                keyboardType="decimal-pad"
+                value={amount}
+                onChangeText={setAmount}
+              />
+              <ThemedInput
+                style={[styles.input, styles.currency, inputStyle]}
+                placeholder={tripCurrency}
+                placeholderTextColor={theme.textSecondary}
+                autoCapitalize="characters"
+                maxLength={3}
+                value={currency}
+                onChangeText={setCurrency}
+              />
+            </View>
+            <ThemedInput
+              style={[styles.input, inputStyle]}
+              placeholder="Category — food, transport, stay…"
+              placeholderTextColor={theme.textSecondary}
+              value={category}
+              onChangeText={setCategory}
+            />
+          </View>
+        ) : null}
+
+        {type === 'CHECKLIST' ? (
+          <View style={styles.blockFields}>
+            {checklist.map((entry, index) => (
+              <View key={entry.id} style={styles.checkRow}>
+                <Pressable
+                  onPress={() =>
+                    setChecklist((rows) =>
+                      rows.map((row, i) =>
+                        i === index ? { ...row, done: !row.done } : row,
+                      ),
+                    )
+                  }
+                  hitSlop={6}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: entry.done }}
+                >
+                  <Ionicons
+                    name={entry.done ? 'checkbox' : 'square-outline'}
+                    size={20}
+                    color={entry.done ? theme.primary : theme.textSecondary}
+                  />
+                </Pressable>
+                <ThemedInput
+                  style={[styles.input, styles.col, inputStyle]}
+                  value={entry.text}
+                  onChangeText={(text) =>
+                    setChecklist((rows) =>
+                      rows.map((row, i) =>
+                        i === index ? { ...row, text } : row,
+                      ),
+                    )
+                  }
+                />
+                <Pressable
+                  onPress={() =>
+                    setChecklist((rows) => rows.filter((_, i) => i !== index))
+                  }
+                  hitSlop={6}
+                  accessibilityLabel="Remove checklist item"
+                >
+                  <Ionicons name="close" size={18} color={theme.textSecondary} />
+                </Pressable>
+              </View>
+            ))}
+            <View style={styles.checkRow}>
+              <ThemedInput
+                style={[styles.input, styles.col, inputStyle]}
+                placeholder={UI_MESSAGES.BOARDS.CHECKLIST_ITEM_PLACEHOLDER}
+                placeholderTextColor={theme.textSecondary}
+                value={checklistDraft}
+                onChangeText={setChecklistDraft}
+                onSubmitEditing={addChecklistRow}
+                returnKeyType="done"
+                blurOnSubmit={false}
+              />
+              <Pressable
+                onPress={addChecklistRow}
+                disabled={!checklistDraft.trim()}
+                style={[
+                  styles.addCheckBtn,
+                  { backgroundColor: theme.backgroundElement },
+                  !checklistDraft.trim() && styles.disabled,
+                ]}
+              >
+                <Ionicons name="add" size={16} color={theme.text} />
+                <ThemedText type="small" style={{ fontSize: 12 }}>
+                  {UI_MESSAGES.BOARDS.ADD_CHECKLIST_ITEM}
+                </ThemedText>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        <Pressable onPress={() => void pickImage()} style={styles.imageRow}>
+          <View
+            style={[styles.imageBtn, { borderColor: theme.backgroundSelected }]}
+          >
+            <ThemedText type="small" themeColor="textSecondary">
+              {imageUrl ? 'Image ✓' : 'Add image'}
+            </ThemedText>
+          </View>
+          {imageUrl ? (
+            <Pressable onPress={() => setImageUrl(null)}>
+              <ThemedText type="small" style={{ color: theme.danger }}>
+                Remove
+              </ThemedText>
+            </Pressable>
+          ) : null}
         </Pressable>
-        </FadeInScale>
-      </Pressable>
-    </Modal>
-    <ImageEditSheet
-      visible={editImage != null}
-      asset={editImage}
-      onCancel={() => setEditImage(null)}
-      onApply={(edited) => void uploadEditedImage(edited)}
-    />
-    </>
+
+        {error || placesMessage ? (
+          <ThemedText type="small" style={{ color: theme.danger }}>
+            {error ?? placesMessage}
+          </ThemedText>
+        ) : null}
+
+        {addedCount > 0 ? (
+          <ThemedText type="small" style={{ color: theme.tertiary }}>
+            {addedCount === 1 ? '1 stop added' : `${addedCount} stops added`}
+            {sectionTitle ? ` to ${sectionTitle}` : ''} · keep going or tap Done
+          </ThemedText>
+        ) : null}
+
+        <View style={styles.actions}>
+          <Pressable onPress={onClose} style={styles.cancelBtn}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Cancel
+            </ThemedText>
+          </Pressable>
+          <Pressable
+            onPress={() => void save()}
+            disabled={saving}
+            style={[
+              styles.primaryBtn,
+              { backgroundColor: theme.primary },
+              !saving && Shadows.fab,
+              saving && styles.disabled,
+            ]}
+          >
+            {saving ? (
+              <ActivityIndicator color={theme.onPrimary} size="small" />
+            ) : (
+              <ThemedText
+                type="smallBold"
+                style={{ color: theme.onPrimary }}
+              >
+                {isEdit ? 'Save' : addedCount > 0 ? 'Done' : 'Add'}
+              </ThemedText>
+            )}
+          </Pressable>
+        </View>
+        {!isEdit ? (
+          <Pressable
+            onPress={() => void save(true)}
+            disabled={saving}
+            style={[styles.secondaryBtn, { borderColor: theme.primary }, saving && styles.disabled]}
+          >
+            <Ionicons name="add" size={16} color={theme.primary} />
+            <ThemedText type="smallBold" style={{ color: theme.primary }}>
+              Save &amp; add another
+            </ThemedText>
+          </Pressable>
+        ) : null}
+      </View>
+    </AppSheet>
   );
 }
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: Spacing.three,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 480,
-    maxHeight: '85%',
-    borderRadius: Radius.xl,
-    padding: Spacing.four,
-    gap: Spacing.two,
-  },
-  title: { marginBottom: Spacing.one },
+  fields: { gap: Spacing.three },
   typeRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

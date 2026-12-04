@@ -22,6 +22,7 @@ import { ChatState } from '@/components/chat/chat-state';
 import { NewChatModal } from '@/components/chat/new-chat-modal';
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
+import { Chip } from '@/components/ui/pill-button';
 import { SearchField } from '@/components/ui/search-field';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useLiveConversations } from '@/hooks/use-live-conversations';
@@ -149,43 +150,14 @@ export default function ChatListScreen() {
             { key: 'unread', label: 'Unread', count: unread },
             { key: 'groups', label: 'Groups' },
           ] as const
-        ).map((item) => {
-          const active = filter === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => setFilter(item.key)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              style={({ pressed }) => [
-                styles.filter,
-                {
-                  backgroundColor: active
-                    ? theme.chatOutgoing
-                    : theme.chatMuted,
-                },
-                pressed && styles.pressed,
-              ]}
-            >
-              <ThemedText
-                type="smallBold"
-                style={{
-                  color: active ? theme.chatAccent : theme.textSecondary,
-                }}
-              >
-                {item.label}
-              </ThemedText>
-              {'count' in item && item.count > 0 ? (
-                <ThemedText
-                  type="smallBold"
-                  style={{ color: theme.chatAccent }}
-                >
-                  {item.count}
-                </ThemedText>
-              ) : null}
-            </Pressable>
-          );
-        })}
+        ).map((item) => (
+          <Chip
+            key={item.key}
+            label={'count' in item && item.count > 0 ? `${item.label} ${item.count}` : item.label}
+            active={filter === item.key}
+            onPress={() => setFilter(item.key)}
+          />
+        ))}
       </View>
 
       <View style={styles.list}>
@@ -425,18 +397,11 @@ const styles = StyleSheet.create({
   search: { paddingHorizontal: 20 },
   filters: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 12,
-  },
-  filter: {
-    minHeight: 40,
-    paddingHorizontal: 16,
-    borderRadius: 22,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
   },
   list: { flex: 1, minHeight: 0 },
   onlineSection: { paddingTop: 8, paddingBottom: 16 },

@@ -120,7 +120,7 @@ export function Chip({
         disabled && styles.disabled,
       ]}
     >
-      <ThemedText type="small" style={{ color }}>
+      <ThemedText type="smallBold" style={{ color }}>
         {label}
       </ThemedText>
     </Pressable>
@@ -163,7 +163,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full,
     borderWidth: 1,
     paddingHorizontal: Spacing.three,
-    height: 36,
+    minHeight: 36,
+    paddingVertical: Spacing.one,
     alignItems: 'center',
     justifyContent: 'center',
   },

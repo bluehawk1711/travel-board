@@ -82,6 +82,7 @@ places/                      # legacy Places providers plus dedicated catalog pr
   extend/parametrize the existing component (add props, refactor hardcoded demo data out)
   instead of copying it or writing a new one. New screens must not introduce one-off
   divs/buttons/inputs where a library component is available.
+- **Mobile bottom sheets**: use `AppSheet` from `mobile/src/components/ui/app-sheet.tsx` for every bottom sheet. Keep the shared header, drag handle, theme colors, and keyboard-aware scrolling. Use its expanded mode for long forms. Import the native `BottomSheet` only inside that shared component.
 
 ---
 

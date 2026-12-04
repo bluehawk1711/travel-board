@@ -2,6 +2,7 @@ import { BottomSheet, Host, RNHostView } from '@expo/ui';
 import { imePadding } from '@expo/ui/jetpack-compose/modifiers';
 import type { ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { UI_MESSAGES } from '@travel-board/shared';
 
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
@@ -10,11 +11,12 @@ import { useTheme } from '@/hooks/use-theme';
 
 const keyboardModifiers = Platform.OS === 'android' ? [imePadding()] : undefined;
 
-export function DiscoverySheet({ visible, title, onClose, children }: {
-  visible: boolean;
+export function AppSheet({ visible = true, title, onClose, children, expanded = false }: {
+  visible?: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
+  expanded?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -22,7 +24,7 @@ export function DiscoverySheet({ visible, title, onClose, children }: {
       <BottomSheet
         isPresented={visible}
         onDismiss={onClose}
-        snapPoints={['half', 'full']}
+        snapPoints={expanded ? ['full'] : ['half', 'full']}
         containerColor={theme.background}
         contentColor={theme.text}
         contentPadding={0}
@@ -35,8 +37,8 @@ export function DiscoverySheet({ visible, title, onClose, children }: {
             contentContainerStyle={styles.content}
           >
             <View style={styles.header}>
-              <ThemedText type="subtitle" accessibilityRole="header">{title}</ThemedText>
-              <IconButton icon="close" label="Close" backgroundColor={theme.backgroundElement} onPress={onClose} />
+              <ThemedText style={styles.title} type="subtitle" accessibilityRole="header">{title}</ThemedText>
+              <IconButton icon="close" label={UI_MESSAGES.COMMON.CLOSE} backgroundColor={theme.backgroundElement} onPress={onClose} />
             </View>
             {children}
           </ScrollView>
@@ -49,4 +51,5 @@ export function DiscoverySheet({ visible, title, onClose, children }: {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.six, gap: Spacing.three },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  title: { flex: 1 },
 });

@@ -22,4 +22,6 @@ Discovery prioritizes photography and masonry. Editing prioritizes day navigatio
 
 Expo uses Plus Jakarta Sans with white and black page surfaces. Use shared spacing and radius tokens, neutral separators and translucent glass on floating navigation, trip actions and menus. Use accent colors for selection and semantic feedback. The native trip workspace opens on a two-column day grid. The web itinerary edits the same board data.
 
-Use the theme's surface tokens behind search fields, message chips and composers. Foreground tokens set the icon, text and hint colors. Photo overlay controls pair light glyphs with a dark scrim. The Home filter and Save to board share the same native sheet header, drag handle and keyboard-aware scrolling.
+Use the theme's surface tokens behind search fields, message chips and composers. Foreground tokens set the icon, text and hint colors. Photo overlay controls pair light glyphs with a dark scrim. Reuse `Chip` for selected and unselected filters, including chat. Use typography variants with a line height that accommodates the font and let banners grow when their text wraps.
+
+All mobile bottom sheets use `AppSheet` in `mobile/src/components/ui/app-sheet.tsx`. It supplies the native drag handle, title and close control, shared theme colors and keyboard-aware scrolling. Short actions use the half and full snap points. Long forms and the image editor use the expanded mode.

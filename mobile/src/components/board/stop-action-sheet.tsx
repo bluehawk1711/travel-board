@@ -1,9 +1,10 @@
+import { AppSheet } from '@/components/ui/app-sheet';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Shadows, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { BoardItem, BoardItemType } from '@/lib/board-types';
 import { UI_MESSAGES } from '@travel-board/shared';
@@ -72,194 +73,170 @@ export function StopActionSheet({
   const otherDays = days.filter((day) => day.id !== item.sectionId);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose}>
-        <Pressable
-          style={[styles.sheet, { backgroundColor: theme.background }, Shadows.nav]}
-          onPress={(event) => event.stopPropagation()}
-        >
-          <View style={styles.grabberWrap}>
-            <View style={[styles.grabber, { backgroundColor: theme.borderSubtle }]} />
-          </View>
-
-          <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <ThemedText type="smallBold" numberOfLines={1}>
-                {item.title}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {typeLabel(item.type)}
-              </ThemedText>
-            </View>
-            <Pressable onPress={onClose} hitSlop={8} accessibilityLabel="Close actions">
-              <Ionicons name="close" size={20} color={theme.textSecondary} />
-            </Pressable>
-          </View>
-
-          {choosingBoard ? (
-            <View style={styles.dayList}>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.listLabel}>
-                {UI_MESSAGES.BOARDS.CHOOSE_BOARD}
-              </ThemedText>
-              {myBoards.length === 0 ? (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-                  {UI_MESSAGES.BOARDS.NO_MY_BOARDS}
-                </ThemedText>
-              ) : (
-                <ScrollView style={styles.dayScroll} keyboardShouldPersistTaps="handled">
-                  {myBoards.map((board) => (
-                    <Pressable
-                      key={board.id}
-                      onPress={() => {
-                        onSaveToBoard?.(item, board.id);
-                        onClose();
-                      }}
-                      style={[styles.dayRow, { borderColor: theme.borderSubtle }]}
-                    >
-                      <View style={[styles.dayIndex, { backgroundColor: theme.primaryContainer }]}>
-                        <Ionicons name="grid-outline" size={14} color={theme.primaryDark} />
-                      </View>
-                      <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
-                        {board.title}
-                      </ThemedText>
-                      <Ionicons name="arrow-forward" size={15} color={theme.textSecondary} />
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              )}
-              <Pressable onPress={() => setChoosingBoard(false)} style={styles.backRow}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {UI_MESSAGES.COMMON.CANCEL}
-                </ThemedText>
-              </Pressable>
-            </View>
-          ) : choosingDay ? (
-            <View style={styles.dayList}>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.listLabel}>
-                Move to day
-              </ThemedText>
-              {otherDays.length === 0 ? (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-                  This board has only one day.
-                </ThemedText>
-              ) : (
-                <ScrollView style={styles.dayScroll} keyboardShouldPersistTaps="handled">
-                  {otherDays.map((day, index) => (
-                    <Pressable
-                      key={day.id}
-                      onPress={() => {
-                        onMoveToDay(day.id);
-                        onClose();
-                      }}
-                      style={[styles.dayRow, { borderColor: theme.borderSubtle }]}
-                    >
-                      <View style={[styles.dayIndex, { backgroundColor: theme.primaryContainer }]}>
-                        <ThemedText style={[styles.dayIndexText, { color: theme.primaryDark }]}>
-                          {index + 1}
-                        </ThemedText>
-                      </View>
-                      <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
-                        {day.title}
-                      </ThemedText>
-                      <Ionicons name="arrow-forward" size={15} color={theme.textSecondary} />
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              )}
-              <Pressable onPress={() => setChoosingDay(false)} style={styles.backRow}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Back
-                </ThemedText>
-              </Pressable>
-            </View>
+    <AppSheet visible={visible} title={item.title} onClose={onClose}>
+  <ThemedText type="small" themeColor="textSecondary">{typeLabel(item.type)}</ThemedText>
+      {choosingBoard ? (
+        <View style={styles.dayList}>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.listLabel}>
+            {UI_MESSAGES.BOARDS.CHOOSE_BOARD}
+          </ThemedText>
+          {myBoards.length === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+              {UI_MESSAGES.BOARDS.NO_MY_BOARDS}
+            </ThemedText>
           ) : (
-            <View style={styles.actions}>
-              {canEdit ? (
-                <>
-                  <Action
-                    icon="create-outline"
-                    label="Edit stop"
-                    onPress={() => {
-                      onEdit(item);
-                      onClose();
-                    }}
-                  />
-                  <Action
-                    icon="swap-vertical-outline"
-                    label="Move to another day"
-                    disabled={otherDays.length === 0}
-                    onPress={() => setChoosingDay(true)}
-                  />
-                  <Action
-                    icon="chevron-up"
-                    label="Move up"
-                    disabled={!canMoveUp}
-                    onPress={() => {
-                      onMove(-1);
-                      onClose();
-                    }}
-                  />
-                  <Action
-                    icon="chevron-down"
-                    label="Move down"
-                    disabled={!canMoveDown}
-                    onPress={() => {
-                      onMove(1);
-                      onClose();
-                    }}
-                  />
-                </>
-              ) : null}
-              {onSaveToBoard ? (
-                <Action
-                  icon="bookmark-outline"
-                  label={UI_MESSAGES.BOARDS.SAVE_STOP_TO_BOARD}
-                  onPress={() => setChoosingBoard(true)}
-                />
-              ) : null}
-              {item.placeId && onOpenPlace ? (
-                <Action icon="location-outline" label="Place details and weather" onPress={() => { onOpenPlace(item.placeId!); onClose(); }} />
-              ) : null}
-              {item.lat != null && item.lng != null ? (
-                <>
-                  {onShowOnMap ? (
-                    <Action
-                      icon="map-outline"
-                      label="Show on board map"
-                      onPress={() => {
-                        onShowOnMap(item);
-                        onClose();
-                      }}
-                    />
-                  ) : null}
-                  <Action
-                    icon="navigate-outline"
-                    label="Open in Maps"
-                    onPress={() => {
-                      void Linking.openURL(
-                        `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`,
-                      );
-                      onClose();
-                    }}
-                  />
-                </>
-              ) : null}
-              {canEdit ? (
-                <Action
-                  icon="trash-outline"
-                  label="Delete stop"
-                  danger
+            <View>
+              {myBoards.map((board) => (
+                <Pressable
+                  key={board.id}
                   onPress={() => {
+                    onSaveToBoard?.(item, board.id);
                     onClose();
-                    onDelete(item);
+                  }}
+                  style={[styles.dayRow, { borderColor: theme.borderSubtle }]}
+                >
+                  <View style={[styles.dayIndex, { backgroundColor: theme.primaryContainer }]}>
+                    <Ionicons name="grid-outline" size={14} color={theme.primaryDark} />
+                  </View>
+                  <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
+                    {board.title}
+                  </ThemedText>
+                  <Ionicons name="arrow-forward" size={15} color={theme.textSecondary} />
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <Pressable onPress={() => setChoosingBoard(false)} style={styles.backRow}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {UI_MESSAGES.COMMON.CANCEL}
+            </ThemedText>
+          </Pressable>
+        </View>
+      ) : choosingDay ? (
+        <View style={styles.dayList}>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.listLabel}>
+            Move to day
+          </ThemedText>
+          {otherDays.length === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+              This board has only one day.
+            </ThemedText>
+          ) : (
+            <View>
+              {otherDays.map((day, index) => (
+                <Pressable
+                  key={day.id}
+                  onPress={() => {
+                    onMoveToDay(day.id);
+                    onClose();
+                  }}
+                  style={[styles.dayRow, { borderColor: theme.borderSubtle }]}
+                >
+                  <View style={[styles.dayIndex, { backgroundColor: theme.primaryContainer }]}>
+                    <ThemedText style={[styles.dayIndexText, { color: theme.primaryDark }]}>
+                      {index + 1}
+                    </ThemedText>
+                  </View>
+                  <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
+                    {day.title}
+                  </ThemedText>
+                  <Ionicons name="arrow-forward" size={15} color={theme.textSecondary} />
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <Pressable onPress={() => setChoosingDay(false)} style={styles.backRow}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Back
+            </ThemedText>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.actions}>
+          {canEdit ? (
+            <>
+              <Action
+                icon="create-outline"
+                label="Edit stop"
+                onPress={() => {
+                  onEdit(item);
+                  onClose();
+                }}
+              />
+              <Action
+                icon="swap-vertical-outline"
+                label="Move to another day"
+                disabled={otherDays.length === 0}
+                onPress={() => setChoosingDay(true)}
+              />
+              <Action
+                icon="chevron-up"
+                label="Move up"
+                disabled={!canMoveUp}
+                onPress={() => {
+                  onMove(-1);
+                  onClose();
+                }}
+              />
+              <Action
+                icon="chevron-down"
+                label="Move down"
+                disabled={!canMoveDown}
+                onPress={() => {
+                  onMove(1);
+                  onClose();
+                }}
+              />
+            </>
+          ) : null}
+          {onSaveToBoard ? (
+            <Action
+              icon="bookmark-outline"
+              label={UI_MESSAGES.BOARDS.SAVE_STOP_TO_BOARD}
+              onPress={() => setChoosingBoard(true)}
+            />
+          ) : null}
+          {item.placeId && onOpenPlace ? (
+            <Action icon="location-outline" label="Place details and weather" onPress={() => { onOpenPlace(item.placeId!); onClose(); }} />
+          ) : null}
+          {item.lat != null && item.lng != null ? (
+            <>
+              {onShowOnMap ? (
+                <Action
+                  icon="map-outline"
+                  label="Show on board map"
+                  onPress={() => {
+                    onShowOnMap(item);
+                    onClose();
                   }}
                 />
               ) : null}
-            </View>
-          )}
-        </Pressable>
-      </Pressable>
-    </Modal>
+              <Action
+                icon="navigate-outline"
+                label="Open in Maps"
+                onPress={() => {
+                  void Linking.openURL(
+                    `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`,
+                  );
+                  onClose();
+                }}
+              />
+            </>
+          ) : null}
+          {canEdit ? (
+            <Action
+              icon="trash-outline"
+              label="Delete stop"
+              danger
+              onPress={() => {
+                onClose();
+                onDelete(item);
+              }}
+            />
+          ) : null}
+        </View>
+      )}
+    </AppSheet>
   );
 }
 
@@ -315,17 +292,6 @@ function typeLabel(type: BoardItemType): string {
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheet: {
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.five,
-    maxHeight: '80%',
-  },
-  grabberWrap: { alignItems: 'center', paddingVertical: Spacing.two },
-  grabber: { width: 40, height: 4, borderRadius: 2 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingBottom: Spacing.two },
   actions: { gap: 0 },
   actionRow: {
     flexDirection: 'row',
@@ -337,7 +303,6 @@ const styles = StyleSheet.create({
   dayList: { gap: Spacing.two, paddingTop: Spacing.one },
   listLabel: { fontWeight: '700', letterSpacing: 0.3 },
   empty: { paddingVertical: Spacing.three },
-  dayScroll: { maxHeight: 260 },
   dayRow: {
     flexDirection: 'row',
     alignItems: 'center',

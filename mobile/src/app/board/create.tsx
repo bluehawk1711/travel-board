@@ -77,7 +77,7 @@ export default function CreateBoardScreen() {
               <Dissolve style={StyleSheet.absoluteFill} color={theme.primary} speed={0.35} intensity={0.85} />
               <View style={[styles.bannerScrim, { backgroundColor: 'rgba(0,0,0,0.28)' }]} />
               <View style={styles.bannerBody}>
-                <ThemedText style={styles.bannerTitle}>Curate your next trip</ThemedText>
+                <ThemedText type="subtitle" accessibilityRole="header" style={styles.bannerTitle}>Curate your next trip</ThemedText>
                 <ThemedText type="small" style={styles.bannerSub}>
                   Name it, set the dates, invite collaborators — the stops come next.
                 </ThemedText>
@@ -119,15 +119,15 @@ const styles = StyleSheet.create({
   content: { padding: Spacing.three, gap: Spacing.four, paddingBottom: Spacing.six },
 
   banner: {
-    height: 132,
+    minHeight: 132,
     borderRadius: Radius.xl,
     overflow: 'hidden',
     justifyContent: 'flex-end',
   },
   bannerScrim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   bannerBody: { padding: Spacing.three, gap: Spacing.half },
-  bannerTitle: { color: '#fff', fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
-  bannerSub: { color: 'rgba(255,255,255,0.88)', lineHeight: 17 },
+  bannerTitle: { color: '#fff', fontWeight: '800' },
+  bannerSub: { color: 'rgba(255,255,255,0.88)' },
 
   cancel: {
     alignItems: 'center',

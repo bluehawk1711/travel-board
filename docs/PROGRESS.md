@@ -138,3 +138,10 @@
 - The inspiration filter and Save to board use the same native sheet. The save form uses Android keyboard insets and iOS scroll adjustments. It offers editable boards, day selection and a new-board form.
 - Mobile resolves loopback photo URLs from the local seed catalog through the main API. All 50 catalog photos returned valid WebP bytes over the configured Expo tunnel. Published HTTPS photos retain their configured origin.
 - The project owner will verify the updated UI and keyboard on their device. Agents do not run mobile device tests.
+
+## 2026-12-04 — Shared sheets and one-tap board places
+
+- The create trip banner grows with the title and uses the shared subtitle line height. Chats use the shared theme-aware filter chips.
+- Modal bottom sheets use `mobile/src/components/ui/app-sheet.tsx` for the native handle, title, close button, scrolling and keyboard insets. Converted board actions, place pickers, reports, sharing, budget, map details, reactions, photo editing and account deletion. Added the shared-sheet rule to `AGENTS.md`.
+- The native board picker appends a tapped catalog place to the selected day with its photo, coordinates, date and place ID. Recommendations use the same action. A form remains available for manual places and other item types.
+- TypeScript and lint passed for the changed mobile files. The local API verified that the selected place persisted after an existing stop on Day 2. Backend lint, build, 87 unit tests and 38 HTTP tests passed. The owner will verify the mobile interface on-device.

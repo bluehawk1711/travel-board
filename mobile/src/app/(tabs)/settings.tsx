@@ -9,7 +9,6 @@ import {
   KeyboardAvoidingView,
   BackHandler,
   Linking,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -22,6 +21,7 @@ import { Avatar } from '@/components/avatar';
 import { Dissolve, Reveal } from '@/components/premium/motion';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
+import { AppSheet } from '@/components/ui/app-sheet';
 import { Chip, PillButton } from '@/components/ui/pill-button';
 import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -614,45 +614,38 @@ export default function SettingsScreen() {
           </Reveal> : null}
         </ScrollView>
       </SafeAreaView>
-      <Modal visible={deleteOpen} animationType="slide" transparent onRequestClose={dismissDeletion}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.deleteOverlay, { backgroundColor: theme.overlay }]}>
-          <SafeAreaView edges={['bottom']} style={[styles.deleteSheet, { backgroundColor: theme.background }]}>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.deleteFields}>
-              <ThemedText type="subtitle" accessibilityRole="header">Delete your account</ThemedText>
-              <ThemedText themeColor="textSecondary">
-                Your account and the boards you own will be permanently deleted. Enter your email and your password if you use one.
-              </ThemedText>
-              <ThemedInput
-                style={inputStyle}
-                value={deleteEmail}
-                onChangeText={setDeleteEmail}
-                accessibilityLabel="Confirm email address"
-                placeholder="Confirm email address"
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                maxLength={254}
-              />
-              <ThemedInput
-                style={inputStyle}
-                value={deletePassword}
-                onChangeText={setDeletePassword}
-                accessibilityLabel="Current password"
-                placeholder="Current password (if you use one)"
-                placeholderTextColor={theme.textSecondary}
-                secureTextEntry
-                maxLength={72}
-              />
-              {deleteAccount.error ? (
-                <ThemedText accessibilityRole="alert" style={{ color: theme.danger }}>{deleteAccount.error.message}</ThemedText>
-              ) : null}
-              <PillButton label="Permanently delete account" loading={deleteAccount.isPending} disabled={!canDelete} onPress={() => deleteAccount.mutate()} />
-              <PillButton label="Cancel" variant="ghost" disabled={deleteAccount.isPending} onPress={dismissDeletion} />
-            </ScrollView>
-          </SafeAreaView>
-        </KeyboardAvoidingView>
-      </Modal>
+      <AppSheet visible={deleteOpen} title="Delete your account" onClose={dismissDeletion}>
+        <ThemedText themeColor="textSecondary">
+          Your account and the boards you own will be permanently deleted. Enter your email and your password if you use one.
+        </ThemedText>
+        <ThemedInput
+          style={inputStyle}
+          value={deleteEmail}
+          onChangeText={setDeleteEmail}
+          accessibilityLabel="Confirm email address"
+          placeholder="Confirm email address"
+          placeholderTextColor={theme.textSecondary}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          maxLength={254}
+        />
+        <ThemedInput
+          style={inputStyle}
+          value={deletePassword}
+          onChangeText={setDeletePassword}
+          accessibilityLabel="Current password"
+          placeholder="Current password (if you use one)"
+          placeholderTextColor={theme.textSecondary}
+          secureTextEntry
+          maxLength={72}
+        />
+        {deleteAccount.error ? (
+          <ThemedText accessibilityRole="alert" style={{ color: theme.danger }}>{deleteAccount.error.message}</ThemedText>
+        ) : null}
+        <PillButton label="Permanently delete account" loading={deleteAccount.isPending} disabled={!canDelete} onPress={() => deleteAccount.mutate()} />
+        <PillButton label="Cancel" variant="ghost" disabled={deleteAccount.isPending} onPress={dismissDeletion} />
+      </AppSheet>
     </KeyboardAvoidingView>
   );
 }
@@ -665,9 +658,6 @@ const styles = StyleSheet.create({
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
   menuLabel: { flex: 1 },
 
-  deleteOverlay: { flex: 1, justifyContent: 'flex-end' },
-  deleteSheet: { maxHeight: '92%', borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl },
-  deleteFields: { padding: Spacing.five, gap: Spacing.three },
   screen: { flex: 1 },
   safe: { flex: 1, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
 
