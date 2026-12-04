@@ -1,6 +1,6 @@
 # Design system
 
-Use **Outscout** for user-facing product copy. The Stitch brand kit is the artwork source. Package identifiers, OAuth redirect schemes and established domains retain their current values.
+Use **Outscout** for user-facing product copy. The Stitch brand kit is the artwork source. The Expo app uses `com.outscout.app` for Android and iOS. Existing shared board links use the `travelboard` scheme.
 
 The supplied mark uses two pebbles around a compass-shaped gap. The client copies are in `mobile/assets/brand/` and `web/public/brand/`. Keep the mark's aspect ratio and clear space. Use the dark wordmark on pale surfaces and the ivory or white variant on dark surfaces. The mobile Search screen follows `stitch_travel_board_ui/ui/explore page.pdf`, with editorial banners and horizontal photo shelves. See the [icon mappings](UI_ICONS.md).
 

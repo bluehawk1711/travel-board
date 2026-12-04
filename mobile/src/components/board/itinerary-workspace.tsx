@@ -133,7 +133,7 @@ export function ItineraryWorkspace({
           {placesFailed ? <PillButton label="Retry places" variant="ghost" onPress={onRetryPlaces} /> : null}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestionRow}>
             {places.map((place) => (
-              <Pressable key={place.id} accessibilityRole="button" accessibilityLabel={`Add ${place.name}`} onPress={() => onPlace(place)} style={styles.suggestion}>
+              <Pressable key={place.id} accessibilityRole="button" accessibilityLabel={`Choose a day for ${place.name}`} onPress={() => onPlace(place)} style={styles.suggestion}>
                 {place.primaryImageUrl ? (
                   <Image source={{ uri: place.primaryImageUrl }} style={[styles.suggestionImage, { backgroundColor: theme.backgroundElement }]} contentFit="cover" recyclingKey={place.id} />
                 ) : (

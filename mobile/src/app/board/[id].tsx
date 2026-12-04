@@ -34,7 +34,7 @@ import {
   type CanvasInsertPoint,
 } from '@/components/board/board-canvas';
 import { BoardReportSheet } from '@/components/board/board-report-sheet';
-import { BoardPlaceSheet } from '@/components/board/board-place-sheet';
+import { BoardPlaceDaySheet, BoardPlaceSheet } from '@/components/board/board-place-sheet';
 import { BoardShareSheet } from '@/components/board/board-share-sheet';
 import { ItineraryWorkspace } from '@/components/board/itinerary-workspace';
 import { StopSelectionBar } from '@/components/board/stop-selection-bar';
@@ -484,8 +484,10 @@ export default function BoardDetailScreen() {
     | { mode: 'edit'; sectionId: string; item: BoardItem }
     | null
   >(null);
-  const [placeDayId, setPlaceDayId] = useState<string | null>(null);
-  const [addingPlaceId, setAddingPlaceId] = useState<string | null>(null);
+  const [placePicker, setPlacePicker] = useState<
+    { kind: 'catalog'; dayId: string } | { kind: 'recommended'; place: CatalogPlace } | null
+  >(null);
+  const [placeSave, setPlaceSave] = useState<{ dayId: string; placeId: string } | null>(null);
   const [placeAddError, setPlaceAddError] = useState<string>();
   const addingPlace = useRef(false);
   const [showMembers, setShowMembers] = useState(false);
@@ -516,7 +518,7 @@ export default function BoardDetailScreen() {
   }
   const activeDay = board?.sections.find((section) => section.id === dayFilter);
   const gridDay = activeDay ?? board?.sections[0];
-  const placeDay = board?.sections.find((section) => section.id === placeDayId);
+  const placeDay = placePicker?.kind === 'catalog' ? board?.sections.find((section) => section.id === placePicker.dayId) : undefined;
   const destination = board?.destination?.trim().slice(0, 120);
   const recommendations = useQuery({
     queryKey: ['catalog', 'board-recommendations', destination],
@@ -1203,7 +1205,7 @@ export default function BoardDetailScreen() {
   };
 
   const openPlaceSheet = (sectionId?: string) => {
-    if (!board || !canEdit || addingPlaceId) return;
+    if (!board || !canEdit || placeSave) return;
     track('clickAddStop');
     if (!sectionId) {
       setShowAddSection(true);
@@ -1216,14 +1218,14 @@ export default function BoardDetailScreen() {
       return next;
     });
     setPlaceAddError(undefined);
-    setPlaceDayId(sectionId);
+    setPlacePicker({ kind: 'catalog', dayId: sectionId });
   };
   const handleQuickAddItem = () => openPlaceSheet(gridDay?.id);
 
   const addCatalogPlace = async (section: BoardSection, place: CatalogPlace) => {
     if (!board || !canEdit || addingPlace.current) return;
     addingPlace.current = true;
-    setAddingPlaceId(place.id);
+    setPlaceSave({ dayId: section.id, placeId: place.id });
     setPlaceAddError(undefined);
     try {
       const nextPosition = Math.max(-1, ...section.items.map((item) => item.position)) + 1;
@@ -1241,15 +1243,15 @@ export default function BoardDetailScreen() {
         metadata: boardPlaceMetadata(place.formattedAddress ?? '', ''),
       });
       handleSavedItem(saved);
-      setPlaceDayId((current) => current === section.id ? null : current);
+      setDayFilter(section.id);
+      setPlacePicker(null);
       showToast(UI_MESSAGES.BOARDS.MAP_PLACE_ADDED, 'success');
     } catch (error) {
       const message = error instanceof ApiError ? error.message : UI_MESSAGES.BOARDS.SAVE_ITEM_FAILED;
-      if (placeDayId === section.id) setPlaceAddError(message);
-      else showToast(message, 'error');
+      setPlaceAddError(message);
     } finally {
       addingPlace.current = false;
-      setAddingPlaceId(null);
+      setPlaceSave(null);
     }
   };
 
@@ -1942,7 +1944,7 @@ export default function BoardDetailScreen() {
                 { key: 'overview', label: 'Board overview', onPress: () => setShowOverview(true) },
                 ...(tripExpenses ? [{ key: 'budget', label: 'Trip budget', onPress: () => setBudgetOpen(true) }] : []),
               ]}
-              places={recommendations.data?.filter((place) => !allItems.some((item) => item.placeId === place.id)).slice(0, 8) ?? []}
+              places={recommendations.data?.filter((place) => board.sections.some((section) => !section.items.some((item) => item.placeId === place.id))).slice(0, 8) ?? []}
               placesLoading={recommendations.isPending}
               placesFailed={recommendations.isError}
               onRetryPlaces={() => void recommendations.refetch()}
@@ -1958,7 +1960,9 @@ export default function BoardDetailScreen() {
               onStop={setActionItem}
               onReorder={(sectionId, ids) => void handleReorderItems(sectionId, ids)}
               onPlace={(place) => {
-                if (gridDay) void addCatalogPlace(gridDay, place);
+                if (placeSave) return;
+                setPlaceAddError(undefined);
+                setPlacePicker({ kind: 'recommended', place });
               }}
             />
           ) : tab === 'itinerary' && !deleted ? (
@@ -2395,14 +2399,25 @@ export default function BoardDetailScreen() {
           key={placeDay.id}
           day={placeDay.title}
           destination={destination}
-          pendingPlaceId={addingPlaceId ?? undefined}
+          pendingPlaceId={placeSave?.placeId}
           error={placeAddError}
-          onClose={() => setPlaceDayId(null)}
+          onClose={() => setPlacePicker(null)}
           onAdd={(place) => void addCatalogPlace(placeDay, place)}
           onNewItem={() => {
-            setPlaceDayId(null);
+            setPlacePicker(null);
             setItemModal({ mode: 'create', sectionId: placeDay.id });
           }}
+        />
+      ) : null}
+      {board && canEdit && placePicker?.kind === 'recommended' && !deleted ? (
+        <BoardPlaceDaySheet
+          board={board}
+          place={placePicker.place}
+          currentDayId={gridDay?.id}
+          pendingDayId={placeSave?.dayId}
+          error={placeAddError}
+          onClose={() => setPlacePicker(null)}
+          onAdd={(day) => void addCatalogPlace(day, placePicker.place)}
         />
       ) : null}
       {board && itemModal ? (

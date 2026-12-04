@@ -13,6 +13,8 @@ import { SearchField } from '@/components/ui/search-field';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { sectionDate } from '@/lib/board-display';
+import type { BoardDetail, BoardSection } from '@/lib/board-types';
 import type { CatalogPlace } from '@/lib/types';
 
 export function BoardPlaceSheet({
@@ -88,8 +90,63 @@ export function BoardPlaceSheet({
   );
 }
 
+export function BoardPlaceDaySheet({ board, place, currentDayId, pendingDayId, error, onClose, onAdd }: {
+  board: BoardDetail;
+  place: CatalogPlace;
+  currentDayId?: string;
+  pendingDayId?: string;
+  error?: string;
+  onClose: () => void;
+  onAdd: (day: BoardSection) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <AppSheet title={UI_MESSAGES.BOARDS.SELECT_DAY_TITLE} onClose={onClose}>
+      <View style={styles.result}>
+        {place.primaryImageUrl ? <Image source={place.primaryImageUrl} style={styles.photo} contentFit="cover" /> : null}
+        <View style={styles.label}>
+          <ThemedText type="smallBold">{place.name}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{place.city.name}</ThemedText>
+        </View>
+      </View>
+      {error ? <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{error}</ThemedText> : null}
+      {board.sections.map((day, index) => {
+        const date = sectionDate(board.startDate, index);
+        const alreadyAdded = day.items.some((item) => item.placeId === place.id);
+        const busy = pendingDayId === day.id;
+        const disabled = alreadyAdded || Boolean(pendingDayId);
+        return (
+          <Pressable
+            key={day.id}
+            accessibilityRole="button"
+            accessibilityLabel={UI_MESSAGES.BOARDS.MAP_ADD_TO_DAY(day.title, index + 1)}
+            accessibilityState={{ disabled, busy }}
+            disabled={disabled}
+            onPress={() => onAdd(day)}
+            style={({ pressed }) => [
+              styles.result,
+              { backgroundColor: pressed || currentDayId === day.id ? theme.backgroundSelected : theme.backgroundElement },
+            ]}
+          >
+            <Ionicons name="calendar-outline" size={21} color={theme.text} />
+            <View style={styles.label}>
+              <ThemedText type="smallBold">{day.title}</ThemedText>
+              {date ? <ThemedText type="small" themeColor="textSecondary">{date}</ThemedText> : null}
+            </View>
+            {alreadyAdded || busy ? (
+              <ThemedText type="small" themeColor="textSecondary">{busy ? 'Adding…' : 'Already added'}</ThemedText>
+            ) : (
+              <Ionicons name="add" size={22} color={theme.text} />
+            )}
+          </Pressable>
+        );
+      })}
+    </AppSheet>
+  );
+}
+
 const styles = StyleSheet.create({
-  result: { flexDirection: 'row', alignItems: 'center', borderRadius: Radius.lg, padding: Spacing.two, gap: Spacing.three },
+  result: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderRadius: Radius.lg, padding: Spacing.two, gap: Spacing.three },
   photo: { width: 48, height: 48, borderRadius: Radius.md },
   placeholder: { alignItems: 'center', justifyContent: 'center' },
   label: { flex: 1, gap: Spacing.half },
