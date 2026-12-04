@@ -1,3 +1,4 @@
+import { ThemedInput } from '@/components/ui/themed-input';
 import { Ionicons } from '@/components/ui/brand-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Image } from 'expo-image';
@@ -11,13 +12,15 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
+  type TextInput,
   View,
 } from 'react-native';
 
 import { FadeInScale } from '@/components/premium/motion';
 import { ImageEditSheet } from '@/components/image-edit-sheet';
 import { ThemedText } from '@/components/themed-text';
+import { LoadingSection } from '@/components/ui/loading-section';
+import { Chip, PillButton } from '@/components/ui/pill-button';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, placePhotoUrl } from '@/lib/api';
@@ -32,7 +35,7 @@ import type {
   ItemMetadata,
 } from '@/lib/board-types';
 import type { CatalogPlace, PlaceResult } from '@/lib/types';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { boardPlaceMetadata, UI_MESSAGES } from '@travel-board/shared';
 
 /** Types that map to a Google Places result (show the search field). */
 const PLACE_TYPES: BoardItemType[] = [
@@ -132,7 +135,9 @@ export function ItemFormModal({
   sectionId,
   item,
   showDate = false,
-  days,
+  fixedDate,
+  sectionTitle,
+  tripCurrency = 'INR',
   initialType = 'PLACE',
   initialPlace,
   canvasPoint,
@@ -147,8 +152,9 @@ export function ItemFormModal({
   item?: BoardItem | null;
   /** Show the per-item date field (ITINERARY boards only). */
   showDate?: boolean;
-  /** Days of an itinerary board — lets a new stop target any day directly. */
-  days?: { id: string; title: string }[];
+  fixedDate?: string | null;
+  sectionTitle?: string;
+  tripCurrency?: string;
   /** Type preselected for a create — the canvas add menu opens on Place or Note. */
   initialType?: BoardItemType;
   initialPlace?: CatalogPlace;
@@ -157,7 +163,6 @@ export function ItemFormModal({
 }) {
   const theme = useTheme();
   const isEdit = !!item;
-  const [targetSectionId, setTargetSectionId] = useState(sectionId);
 
   const [type, setType] = useState<BoardItemType>('PLACE');
   const [title, setTitle] = useState('');
@@ -174,7 +179,7 @@ export function ItemFormModal({
   const [toPlace, setToPlace] = useState('');
   // Expense block
   const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState(tripCurrency);
   const [category, setCategory] = useState('');
   // Checklist block
   const [checklist, setChecklist] = useState<ChecklistEntry[]>([]);
@@ -183,6 +188,11 @@ export function ItemFormModal({
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [placeId, setPlaceId] = useState<string | null>(null);
   const [placeCategory, setPlaceCategory] = useState<string | null>(null);
+  const [address, setAddress] = useState('');
+  const [tags, setTags] = useState('');
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [sourceId, setSourceId] = useState(boardId);
+  const [savedFilter, setSavedFilter] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
     null,
   );
@@ -198,6 +208,19 @@ export function ItemFormModal({
   /** Photo waiting for the in-app crop/rotate step (Phase 2.5). */
   const [editImage, setEditImage] = useState<EditableImage | null>(null);
   const titleRef = useRef<TextInput>(null);
+  const myBoards = useQuery({
+    queryKey: queryKeys.boards.mine(),
+    queryFn: () => api.getMyBoards(),
+    enabled: visible && savedOpen,
+  });
+  const sourceBoard = useQuery({
+    queryKey: queryKeys.board(sourceId),
+    queryFn: () => api.getBoard(sourceId),
+    enabled: visible && savedOpen,
+  });
+  const savedStops = sourceBoard.data?.sections.flatMap((section) => section.items).filter((stop) => (
+    PLACE_TYPES.includes(stop.type) && stop.title.toLowerCase().includes(savedFilter.trim().toLowerCase())
+  )) ?? [];
 
   // Places search goes through React Query: identical searches are deduped and
   // reused for a day (Places calls are billed — AGENTS.md §6).
@@ -237,6 +260,9 @@ export function ItemFormModal({
     setImageUrl(null);
     setPlaceId(null);
     setPlaceCategory(null);
+    setAddress('');
+    setTags('');
+    setSavedOpen(false);
     setCoords(null);
     setSelectedPlace(null);
     setManualPlace(false);
@@ -315,9 +341,11 @@ export function ItemFormModal({
       setShowDatePicker(false);
       setShowTimePicker(false);
       setSelectedPlace(null);
+      setSavedOpen(false);
+      setSourceId(boardId);
+      setSavedFilter('');
       setQuery('');
       setSubmittedPlaceQuery('');
-      setTargetSectionId(item?.sectionId ?? sectionId);
       setManualPlace(Boolean(item && !item.placeId && PLACE_TYPES.includes(item.type)));
       setManualLat(item?.lat == null ? '' : String(item.lat));
       setManualLng(item?.lng == null ? '' : String(item.lng));
@@ -330,6 +358,9 @@ export function ItemFormModal({
         setStartTime(item.startTime ?? '');
         setImageUrl(item.imageUrl);
         setPlaceId(item.placeId);
+        setPlaceCategory(item.placeCategory ?? null);
+        setAddress(item.metadata?.kind === 'PLACE_DETAILS' ? item.metadata.address ?? '' : '');
+        setTags(item.metadata?.kind === 'PLACE_DETAILS' ? item.metadata.tags.join(', ') : '');
         setCoords(
           item.lat != null && item.lng != null
             ? { lat: item.lat, lng: item.lng }
@@ -361,7 +392,7 @@ export function ItemFormModal({
             : '',
         );
         setCurrency(
-          item.metadata?.kind === 'EXPENSE' ? item.metadata.currency : 'USD',
+          item.metadata?.kind === 'EXPENSE' ? item.metadata.currency : tripCurrency,
         );
         setCategory(
           item.metadata?.kind === 'EXPENSE'
@@ -382,6 +413,8 @@ export function ItemFormModal({
         setImageUrl(initialPlace?.primaryImageUrl ?? null);
         setPlaceId(initialPlace?.id ?? null);
         setPlaceCategory(initialPlace?.category.name ?? null);
+        setAddress(initialPlace?.formattedAddress ?? '');
+        setTags('');
         setCoords(initialPlace ? { lat: initialPlace.latitude, lng: initialPlace.longitude } : null);
         setManualPlace(false);
         setProvider('');
@@ -389,7 +422,7 @@ export function ItemFormModal({
         setFromPlace('');
         setToPlace('');
         setAmount('');
-        setCurrency('USD');
+        setCurrency(tripCurrency);
         setCategory('');
         setChecklist([]);
         setChecklistDraft('');
@@ -447,6 +480,8 @@ export function ItemFormModal({
     setPlaceCategory(place.catalogPlace?.category.name ?? null);
     setCoords(place.location ?? null);
     setManualPlace(false);
+    setAddress(place.formattedAddress ?? '');
+    setTags('');
     if (place.catalogPlace) {
       setImageUrl(place.catalogPlace.primaryImageUrl);
       setDescription(place.catalogPlace.shortDescription ?? place.formattedAddress ?? '');
@@ -460,6 +495,7 @@ export function ItemFormModal({
    * server) so a typo surfaces before the request; the API clamps regardless.
    */
   const buildMetadata = useCallback((): ItemMetadata | undefined => {
+    if (PLACE_TYPES.includes(type)) return boardPlaceMetadata(address, tags);
     if (type === 'RESERVATION') {
       return {
         kind: 'RESERVATION',
@@ -476,7 +512,7 @@ export function ItemFormModal({
           amount.trim() === ''
             ? null
             : Number(amount.trim().replace(',', '.')),
-        currency: (currency.trim() || 'USD').toUpperCase(),
+        currency: (currency.trim() || tripCurrency).toUpperCase(),
         category: category.trim() || null,
       };
     }
@@ -493,7 +529,7 @@ export function ItemFormModal({
       };
     }
     return undefined;
-  }, [type, provider, confirmation, fromPlace, toPlace, amount, currency, category, checklist]);
+  }, [type, provider, confirmation, fromPlace, toPlace, amount, currency, tripCurrency, category, checklist, address, tags]);
 
   /** Append the draft checklist row (Enter or the Add item button). */
   const addChecklistRow = useCallback(() => {
@@ -539,7 +575,7 @@ export function ItemFormModal({
       setError(null);
       saveMutation.mutate({
         itemId: item?.id ?? null,
-        sectionId: targetSectionId,
+        sectionId,
         addAnother,
         body: {
           type,
@@ -551,7 +587,7 @@ export function ItemFormModal({
           placeCategory: placeCategory ?? undefined,
           lat: savedCoords?.lat,
           lng: savedCoords?.lng,
-          date: date.trim() || undefined,
+          date: fixedDate ?? (date.trim() || undefined),
           startTime: clock || undefined,
           // A canvas insert keeps the spot the menu was opened at.
           ...(item || !canvasPoint
@@ -574,20 +610,18 @@ export function ItemFormModal({
       manualLat,
       manualLng,
       date,
+      fixedDate,
       startTime,
       type,
       amount,
       item,
-      targetSectionId,
+      sectionId,
       saveMutation,
       buildMetadata,
     ],
   );
 
   const showPlaceSearch = PLACE_TYPES.includes(type);
-  const dayNumber = days
-    ? days.findIndex((day) => day.id === targetSectionId)
-    : -1;
 
   const inputStyle = {
     backgroundColor: theme.backgroundElement,
@@ -608,6 +642,7 @@ export function ItemFormModal({
             <ThemedText type="subtitle" style={styles.title}>
               {isEdit ? 'Edit item' : 'New item'}
             </ThemedText>
+            {sectionTitle ? <ThemedText type="small" themeColor="textSecondary">{sectionTitle}</ThemedText> : null}
 
             <View style={styles.typeRow}>
               {PLACE_TYPES.concat([
@@ -650,32 +685,7 @@ export function ItemFormModal({
               ))}
             </View>
 
-            {!isEdit && days && days.length > 1 ? (
-              <View style={styles.dayRow}>
-                {days.map((day, index) => {
-                  const active = day.id === targetSectionId;
-                  return (
-                    <Pressable
-                      key={day.id}
-                      onPress={() => setTargetSectionId(day.id)}
-                      style={[
-                        styles.dayPill,
-                        {
-                          backgroundColor: active ? theme.primary : theme.backgroundElement,
-                        },
-                      ]}
-                    >
-                      <ThemedText
-                        type="small"
-                        style={{ color: active ? theme.onPrimary : theme.textSecondary }}
-                      >
-                        {`Day ${index + 1}`}
-                      </ThemedText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
+
 
             {selectedPlace ? (
               <View style={styles.placeCardBlock}>
@@ -768,7 +778,7 @@ export function ItemFormModal({
             ) : showPlaceSearch ? (
               <View style={styles.searchBlock}>
                 <View style={styles.searchRow}>
-                  <TextInput
+                  <ThemedInput
                     style={[styles.input, styles.searchInput, inputStyle]}
                     placeholder="Search Google Places…"
                     placeholderTextColor={theme.textSecondary}
@@ -885,9 +895,49 @@ export function ItemFormModal({
                 ) : null}
               </View>
             ) : null}
+            {showPlaceSearch && !isEdit ? (
+              <View style={styles.dateBlock}>
+                <PillButton compact label={savedOpen ? 'Close saved stops' : 'Use a place from your boards'} variant="secondary" onPress={() => setSavedOpen(!savedOpen)} />
+                {savedOpen ? (
+                  <>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      {(myBoards.data ?? []).map((source) => (
+                        <View key={source.id} style={{ marginRight: Spacing.two }}>
+                          <Chip label={source.title} active={source.id === sourceId} onPress={() => setSourceId(source.id)} />
+                        </View>
+                      ))}
+                    </ScrollView>
+                    <ThemedInput accessibilityLabel="Filter saved stops" style={[styles.input, inputStyle]} placeholder="Filter places in this board" value={savedFilter} onChangeText={setSavedFilter} />
+                    {sourceBoard.isPending ? <LoadingSection for="boards" /> : null}
+                    {sourceBoard.isError ? <PillButton compact label="Retry saved stops" variant="ghost" onPress={() => void sourceBoard.refetch()} /> : null}
+                    {sourceBoard.isSuccess && !savedStops.length ? <ThemedText type="small" themeColor="textSecondary">No saved stops match.</ThemedText> : null}
+                    {savedStops.slice(0, 8).map((stop) => (
+                      <PillButton key={stop.id} compact label={stop.title} variant="ghost" onPress={() => {
+                        setTitle(stop.title);
+                        setDescription(stop.description ?? '');
+                        setImageUrl(stop.imageUrl);
+                        setPlaceId(stop.placeId);
+                        setPlaceCategory(stop.placeCategory ?? null);
+                        setCoords(stop.lat !== null && stop.lng !== null ? { lat: stop.lat, lng: stop.lng } : null);
+                        setAddress(stop.metadata?.kind === 'PLACE_DETAILS' ? stop.metadata.address ?? '' : '');
+                        setTags(stop.metadata?.kind === 'PLACE_DETAILS' ? stop.metadata.tags.join(', ') : '');
+                        setSavedOpen(false);
+                        setManualPlace(false);
+                      }} />
+                    ))}
+                  </>
+                ) : null}
+              </View>
+            ) : null}
+            {showPlaceSearch ? (
+              <View style={styles.dateBlock}>
+                <ThemedInput accessibilityLabel="Address" style={[styles.input, inputStyle]} placeholder="Address (optional)" value={address} maxLength={500} onChangeText={setAddress} />
+                <ThemedInput accessibilityLabel="Tags, separated by commas" style={[styles.input, inputStyle]} placeholder="Tags, separated by commas" value={tags} maxLength={240} onChangeText={setTags} />
+              </View>
+            ) : null}
             {showPlaceSearch && manualPlace ? (
               <View style={styles.twoCol}>
-                <TextInput
+                <ThemedInput
                   accessibilityLabel="Latitude"
                   style={[styles.input, styles.col, inputStyle]}
                   placeholder="Latitude (optional)"
@@ -896,7 +946,7 @@ export function ItemFormModal({
                   value={manualLat}
                   onChangeText={setManualLat}
                 />
-                <TextInput
+                <ThemedInput
                   accessibilityLabel="Longitude"
                   style={[styles.input, styles.col, inputStyle]}
                   placeholder="Longitude (optional)"
@@ -907,14 +957,14 @@ export function ItemFormModal({
                 />
               </View>
             ) : null}
-            <TextInput
+            <ThemedInput
               style={[styles.input, inputStyle]}
               placeholder={TITLE_HINTS[type] ?? 'Item title *'}
               placeholderTextColor={theme.textSecondary}
               value={title}
               onChangeText={setTitle}
             />
-            <TextInput
+            <ThemedInput
               style={[styles.input, styles.textArea, inputStyle]}
               placeholder="Notes (optional)"
               placeholderTextColor={theme.textSecondary}
@@ -924,7 +974,7 @@ export function ItemFormModal({
               onChangeText={setDescription}
             />
             {type === 'LINK' || url ? (
-              <TextInput
+              <ThemedInput
                 style={[styles.input, inputStyle]}
                 placeholder="URL (https://…)"
                 placeholderTextColor={theme.textSecondary}
@@ -934,7 +984,10 @@ export function ItemFormModal({
                 onChangeText={setUrl}
               />
             ) : null}
-            {showDate ? (
+            {showDate && fixedDate ? (
+              <ThemedText type="small" themeColor="textSecondary">Day date · {fixedDate}</ThemedText>
+            ) : null}
+            {showDate && !fixedDate ? (
               <View style={styles.dateBlock}>
                 <Pressable
                   onPress={() => setShowDatePicker((open) => !open)}
@@ -1011,14 +1064,14 @@ export function ItemFormModal({
 
             {type === 'RESERVATION' ? (
               <View style={styles.blockFields}>
-                <TextInput
+                <ThemedInput
                   style={[styles.input, inputStyle]}
                   placeholder="Provider — airline, hotel, rail…"
                   placeholderTextColor={theme.textSecondary}
                   value={provider}
                   onChangeText={setProvider}
                 />
-                <TextInput
+                <ThemedInput
                   style={[styles.input, inputStyle]}
                   placeholder="Confirmation code"
                   placeholderTextColor={theme.textSecondary}
@@ -1027,14 +1080,14 @@ export function ItemFormModal({
                   onChangeText={setConfirmation}
                 />
                 <View style={styles.twoCol}>
-                  <TextInput
+                  <ThemedInput
                     style={[styles.input, styles.col, inputStyle]}
                     placeholder="From"
                     placeholderTextColor={theme.textSecondary}
                     value={fromPlace}
                     onChangeText={setFromPlace}
                   />
-                  <TextInput
+                  <ThemedInput
                     style={[styles.input, styles.col, inputStyle]}
                     placeholder="To"
                     placeholderTextColor={theme.textSecondary}
@@ -1048,7 +1101,7 @@ export function ItemFormModal({
             {type === 'EXPENSE' ? (
               <View style={styles.blockFields}>
                 <View style={styles.twoCol}>
-                  <TextInput
+                  <ThemedInput
                     style={[styles.input, styles.col, inputStyle]}
                     placeholder="Amount"
                     placeholderTextColor={theme.textSecondary}
@@ -1056,9 +1109,9 @@ export function ItemFormModal({
                     value={amount}
                     onChangeText={setAmount}
                   />
-                  <TextInput
+                  <ThemedInput
                     style={[styles.input, styles.currency, inputStyle]}
-                    placeholder="USD"
+                    placeholder={tripCurrency}
                     placeholderTextColor={theme.textSecondary}
                     autoCapitalize="characters"
                     maxLength={3}
@@ -1066,7 +1119,7 @@ export function ItemFormModal({
                     onChangeText={setCurrency}
                   />
                 </View>
-                <TextInput
+                <ThemedInput
                   style={[styles.input, inputStyle]}
                   placeholder="Category — food, transport, stay…"
                   placeholderTextColor={theme.textSecondary}
@@ -1098,7 +1151,7 @@ export function ItemFormModal({
                         color={entry.done ? theme.primary : theme.textSecondary}
                       />
                     </Pressable>
-                    <TextInput
+                    <ThemedInput
                       style={[styles.input, styles.col, inputStyle]}
                       value={entry.text}
                       onChangeText={(text) =>
@@ -1121,7 +1174,7 @@ export function ItemFormModal({
                   </View>
                 ))}
                 <View style={styles.checkRow}>
-                  <TextInput
+                  <ThemedInput
                     style={[styles.input, styles.col, inputStyle]}
                     placeholder={UI_MESSAGES.BOARDS.CHECKLIST_ITEM_PLACEHOLDER}
                     placeholderTextColor={theme.textSecondary}
@@ -1175,7 +1228,7 @@ export function ItemFormModal({
             {addedCount > 0 ? (
               <ThemedText type="small" style={{ color: theme.tertiary }}>
                 {addedCount === 1 ? '1 stop added' : `${addedCount} stops added`}
-                {dayNumber > 0 ? ` to Day ${dayNumber + 1}` : ''} · keep going or tap Done
+                {sectionTitle ? ` to ${sectionTitle}` : ''} · keep going or tap Done
               </ThemedText>
             ) : null}
 
@@ -1263,12 +1316,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderRadius: Radius.full,
     paddingVertical: Spacing.two,
-  },
-  dayRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one + Spacing.half },
-  dayPill: {
-    borderRadius: Radius.full,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one + 1,
   },
   typePill: {
     borderRadius: Radius.full,

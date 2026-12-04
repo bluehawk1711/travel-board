@@ -64,7 +64,7 @@ export default function CreateBoardScreen() {
     >
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
         {/* Sticky premium top bar */}
-        <ScreenHeader title="New Board" divider />
+        <ScreenHeader title="Create new trip" divider />
 
         <ScrollView
           contentContainerStyle={styles.content}
@@ -87,7 +87,7 @@ export default function CreateBoardScreen() {
 
           <Reveal delay={80}>
             <BoardForm
-              submitLabel="Create board"
+              submitLabel="Create new trip"
               onSubmit={submit}
               saving={submitting}
               error={error}

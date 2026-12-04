@@ -11,7 +11,7 @@ export interface MapFallbackItem {
   subtitle?: string | null;
 }
 
-/** Useful map surface for Android builds that do not have a Maps SDK key. */
+/** Keeps saved locations reachable if map tiles fail to load. */
 export function MapFallback({
   items,
   selectedId,
@@ -39,9 +39,9 @@ export function MapFallback({
           <Ionicons name="map-outline" size={18} color={theme.primaryDark} />
         </View>
         <View style={styles.copy}>
-          <ThemedText type="smallBold">Map preview</ThemedText>
+          <ThemedText type="smallBold">Map unavailable</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Add a Google Maps Android key to enable the interactive map. Your place search and itinerary are still available.
+            You can still browse and select saved locations.
           </ThemedText>
         </View>
       </View>

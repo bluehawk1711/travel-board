@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Save } from "lucide-react";
-import { fetchMySettings, updateMyProfile, updateMySettings, uploadImage } from "@/lib/api";
+import { fetchMySettings, isLocalUpload, updateMyProfile, updateMySettings, uploadImage } from "@/lib/api";
 import { clearTokens, notifyAuthChanged } from "@/lib/auth";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { queryKeys, useMe } from "@/lib/queries";
@@ -95,6 +95,18 @@ export default function SettingsPage() {
     setError(null);
     avatarMutation.mutate(dataUrl);
   };
+
+  const bannerMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const { url } = await uploadImage(file);
+      return updateMyProfile({ bannerUrl: url });
+    },
+    onSuccess: ({ user }) => {
+      queryClient.setQueryData(queryKeys.me, user);
+      notifyAuthChanged("login");
+    },
+    onError: (failure: Error) => setError(failure.message),
+  });
 
   const profileMutation = useMutation({
     mutationFn: () =>
@@ -188,6 +200,20 @@ export default function SettingsPage() {
               </p>
             )}
             <FileUpload onComplete={(dataUrl) => void handleAvatar(dataUrl)} />
+          </div>
+          <div className="mt-5 space-y-2">
+            <Label htmlFor="settings-banner">Profile banner</Label>
+            {me.bannerUrl ? (
+              <div className="relative aspect-[3/1] overflow-hidden rounded-lg bg-muted">
+                <Image src={me.bannerUrl} unoptimized={isLocalUpload(me.bannerUrl)} alt="" fill sizes="240px" className="object-cover" />
+              </div>
+            ) : null}
+            <Input id="settings-banner" type="file" accept="image/jpeg,image/png,image/webp" disabled={bannerMutation.isPending} onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) { setError(null); bannerMutation.mutate(file); }
+            }} />
+            {bannerMutation.isPending ? <p role="status" className="text-sm text-muted-foreground">Uploading banner…</p> : null}
           </div>
         </section>
 

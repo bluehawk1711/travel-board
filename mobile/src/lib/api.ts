@@ -36,8 +36,7 @@ import type {
   TokensResponse,
   UserBoardsResult,
 } from './types';
-import type { DiscoveryBanner } from '@travel-board/shared';
-import type { ReportReason, UserSettings } from '@travel-board/shared';
+import type { BoardDrive, DiscoveryBanner, DrivePlaces, PlaceForecast, PlaceReviews, ReportReason, TripCoverCredit, UserSettings } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
 
@@ -207,6 +206,7 @@ async function apiFetch<T>(
     );
     throw new ApiError(message, response.status);
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -353,6 +353,22 @@ export const api = {
     return apiFetch<CatalogPlaceDetails>(`/places/catalog/places/${encodeURIComponent(id)}`, { signal });
   },
 
+  getPlaceReviews(id: string, signal?: AbortSignal) {
+    return apiFetch<PlaceReviews>(`/places/catalog/places/${encodeURIComponent(id)}/reviews`, { signal });
+  },
+
+  updatePlaceReview(id: string, rating: number, body: string) {
+    return apiFetch<void>(`/places/catalog/places/${encodeURIComponent(id)}/reviews/me`, { method: 'PUT', body: JSON.stringify({ rating, body }) });
+  },
+
+  removePlaceReview(id: string) {
+    return apiFetch<void>(`/places/catalog/places/${encodeURIComponent(id)}/reviews/me`, { method: 'DELETE' });
+  },
+
+  getPlaceWeather(id: string, date: string, signal?: AbortSignal) {
+    return apiFetch<{ forecast: PlaceForecast | null }>(`/places/catalog/places/${encodeURIComponent(id)}/weather?date=${encodeURIComponent(date)}`, { signal });
+  },
+
   getCatalogPhotos(id: string, signal?: AbortSignal) {
     return apiFetch<CatalogPhoto[]>(`/places/catalog/places/${encodeURIComponent(id)}/photos`, { signal });
   },
@@ -364,16 +380,8 @@ export const api = {
     radius?: number,
   ): Promise<PlaceResult[]> {
     q = q.trim();
-    const catalog = await api.getCatalogPlaces({ q, lat, lng, radius, limit: 20 }).catch(() => null);
-    if (catalog?.items.length) {
-      return catalog.items.map(asPlaceResult);
-    }
-    let url = `/places/search?q=${encodeURIComponent(q)}`;
-    if (lat != null && lng != null) {
-      url += `&lat=${lat}&lng=${lng}`;
-      if (radius != null) url += `&radius=${radius}`;
-    }
-    return apiFetch<PlaceResult[]>(url);
+    const catalog = await api.getCatalogPlaces({ q, lat, lng, radius, limit: 20 });
+    return catalog.items.map(asPlaceResult);
   },
 
   /** Aggregated place card — one cached call behind GET /places/details. */
@@ -395,6 +403,16 @@ export const api = {
 
   getBoard(id: string): Promise<BoardDetail> {
     return apiFetch<BoardDetail>(`/boards/${id}`);
+  },
+
+  getBoardDrive(id: string, dayId: string, signal?: AbortSignal) {
+    return apiFetch<BoardDrive>(`/boards/${id}/sections/${dayId}/drive`, { signal });
+  },
+
+  getDrivePlaces(id: string, dayId: string, radiusKm: number, q: string, signal?: AbortSignal) {
+    const params = new URLSearchParams({ radiusKm: String(radiusKm) });
+    if (q) params.set('q', q);
+    return apiFetch<DrivePlaces>(`/boards/${id}/sections/${dayId}/drive/places?${params}`, { signal });
   },
 
   listComments(
@@ -426,13 +444,18 @@ export const api = {
 
   createBoard(payload: {
     title: string;
+    dayCount?: number;
+    currency?: string;
+    reminderDays?: number | null;
+    memberIds?: string[];
+    coverCredit?: TripCoverCredit | null;
     destination?: string;
     description?: string;
     visibility?: 'PUBLIC' | 'PRIVATE';
     boardType?: 'ITINERARY' | 'FREEFORM';
     categoryId?: string | null;
-    startDate?: string;
-    endDate?: string;
+    startDate?: string | null;
+    endDate?: string | null;
     coverImageUrl?: string;
   }): Promise<MyBoard> {
     return apiFetch<MyBoard>('/boards', {
@@ -444,6 +467,10 @@ export const api = {
   updateBoard(
     id: string,
     payload: {
+      dayCount?: number;
+      currency?: string;
+      reminderDays?: number | null;
+      coverCredit?: TripCoverCredit | null;
       title?: string;
       destination?: string;
       description?: string;
@@ -451,8 +478,8 @@ export const api = {
       visibility?: 'PUBLIC' | 'PRIVATE';
       boardType?: 'ITINERARY' | 'FREEFORM';
       categoryId?: string | null;
-      startDate?: string;
-      endDate?: string;
+      startDate?: string | null;
+      endDate?: string | null;
       archived?: boolean;
     },
   ): Promise<MyBoard> {
@@ -742,7 +769,7 @@ export const api = {
     return apiFetch(`/users/search?q=${encodeURIComponent(q)}`);
   },
 
-  getProfile(id: string): Promise<{ user: PublicProfile }> {
+  getProfile(id: string): Promise<PublicProfile> {
     return apiFetch(`/users/${id}`);
   },
 
@@ -760,6 +787,7 @@ export const api = {
     name?: string;
     bio?: string;
     avatarUrl?: string;
+    bannerUrl?: string;
   }): Promise<{ user: AuthUser }> {
     return apiFetch('/users/me', {
       method: 'PATCH',
@@ -890,22 +918,6 @@ export const api = {
     return apiFetch<ChatMessage>(`/chat/conversations/${conversationId}/messages`, {
       method: 'POST',
       body: JSON.stringify({ body, clientId }),
-    });
-  },
-
-  sendChatImage(
-    conversationId: string,
-    file: { uri: string; name: string; type: string },
-    body: string,
-    clientId: string,
-  ) {
-    const form = new FormData();
-    form.append('file', file as unknown as Blob);
-    if (body) form.append('body', body);
-    form.append('clientId', clientId);
-    return apiFetch<ChatMessage>(`/chat/conversations/${conversationId}/images`, {
-      method: 'POST',
-      body: form,
     });
   },
 

@@ -1,10 +1,10 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { FlashList } from '@shopify/flash-list';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -350,10 +350,7 @@ export default function ChatListScreen() {
           }}
           ListEmptyComponent={
             query.isPending ? (
-              <ActivityIndicator
-                color={theme.chatAccent}
-                style={styles.loading}
-              />
+              <LoadingSection for="chats" />
             ) : query.isError ? (
               <ChatState
                 error

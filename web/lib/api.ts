@@ -40,6 +40,7 @@ export class ApiError extends Error {
 
 async function parseResponse<T>(response: Response): Promise<T> {
   if (response.ok) {
+    if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
   }
   let message = `Request failed (${response.status})`;
@@ -192,15 +193,7 @@ export function sendChatMessage(
   conversationId: string,
   body: string,
   clientId?: string,
-  image?: File,
 ): Promise<ChatMessage> {
-  if (image) {
-    const form = new FormData();
-    form.append('file', image);
-    form.append('body', body);
-    form.append('clientId', clientId ?? crypto.randomUUID());
-    return authFetch(`/chat/conversations/${conversationId}/images`, { method: 'POST', body: form });
-  }
   return authFetch(`/chat/conversations/${conversationId}/messages`, {
     method: 'POST',
     body: JSON.stringify({ body, clientId }),
@@ -260,6 +253,7 @@ export function updateMyProfile(payload: {
   name?: string;
   bio?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
 }): Promise<{ user: AuthUser }> {
   return authFetch('/users/me', {
     method: 'PATCH',
@@ -316,6 +310,10 @@ export function uploadImage(file: File): Promise<{ url: string }> {
       url: data.url.startsWith('/') ? `${API_URL}${data.url}` : data.url,
     }),
   );
+}
+
+export function isLocalUpload(url: string): boolean {
+  return /^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/uploads\/[a-f0-9-]+\.(?:jpg|jpeg|png|webp|gif)$/i.test(url);
 }
 
 // ── Chat: conversations & users (backend/src/chat, /users) ─

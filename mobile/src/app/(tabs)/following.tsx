@@ -1,3 +1,4 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
@@ -107,7 +108,7 @@ export default function FollowingScreen() {
 
       {query.isLoading && (
         <View style={styles.center}>
-          <ActivityIndicator color={theme.textSecondary} />
+          <LoadingSection for="following" />
         </View>
       )}
     </SafeAreaView>

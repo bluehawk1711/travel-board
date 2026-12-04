@@ -31,6 +31,7 @@ export function StopActionSheet({
   onMoveToDay,
   onDelete,
   onShowOnMap,
+  onOpenPlace,
   myBoards = [],
   onSaveToBoard,
 }: {
@@ -47,6 +48,7 @@ export function StopActionSheet({
   onDelete: (item: BoardItem) => void;
   /** Center the board map on this stop (map ↔ day navigation). */
   onShowOnMap?: (item: BoardItem) => void;
+  onOpenPlace?: (placeId: string) => void;
   /** Boards the viewer can save this stop into. */
   myBoards?: { id: string; title: string }[];
   /** Copy this stop into one of my boards (features.md §4). */
@@ -214,6 +216,9 @@ export function StopActionSheet({
                   label={UI_MESSAGES.BOARDS.SAVE_STOP_TO_BOARD}
                   onPress={() => setChoosingBoard(true)}
                 />
+              ) : null}
+              {item.placeId && onOpenPlace ? (
+                <Action icon="location-outline" label="Place details and weather" onPress={() => { onOpenPlace(item.placeId!); onClose(); }} />
               ) : null}
               {item.lat != null && item.lng != null ? (
                 <>

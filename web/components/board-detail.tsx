@@ -8,7 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Images, MessagesSquare, Pencil, Trash2, Users } from "lucide-react";
 import { Bookmark, Home } from "@/components/ui/brand-icons";
 import { UI_MESSAGES } from "@travel-board/shared";
-import { copyBoard, deleteBoard, fetchBoard, toggleBoardLike, toggleBoardSave, uploadImage } from "@/lib/api";
+import { copyBoard, deleteBoard, fetchBoard, isLocalUpload, toggleBoardLike, toggleBoardSave, uploadImage } from "@/lib/api";
+import { isLocalCatalogPhoto } from "@/lib/catalog";
 import { getAccessToken } from "@/lib/auth";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { updateBoard, type CreateBoardPayload } from "@/lib/boards";
@@ -40,11 +41,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { BoardDetailsForm } from "./board-details-form";
 import { BoardChat } from "./board-chat";
-import { BoardCanvasViewer } from "./board-canvas-viewer";
 import { BoardMembers } from "./board-members";
 import { BoardItinerary } from "./board-itinerary";
 import { BoardReport } from "./board-report";
 import { TravelMapButton } from "./travel-map";
+import { TripDrive } from "./trip-drive";
+import { TripJournal } from "./trip-journal";
 import { SaveToBoardButton } from "./save-to-board";
 
 /** Money of an expense block — falls back to the raw amount + code. */
@@ -283,7 +285,7 @@ export function BoardDetailView({
       return url;
     },
     onSuccess: (url) => {
-      setBoard((prev) => ({ ...prev, coverImageUrl: url }));
+      setBoard((prev) => ({ ...prev, coverImageUrl: url, coverCredit: null }));
       void queryClient.invalidateQueries({ queryKey: queryKeys.myBoards });
     },
   });
@@ -514,16 +516,15 @@ export function BoardDetailView({
           }
         }}
       >
-        {board.coverImageUrl && (
           <Image
-            src={board.coverImageUrl}
-            alt={board.title}
+            src={board.coverImageUrl ?? "/board-cover.webp"}
+            alt={board.coverImageUrl ? board.title : ""}
             fill
             priority
             sizes="(max-width: 1024px) 100vw, 896px"
             className="object-cover"
+            unoptimized={Boolean(board.coverImageUrl && (isLocalCatalogPhoto(board.coverImageUrl) || isLocalUpload(board.coverImageUrl)))}
           />
-        )}
         {/* Cover upload overlay */}
         {(board.role === "OWNER" || board.role === "EDITOR") && (
           <label
@@ -574,6 +575,13 @@ export function BoardDetailView({
           )}
         </div>
       </div>
+
+      {board.coverCredit ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Cover photo by <a className="underline" href={board.coverCredit.sourceUrl} target="_blank" rel="noreferrer">{board.coverCredit.attribution}</a>
+          {" · "}<a className="underline" href={board.coverCredit.licenseUrl} target="_blank" rel="noreferrer">License</a>
+        </p>
+      ) : null}
 
       {/* Meta */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -690,12 +698,14 @@ export function BoardDetailView({
       )}
 
       <div className="mt-6 flex flex-wrap gap-2">
+        {board.boardType === "ITINERARY" ? <TripJournal board={board} /> : null}
         {(board.role === "OWNER" || board.role === "EDITOR") && (
           <Button variant="outline" className="shadow-none" onClick={() => { editDetails.reset(); setDetailsOpen(true); }}>
             <Pencil aria-hidden /> Edit board
           </Button>
         )}
-        {board.sections.some((section) => section.items.some((item) => item.lat !== null && item.lng !== null)) && (
+        {board.boardType === "ITINERARY" ? <TripDrive board={board} /> :
+          board.sections.some((section) => section.items.some((item) => item.lat !== null && item.lng !== null)) && (
           <TravelMapButton
             title="Trip map"
             points={board.sections.flatMap((section) => section.items.flatMap((item) => (
@@ -711,7 +721,7 @@ export function BoardDetailView({
         )}
       </div>
       <Sheet open={detailsOpen} onOpenChange={(open) => { if (!editDetails.isPending) setDetailsOpen(open); }}>
-        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
+        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-5xl">
           <SheetHeader>
             <SheetTitle>Edit board</SheetTitle>
             <SheetDescription>Update the trip details and visibility.</SheetDescription>
@@ -727,10 +737,6 @@ export function BoardDetailView({
           </div>
         </SheetContent>
       </Sheet>
-      {board.boardType === "FREEFORM" ? (
-        <BoardCanvasViewer board={board} />
-      ) : null}
-
       {board.role === "OWNER" || board.role === "EDITOR" ? (
         <BoardItinerary board={board} renderDetails={(item) => <BlockPreview item={item} />} />
       ) : board.sections.length === 0 ? (

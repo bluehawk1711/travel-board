@@ -1,3 +1,4 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
@@ -7,6 +8,7 @@ import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
+import { PlacePlanning } from '@/components/catalog/place-planning';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { AnimatedScrollView } from '@/components/reacticx/parallax-header';
 import { ThemedText } from '@/components/themed-text';
@@ -17,12 +19,12 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, asPlaceResult } from '@/lib/api';
 
 export default function CatalogScreen() {
-  const { city, place } = useLocalSearchParams<{ city?: string; place?: string }>();
+  const { city, place, date } = useLocalSearchParams<{ city?: string; place?: string; date?: string }>();
   const theme = useTheme();
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
-      {place ? <PlaceDetail key={place} id={place} /> : <CatalogList key={city ?? 'all'} city={city} />}
+      {place ? <PlaceDetail key={place} id={place} date={date} /> : <CatalogList key={city ?? 'all'} city={city} />}
     </SafeAreaView>
   );
 }
@@ -81,7 +83,7 @@ function CatalogList({ city }: { city?: string }) {
                   ))}
                   {destinations.hasNextPage ? <PillButton label="More destinations" variant="ghost" loading={destinations.isFetchingNextPage} onPress={() => void destinations.fetchNextPage()} /> : null}
                   {destinations.isError ? <PillButton label="Retry destinations" variant="ghost" onPress={() => void destinations.refetch()} /> : null}
-                  {destinations.isPending ? <ThemedText themeColor="textSecondary">Loading destinations…</ThemedText> : null}
+                  {destinations.isPending ? <LoadingSection for="destinations" /> : null}
                 </View>
               </>
             ) : null}
@@ -103,8 +105,7 @@ function CatalogList({ city }: { city?: string }) {
   );
 }
 
-function PlaceDetail({ id }: { id: string }) {
-  const theme = useTheme();
+function PlaceDetail({ id, date }: { id: string; date?: string }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [linkFailed, setLinkFailed] = useState(false);
   const place = useQuery({ queryKey: ['catalog', 'place', id], queryFn: ({ signal }) => api.getCatalogPlace(id, signal) });
@@ -130,10 +131,16 @@ function PlaceDetail({ id }: { id: string }) {
           <ThemedText type="smallBold">{item.city.name} · {item.category.name}</ThemedText>
           {item.description || item.shortDescription ? <ThemedText>{item.description ?? item.shortDescription}</ThemedText> : null}
           {item.formattedAddress ? <ThemedText themeColor="textSecondary">{item.formattedAddress}</ThemedText> : null}
+          {item.tags?.length ? <ThemedText type="small" themeColor="textSecondary">{item.tags.join(' · ')}</ThemedText> : null}
+          <View style={styles.section}>
+            <ThemedText type="smallBold" accessibilityRole="header">Opening hours</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">{item.openingHours ?? 'Verified opening hours are unavailable.'}</ThemedText>
+          </View>
           <View style={styles.cities}>
             <PillButton label="Save to board" onPress={() => setPickerOpen(true)} />
             <PillButton variant="ghost" label="Open directions" onPress={() => void openLink(item.navigationUrl)} />
           </View>
+          <PlacePlanning id={id} initialDate={date} />
           {primaryPhoto ? (
             <View style={styles.credits}>
               <ThemedText type="small" themeColor="textSecondary">{primaryPhoto.attribution}</ThemedText>
@@ -148,7 +155,7 @@ function PlaceDetail({ id }: { id: string }) {
         </AnimatedScrollView>
       ) : (
         <View style={styles.list}>
-          <CatalogStatus loading={place.isPending} failed={place.isError} retry={() => void place.refetch()} empty="This place is unavailable." />
+          {place.isPending ? <LoadingSection for="place" /> : <CatalogStatus loading={false} failed={place.isError} retry={() => void place.refetch()} empty="This place is unavailable." />}
         </View>
       )}
       <AddToBoardModal visible={pickerOpen} place={item ? asPlaceResult(item) : null} onClose={() => setPickerOpen(false)} />
@@ -157,9 +164,9 @@ function PlaceDetail({ id }: { id: string }) {
 }
 
 function CatalogStatus({ loading, failed, retry, empty }: { loading: boolean; failed: boolean; retry: () => void; empty: string }) {
-  return failed ? <PillButton label="Retry places" variant="ghost" onPress={retry} /> : (
-    <ThemedText themeColor="textSecondary">{loading ? 'Loading places…' : empty}</ThemedText>
-  );
+  if (failed) return <PillButton label="Retry places" variant="ghost" onPress={retry} />;
+  if (loading) return <LoadingSection for="places" />;
+  return <ThemedText themeColor="textSecondary">{empty}</ThemedText>;
 }
 
 function CatalogRow({ name, subtitle, image, onPress }: { name: string; subtitle: string; image: string | null; onPress: () => void }) {

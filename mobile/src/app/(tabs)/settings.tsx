@@ -1,3 +1,4 @@
+import { ThemedInput } from '@/components/ui/themed-input';
 import { Ionicons } from '@/components/ui/brand-icons';
 import type { ComponentProps } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,7 +14,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -123,7 +123,7 @@ export default function SettingsScreen() {
   const [bio, setBio] = useState(user?.bio ?? '');
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { pickAvatar, error: avatarError } = useAvatarUpload();
+  const { pickAvatar, pickBanner, uploading, error: avatarError } = useAvatarUpload();
 
   const seededRef = useRef(false);
   useEffect(() => {
@@ -284,7 +284,7 @@ export default function SettingsScreen() {
 
   if (!panel) {
     return (
-      <SafeAreaView style={[styles.screen, { backgroundColor: theme.backgroundElement }]} edges={['top', 'left', 'right']}>
+      <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
         <View style={[styles.settingsBar, { backgroundColor: theme.surfaceCard }]}><ScreenHeader title="Settings" /></View>
         <ScrollView contentContainerStyle={styles.menuContent} showsVerticalScrollIndicator={false}>
           <Pressable accessibilityRole="button" accessibilityLabel="Manage Profile" onPress={() => setPanel('profile')} style={[styles.menuProfile, { backgroundColor: theme.surfaceCard }]}>
@@ -358,6 +358,7 @@ export default function SettingsScreen() {
                   </Pressable>
                 </View>
               </View>
+              <PillButton label="Change profile banner" variant="secondary" onPress={() => void pickBanner()} loading={uploading} />
               {avatarError ? (
                 <ThemedText type="small" style={{ color: theme.danger }}>{avatarError}</ThemedText>
               ) : null}
@@ -366,7 +367,7 @@ export default function SettingsScreen() {
                 <ThemedText type="smallBold" themeColor="textSecondary" style={styles.fieldLabel}>
                   NAME
                 </ThemedText>
-                <TextInput
+                <ThemedInput
                   style={inputStyle}
                   placeholder="Name"
                   placeholderTextColor={theme.textSecondary}
@@ -379,7 +380,7 @@ export default function SettingsScreen() {
                 <ThemedText type="smallBold" themeColor="textSecondary" style={styles.fieldLabel}>
                   BIO
                 </ThemedText>
-                <TextInput
+                <ThemedInput
                   style={[inputStyle, styles.textArea]}
                   placeholder="Tell travelers about yourself (optional)"
                   placeholderTextColor={theme.textSecondary}
@@ -502,7 +503,7 @@ export default function SettingsScreen() {
             <ThemedText type="small" themeColor="textSecondary" style={styles.rowLabel}>
               {UI_MESSAGES.SETTINGS.API_URL_LABEL}
             </ThemedText>
-            <TextInput
+            <ThemedInput
               style={inputStyle}
               value={apiUrlDraft}
               onChangeText={(text) => {
@@ -621,7 +622,7 @@ export default function SettingsScreen() {
               <ThemedText themeColor="textSecondary">
                 Your account and the boards you own will be permanently deleted. Enter your email and your password if you use one.
               </ThemedText>
-              <TextInput
+              <ThemedInput
                 style={inputStyle}
                 value={deleteEmail}
                 onChangeText={setDeleteEmail}
@@ -633,7 +634,7 @@ export default function SettingsScreen() {
                 keyboardType="email-address"
                 maxLength={254}
               />
-              <TextInput
+              <ThemedInput
                 style={inputStyle}
                 value={deletePassword}
                 onChangeText={setDeletePassword}

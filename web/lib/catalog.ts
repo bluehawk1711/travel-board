@@ -1,5 +1,9 @@
 import { API_URL, ApiError } from "./api";
 
+export function isLocalCatalogPhoto(url: string): boolean {
+  return /^http:\/\/(?:127\.0\.0\.1|localhost):4001\/dev-photos\/Q\d+\.webp$/.test(url);
+}
+
 export interface CatalogPlace {
   id: string;
   name: string;
@@ -18,6 +22,8 @@ export interface CatalogPlace {
 
 export interface CatalogPlaceDetail extends CatalogPlace {
   description: string | null;
+  tags?: string[];
+  openingHours?: string | null;
   sourceUrl: string | null;
   navigationUrl: string;
 }

@@ -1,3 +1,6 @@
+import { boardCoverPlaceholder } from '@/constants/board-cover';
+import { LoadingSection } from '@/components/ui/loading-section';
+import { ThemedInput } from '@/components/ui/themed-input';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
@@ -15,7 +18,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -80,6 +82,7 @@ import {
   formatRange,
   mapsUrl,
   sectionDate,
+  sectionDateValue,
   TYPE_META,
 } from '@/lib/board-display';
 import {
@@ -132,7 +135,7 @@ function AddSectionModal({
           <ThemedText type="subtitle" style={styles.modalTitle}>
             {heading}
           </ThemedText>
-          <TextInput
+          <ThemedInput
             style={[
               styles.input,
               { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle, color: theme.text },
@@ -285,7 +288,7 @@ function MembersModal({
           </ThemedText>
 
           <View style={styles.addMemberRow}>
-            <TextInput
+            <ThemedInput
               style={[
                 styles.input,
                 styles.addMemberInput,
@@ -310,7 +313,7 @@ function MembersModal({
           </View>
 
           {loading ? (
-            <ActivityIndicator color={theme.textSecondary} style={{ paddingVertical: Spacing.three }} />
+            <LoadingSection for="members" />
           ) : (
             <FlatList
               data={members}
@@ -1453,7 +1456,7 @@ export default function BoardDetailScreen() {
             label: UI_MESSAGES.BOARDS.SELECT_STOPS,
             onPress: () => {
               setTab('itinerary');
-              setDayFilter(null);
+              setDayFilter(gridDay?.id ?? null);
               setWorkspaceOpen(true);
               setSelectMode(true);
             },
@@ -1477,6 +1480,18 @@ export default function BoardDetailScreen() {
             { key: 'save', icon: saved ? 'bookmark' : 'bookmark-outline' as const, label: saved ? 'Unsave' : 'Save', onPress: handleSave },
             { key: 'share', icon: 'share-outline' as const, label: 'Share', onPress: () => void handleShare() },
           ];
+
+  if (board?.boardType === 'ITINERARY' && board.sections.length) {
+    floatActions.unshift({
+      key: 'journal',
+      icon: 'book-outline',
+      label: 'Trip journal',
+      onPress: () => router.push({
+        pathname: '/board/[id]/journal',
+        params: { id: board.id, ...(gridDay ? { day: gridDay.id } : {}) },
+      }),
+    });
+  }
 
   if (viewer && board?.visibility === 'PUBLIC' && board.owner.id !== viewer.id) {
     floatActions.push({
@@ -1586,13 +1601,9 @@ export default function BoardDetailScreen() {
     <>
       {/* ── Hero ── */}
       <View style={[styles.hero, { backgroundColor: theme.backgroundElement }]}>
-        {board.coverImageUrl ? (
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, !reducedMotion && { transform: [{ scale: coverScale }, { translateY: coverShift }] }]}>
-            <Image source={{ uri: board.coverImageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
-          </Animated.View>
-        ) : (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.primary }]} />
-        )}
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, !reducedMotion && { transform: [{ scale: coverScale }, { translateY: coverShift }] }]}>
+          <Image source={board.coverImageUrl ? { uri: board.coverImageUrl } : boardCoverPlaceholder} placeholder={boardCoverPlaceholder} placeholderContentFit="cover" style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+        </Animated.View>
         <View style={[styles.heroScrim, { backgroundColor: 'rgba(0,0,0,0.12)' }]} />
         <View style={[styles.heroScrimLower, { backgroundColor: 'rgba(0,0,0,0.34)' }]} />
         <View style={[styles.heroScrimBase, { backgroundColor: 'rgba(0,0,0,0.52)' }]} />
@@ -1853,7 +1864,7 @@ export default function BoardDetailScreen() {
         ) : null}
         {query.isLoading && !board ? (
           <View style={styles.center}>
-            <ActivityIndicator color={theme.textSecondary} />
+            <LoadingSection for="board" />
           </View>
         ) : notFound ? (
           <View style={styles.center}>
@@ -1885,7 +1896,7 @@ export default function BoardDetailScreen() {
                   key: 'reorder',
                   label: 'Manage days and stops',
                   onPress: () => {
-                    setDayFilter(null);
+                    setDayFilter(gridDay?.id ?? null);
                     setWorkspaceOpen(true);
                   },
                 },
@@ -1907,6 +1918,7 @@ export default function BoardDetailScreen() {
               onShare={() => void handleShare()}
               onAdd={handleQuickAddItem}
               onStop={setActionItem}
+              onReorder={(sectionId, ids) => void handleReorderItems(sectionId, ids)}
               onPlace={(place) => {
                 if (gridDay) setItemModal({ mode: 'create', sectionId: gridDay.id, place });
               }}
@@ -2281,6 +2293,7 @@ export default function BoardDetailScreen() {
       {showAddSection ? (
         <AddSectionModal
           visible
+          initialTitle={`Day ${(board?.sections.length ?? 0) + 1}`}
           heading={
             insertAfter === null
               ? 'New day'
@@ -2330,9 +2343,13 @@ export default function BoardDetailScreen() {
           onShowOnMap={(item) =>
             router.push({
               pathname: '/board/[id]/map',
-              params: { id: board.id, focus: item.id },
+              params: { id: board.id, focus: item.id, day: item.sectionId },
             })
           }
+          onOpenPlace={actionItem.placeId && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(actionItem.placeId) ? (placeId) => {
+            const date = sectionDateValue(board.startDate, board.sections.findIndex((section) => section.id === actionItem.sectionId)) ?? actionItem.date?.slice(0, 10);
+            router.push({ pathname: '/catalog', params: { place: placeId, ...(date ? { date } : {}) } });
+          } : undefined}
         />
       ) : null}
       {board && itemModal ? (
@@ -2340,12 +2357,14 @@ export default function BoardDetailScreen() {
           visible
           boardId={board.id}
           sectionId={itemModal.sectionId}
+          tripCurrency={board.currency}
+          sectionTitle={board.sections.find((section) => section.id === itemModal.sectionId)?.title}
           item={itemModal.mode === 'edit' ? itemModal.item : null}
           initialType={itemModal.mode === 'create' ? itemModal.type : undefined}
           initialPlace={itemModal.mode === 'create' ? itemModal.place : undefined}
           canvasPoint={itemModal.mode === 'create' ? itemModal.canvasPoint : null}
           showDate
-          days={board.sections.map((section) => ({ id: section.id, title: section.title }))}
+          fixedDate={sectionDateValue(board.startDate, board.sections.findIndex((section) => section.id === itemModal.sectionId))}
           onClose={() => setItemModal(null)}
           onSaved={handleSavedItem}
         />

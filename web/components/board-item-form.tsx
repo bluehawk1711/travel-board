@@ -3,6 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ImagePlus } from "lucide-react";
+import Image from "next/image";
+import { boardPlaceMetadata } from "@travel-board/shared";
 import { MapPin } from "@/components/ui/brand-icons";
 import { CoordinatePicker } from "@/components/travel-map";
 import { Button } from "@/components/ui/button";
@@ -16,10 +18,11 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { uploadImage } from "@/lib/api";
-import { listCatalogPlaces, type CatalogPlace } from "@/lib/catalog";
-import type { BoardItem } from "@/lib/board-types";
+import { fetchBoard, isLocalUpload, uploadImage } from "@/lib/api";
+import { isLocalCatalogPhoto, listCatalogPlaces, type CatalogPlace } from "@/lib/catalog";
+import { itemMetadata, type BoardItem } from "@/lib/board-types";
 import { createBoardItem, updateBoardItem } from "@/lib/boards";
+import { queryKeys, useMyBoards } from "@/lib/queries";
 
 export const ITEM_LABELS: Record<BoardItem["type"], string> = {
   PLACE: "Place",
@@ -122,6 +125,46 @@ function CatalogPicker({
   );
 }
 
+function SavedStopPicker({ boardId, onSelect }: { boardId: string; onSelect: (item: BoardItem) => void }) {
+  const [sourceId, setSourceId] = useState(boardId);
+  const [filter, setFilter] = useState("");
+  const boards = useMyBoards();
+  const source = useQuery({
+    queryKey: queryKeys.board(sourceId),
+    queryFn: () => fetchBoard(sourceId),
+  });
+  const name = boards.data?.find((board) => board.id === sourceId)?.title ?? "This board";
+  const items = source.data?.sections.flatMap((day) => day.items).filter((item) => (
+    MAP_TYPES.includes(item.type) && item.title.toLowerCase().includes(filter.trim().toLowerCase())
+  )) ?? [];
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-1">
+        <p className="text-sm font-semibold">Places from your boards</p>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="outline" className="max-w-44 truncate">{name}</Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">
+            <DropdownMenuRadioGroup value={sourceId} onValueChange={setSourceId}>
+              {boards.data?.map((board) => <DropdownMenuRadioItem key={board.id} value={board.id}>{board.title}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <Input aria-label="Filter saved stops" type="search" placeholder="Filter places in this board" value={filter} onChange={(event) => setFilter(event.target.value)} />
+      {source.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading board stops…</p> : null}
+      {source.isError ? <Button type="button" size="sm" variant="ghost" onClick={() => void source.refetch()}>Retry board stops</Button> : null}
+      {source.isSuccess && !items.length ? <p className="text-sm text-muted-foreground">No saved stops match.</p> : null}
+      <div className="max-h-52 overflow-y-auto">
+        {items.map((item) => (
+          <Button key={item.id} type="button" variant="ghost" size="sm" className="w-full justify-start" onClick={() => onSelect(item)}>
+            <MapPin aria-hidden /> <span className="truncate">{item.title}</span>
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function BoardItemForm({
   boardId,
   sectionId,
@@ -147,17 +190,37 @@ export function BoardItemForm({
   const [longitude, setLongitude] = useState(item?.lng?.toString() ?? "");
   const [image, setImage] = useState<File | null>(null);
   const [place, setPlace] = useState<CatalogPlace | null>(null);
+  const [savedStop, setSavedStop] = useState<BoardItem | null>(null);
+  const placeMeta = item ? itemMetadata(item, "PLACE_DETAILS") : null;
+  const [address, setAddress] = useState(placeMeta?.address ?? "");
+  const [tags, setTags] = useState(placeMeta?.tags.join(", ") ?? "");
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState("");
   const isPlace = MAP_TYPES.includes(type);
 
   function choosePlace(selected: CatalogPlace) {
     setPlace(selected);
+    setSavedStop(null);
     setTitle(selected.name);
     setDescription(selected.shortDescription ?? "");
     setLatitude(String(selected.latitude));
     setLongitude(String(selected.longitude));
+    setAddress(selected.formattedAddress ?? "");
+    setTags("");
   }
+
+  function reuseStop(stop: BoardItem) {
+    const details = itemMetadata(stop, "PLACE_DETAILS");
+    setPlace(null);
+    setSavedStop(stop);
+    setTitle(stop.title);
+    setDescription(stop.description ?? "");
+    setLatitude(stop.lat?.toString() ?? "");
+    setLongitude(stop.lng?.toString() ?? "");
+    setAddress(details?.address ?? "");
+    setTags(details?.tags.join(", ") ?? "");
+  }
+  const preview = place?.primaryImageUrl ?? savedStop?.imageUrl ?? item?.imageUrl;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -172,7 +235,7 @@ export function BoardItemForm({
     try {
       const imageUrl = image
         ? (await uploadImage(image)).url
-        : (place?.primaryImageUrl ?? item?.imageUrl ?? null);
+        : (preview ?? null);
       const values = {
         title: title.trim(),
         description: description.trim() || null,
@@ -183,9 +246,10 @@ export function BoardItemForm({
           ? {
               lat: latitude ? Number(latitude) : null,
               lng: longitude ? Number(longitude) : null,
-              placeId: place?.id ?? item?.placeId ?? null,
+              placeId: place?.id ?? savedStop?.placeId ?? item?.placeId ?? null,
               placeCategory:
-                place?.category.slug ?? item?.placeCategory ?? null,
+                place?.category.slug ?? savedStop?.placeCategory ?? item?.placeCategory ?? null,
+              metadata: boardPlaceMetadata(address, tags),
             }
           : {}),
         ...(isPlace || image || type === "IMAGE" ? { imageUrl } : {}),
@@ -235,7 +299,17 @@ export function BoardItemForm({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {isPlace && <CatalogPicker onSelect={choosePlace} />}
+      {isPlace ? (
+        <div className="grid gap-4 rounded-xl border p-3 sm:grid-cols-2">
+          <div className="min-w-0 space-y-3">
+            <CatalogPicker onSelect={choosePlace} />
+            {preview ? <div className="relative aspect-[3/2] overflow-hidden rounded-lg bg-muted">
+              <Image src={preview} alt={title} fill sizes="360px" className="object-cover" unoptimized={isLocalCatalogPhoto(preview) || isLocalUpload(preview)} />
+            </div> : null}
+          </div>
+          <SavedStopPicker boardId={boardId} onSelect={reuseStop} />
+        </div>
+      ) : null}
       <div className="space-y-2">
         <Label htmlFor="board-item-title">Name</Label>
         <Input
@@ -287,6 +361,14 @@ export function BoardItemForm({
       )}
       {isPlace && (
         <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2 space-y-2">
+            <Label htmlFor="board-item-address">Address</Label>
+            <Input id="board-item-address" value={address} maxLength={500} onChange={(event) => setAddress(event.target.value)} />
+          </div>
+          <div className="col-span-2 space-y-2">
+            <Label htmlFor="board-item-tags">Tags, separated by commas</Label>
+            <Input id="board-item-tags" value={tags} maxLength={240} onChange={(event) => setTags(event.target.value)} />
+          </div>
           <div className="min-w-0 space-y-2">
             <Label htmlFor="board-item-latitude">Latitude</Label>
             <Input

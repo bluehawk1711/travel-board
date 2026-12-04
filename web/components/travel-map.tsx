@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ExternalLink, LocateFixed, Map as MapIcon } from "lucide-react";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -17,6 +18,7 @@ import {
 
 const STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const SOURCE = "outcasts-places";
+const DRIVE = "outscout-drive";
 
 export interface TravelMapPoint {
   id: string;
@@ -34,6 +36,18 @@ export interface TravelMapBounds {
 }
 
 type Coordinates = { latitude: number; longitude: number };
+type DriveLine = [number, number][];
+
+function routeGeometry(line?: DriveLine) {
+  return {
+    type: "FeatureCollection" as const,
+    features: line ? [{
+      type: "Feature" as const,
+      geometry: { type: "LineString" as const, coordinates: line },
+      properties: {},
+    }] : [],
+  };
+}
 
 function geoJson(points: TravelMapPoint[]) {
   return {
@@ -73,26 +87,44 @@ function wrapLongitude(value: number) {
   return ((((value + 180) % 360) + 360) % 360) - 180;
 }
 
-function TravelMap({
+export function TravelMap({
   points,
   onSearchBounds,
   onPick,
+  driveLine,
+  focusedId,
+  onFocus,
+  workspace = false,
 }: {
   points: TravelMapPoint[];
   onSearchBounds?: (bounds: TravelMapBounds) => void;
   onPick?: (coordinates: Coordinates) => void;
+  driveLine?: DriveLine;
+  focusedId?: string | null;
+  onFocus?: (id: string) => void;
+  workspace?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const liveMap = useRef<MapLibreMap | null>(null);
   const pointsRef = useRef(points);
   const onPickRef = useRef(onPick);
+  const onFocusRef = useRef(onFocus);
+  const driveLineRef = useRef(driveLine);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = points.find((point) => point.id === selectedId);
+  const [selected, setSelected] = useState<string | null>(null);
+  const selectedId = focusedId === undefined ? selected : focusedId;
+  const selectedPoint = points.find((point) => point.id === selectedId);
 
   useEffect(() => {
     onPickRef.current = onPick;
-  }, [onPick]);
+    onFocusRef.current = onFocus;
+  }, [onPick, onFocus]);
+
+  useEffect(() => {
+    driveLineRef.current = driveLine;
+    const source = liveMap.current?.getSource<GeoJSONSource>(DRIVE);
+    if (source) void source.setData(routeGeometry(driveLine));
+  }, [driveLine]);
 
   useEffect(() => {
     pointsRef.current = points;
@@ -117,7 +149,7 @@ function TravelMap({
         );
         map = new maplibre.Map({
           container: container.current,
-          style: STYLE,
+          style: document.documentElement.classList.contains("dark") ? "https://tiles.openfreemap.org/styles/dark" : STYLE,
           center: [78, 23],
           zoom: 4,
           cooperativeGestures: true,
@@ -139,6 +171,17 @@ function TravelMap({
         current.once("load", () => {
           if (disposed) return;
           window.clearTimeout(timeout);
+          current.addSource(DRIVE, { type: "geojson", data: routeGeometry(driveLineRef.current) });
+          current.addLayer({
+            id: "drive-line-casing", source: DRIVE, type: "line",
+            paint: { "line-color": "#fff", "line-width": 8, "line-opacity": 0.9 },
+            layout: { "line-cap": "round", "line-join": "round" },
+          });
+          current.addLayer({
+            id: "drive-line", source: DRIVE, type: "line",
+            paint: { "line-color": "#27739f", "line-width": 5 },
+            layout: { "line-cap": "round", "line-join": "round" },
+          });
           current.addSource(SOURCE, {
             type: "geojson",
             data: geoJson(pointsRef.current),
@@ -184,7 +227,10 @@ function TravelMap({
           current.on("click", "place-points", (event) => {
             if (onPickRef.current) return;
             const id = event.features?.[0]?.properties?.id;
-            if (typeof id === "string") setSelectedId(id);
+            if (typeof id === "string") {
+              if (onFocusRef.current) onFocusRef.current(id);
+              else setSelected(id);
+            }
           });
           if (onPickRef.current) current.getCanvas().style.cursor = "crosshair";
           current.on("click", ({ lngLat }) => {
@@ -242,7 +288,10 @@ function TravelMap({
       12,
       8,
     ]);
-  }, [selectedId, state]);
+    if (focusedId && selectedPoint && workspace) {
+      map.easeTo({ center: [selectedPoint.longitude, selectedPoint.latitude], zoom: Math.max(map.getZoom(), 12), duration: 260 });
+    }
+  }, [focusedId, selectedId, selectedPoint, state, workspace]);
 
   function searchBounds() {
     const bounds = liveMap.current?.getBounds();
@@ -257,7 +306,7 @@ function TravelMap({
   }
 
   function select(point: TravelMapPoint) {
-    setSelectedId(point.id);
+    setSelected(point.id);
     liveMap.current?.jumpTo({
       center: [point.longitude, point.latitude],
       zoom: 12,
@@ -265,11 +314,11 @@ function TravelMap({
   }
 
   return (
-    <div className="space-y-3 px-4 pb-5">
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-muted">
+    <div className={cn("space-y-3 px-4 pb-5", workspace && "flex min-h-0 flex-col p-0")}>
+      <div className={cn("relative overflow-hidden rounded-2xl border border-border bg-muted", workspace && "min-h-64 flex-1")}>
         <div
           ref={container}
-          className="h-[42dvh] min-h-56 w-full"
+          className={cn("h-[42dvh] min-h-56 w-full", workspace && "absolute inset-0 h-full")}
           aria-label="Interactive travel map"
         />
         {state !== "ready" && (
@@ -306,15 +355,15 @@ function TravelMap({
           </Button>
         )}
       </div>
-      {selected && (
+      {selectedPoint && !workspace && (
         <div
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3"
           aria-live="polite"
         >
-          <p className="font-semibold">{selected.name}</p>
+          <p className="font-semibold">{selectedPoint.name}</p>
           <Button asChild variant="ghost" size="sm">
             <a
-              href={`https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`}
+              href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPoint.latitude},${selectedPoint.longitude}`}
               target="_blank"
               rel="noreferrer"
             >
@@ -323,7 +372,7 @@ function TravelMap({
           </Button>
         </div>
       )}
-      {!onPick && (
+      {!onPick && !workspace && (
         <ul aria-label="Places on map" className="max-h-40 overflow-y-auto">
           {points.map((point) => (
             <li

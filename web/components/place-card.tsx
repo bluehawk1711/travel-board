@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, MapPin } from "@/components/ui/brand-icons";
 import { Card, CardContent } from "@/components/ui/card";
-import type { CatalogPlace } from "@/lib/catalog";
+import { isLocalCatalogPhoto, type CatalogPlace } from "@/lib/catalog";
 
 export function PlaceCard({ place }: { place: CatalogPlace }) {
   return (
@@ -11,6 +11,7 @@ export function PlaceCard({ place }: { place: CatalogPlace }) {
         {place.primaryImageUrl ? (
           <Image
             src={place.primaryImageUrl}
+            unoptimized={isLocalCatalogPhoto(place.primaryImageUrl)}
             alt=""
             fill
             sizes="(min-width: 1024px) 32vw, (min-width: 640px) 50vw, 100vw"

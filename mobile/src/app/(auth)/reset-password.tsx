@@ -1,3 +1,4 @@
+import { ThemedInput } from '@/components/ui/themed-input';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -6,7 +7,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -82,7 +82,7 @@ export default function ResetPasswordScreen() {
             Set new password
           </ThemedText>
 
-          <TextInput
+          <ThemedInput
             style={inputStyle}
             placeholder="New password (min 8 characters)"
             placeholderTextColor={theme.textSecondary}
@@ -91,7 +91,7 @@ export default function ResetPasswordScreen() {
             value={password}
             onChangeText={setPassword}
           />
-          <TextInput
+          <ThemedInput
             style={inputStyle}
             placeholder="Confirm new password"
             placeholderTextColor={theme.textSecondary}

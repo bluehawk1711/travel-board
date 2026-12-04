@@ -1,3 +1,4 @@
+import { boardCoverPlaceholder } from '@/constants/board-cover';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { Image } from 'expo-image';
@@ -118,25 +119,14 @@ export function BoardCard({
           { backgroundColor: theme.backgroundElement, aspectRatio: board.aspectRatio ?? 4 / 5 },
         ]}
       >
-        {board.coverImageUrl ? (
-          <Image
-            source={{ uri: board.coverImageUrl }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            transition={200}
-          />
-        ) : (
-          <View style={styles.placeholder}>
-            <ThemedText
-              type="smallBold"
-              themeColor="textSecondary"
-              numberOfLines={3}
-              style={styles.placeholderText}
-            >
-              {board.destination ?? board.title}
-            </ThemedText>
-          </View>
-        )}
+        <Image
+          source={board.coverImageUrl ? { uri: board.coverImageUrl } : boardCoverPlaceholder}
+          placeholder={boardCoverPlaceholder}
+          placeholderContentFit="cover"
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={200}
+        />
 
         {/* Bottom scrim — stacked translucent bands stand in for a gradient
             (keeps the design's legibility without a gradient dependency). */}

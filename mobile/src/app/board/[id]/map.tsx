@@ -1,31 +1,31 @@
+import { LoadingSection } from '@/components/ui/loading-section';
+import { ThemedInput } from '@/components/ui/themed-input';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MapAttribution, MapTiles, mapType } from '@/components/map-tiles';
-import { MapFallback } from '@/components/map-fallback';
+import { PlaceMap } from '@/components/place-map';
+import { DriveSummary } from '@/components/board/drive-summary';
+import { Chip, PillButton } from '@/components/ui/pill-button';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useToastStore } from '@/lib/toast-store';
 import { api, ApiError } from '@/lib/api';
 import { track } from '@/lib/analytics';
-import { sectionDate } from '@/lib/board-display';
+import { sectionDate, sectionDateValue } from '@/lib/board-display';
 import type { BoardItem } from '@/lib/board-types';
 import type { PlaceResult } from '@/lib/types';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { boardPlaceMetadata, driveRevision, UI_MESSAGES } from '@travel-board/shared';
 import { queryKeys } from '@/lib/query-keys';
-import { canRenderNativeMap } from '@/lib/map-config';
 
 interface MappedItem extends BoardItem {
   lat: number;
@@ -37,14 +37,6 @@ interface LocatedItem {
   sectionIndex: number;
   sectionTitle: string;
 }
-
-/** Fallback region when a board has no located stop yet (Lisbon). */
-const DEFAULT_REGION = {
-  latitude: 38.7223,
-  longitude: -9.1393,
-  latitudeDelta: 0.2,
-  longitudeDelta: 0.2,
-};
 
 /**
  * Map of every item on the board that has Places coordinates.
@@ -58,7 +50,6 @@ export default function BoardMapScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { id, focus, day } = useLocalSearchParams<{ id: string; focus?: string; day?: string }>();
-  const mapRef = useRef<MapView>(null);
   const queryClient = useQueryClient();
   const showToast = useToastStore((s) => s.showToast);
 
@@ -69,11 +60,22 @@ export default function BoardMapScreen() {
   });
   const board = query.data;
   const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
+  const [chosenDayId, setChosenDayId] = useState<string>();
+  const [drivingOpen, setDrivingOpen] = useState(false);
+  const driveDay = board?.sections.find((section) => section.id === (chosenDayId ?? day)) ?? board?.sections[0];
+  const activeDayId = chosenDayId ?? day ?? (drivingOpen ? driveDay?.id : undefined);
+  const drive = useQuery({
+    queryKey: ['board', id, 'drive', driveDay?.id, driveRevision(driveDay?.items ?? [])],
+    queryFn: ({ signal }) => api.getBoardDrive(id, driveDay!.id, signal),
+    enabled: false,
+    retry: false,
+    gcTime: 10 * 60_000,
+  });
 
   const located: LocatedItem[] = useMemo(
     () =>
       query.data?.sections.flatMap((section, sectionIndex) =>
-        day && section.id !== day ? [] : section.items
+        activeDayId && section.id !== activeDayId ? [] : section.items
           .filter((item) => item.lat != null && item.lng != null)
           .map((item) => ({
             item: {
@@ -85,11 +87,18 @@ export default function BoardMapScreen() {
             sectionTitle: section.title,
           })),
       ) ?? [],
-    [query.data, day],
+    [query.data, activeDayId],
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(focus ?? null);
   const selected = located.find((row) => row.item.id === selectedId) ?? null;
+  const pins = useMemo(() => located.map(({ item }) => ({
+    placeId: item.id, name: item.title, lat: item.lat, lng: item.lng, rating: null, description: item.description,
+  })), [located]);
+  const first = pins[0];
+  const region = useMemo(() => first ? {
+    latitude: first.lat, longitude: first.lng, latitudeDelta: 0.2, longitudeDelta: 0.2,
+  } : null, [first]);
 
   // ── Place search (add a place to a day straight from the map) ──────────────
   const [searchText, setSearchText] = useState('');
@@ -134,8 +143,10 @@ export default function BoardMapScreen() {
         imageUrl: picked.catalogPlace?.primaryImageUrl ?? undefined,
         placeCategory: picked.catalogPlace?.category.name,
         placeId: picked.placeId,
+        metadata: boardPlaceMetadata(picked.formattedAddress ?? '', ''),
         lat: picked.location?.lat,
         lng: picked.location?.lng,
+        date: sectionDateValue(board.startDate, board.sections.findIndex((section) => section.id === sectionId)) ?? undefined,
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.board(board.id) });
       track('clickAddPlaceOnMap', { boardId: board.id, sectionId });
@@ -153,73 +164,24 @@ export default function BoardMapScreen() {
     }
   };
 
-  // Center on the stop the caller asked for (it arrives after the board loads).
-  // `selectedId` already starts as `focus`, so this effect only moves the map.
-  useEffect(() => {
-    if (!focus) return;
-    const target = located.find((row) => row.item.id === focus);
-    if (!target) return;
-    mapRef.current?.animateToRegion(
-      {
-        latitude: target.item.lat,
-        longitude: target.item.lng,
-        latitudeDelta: 0.06,
-        longitudeDelta: 0.06,
-      },
-      350,
-    );
-  }, [focus, located]);
-
   if (query.isLoading) {
     return (
       <SafeAreaView style={styles.center}>
-        <ActivityIndicator color={theme.textSecondary} />
+        <LoadingSection for="map" />
       </SafeAreaView>
     );
   }
 
-  const first = located[0]?.item;
   const date = selected
     ? sectionDate(query.data?.startDate ?? null, selected.sectionIndex)
     : null;
-  const days = board?.sections ?? [];
+  const days = (board?.sections ?? [])
+    .map((section, index) => ({ section, index }))
+    .filter(({ section }) => !activeDayId || section.id === activeDayId);
 
   return (
     <View style={styles.screen}>
-      {canRenderNativeMap ? <MapView
-        ref={mapRef}
-        style={StyleSheet.absoluteFill}
-        mapType={mapType}
-        initialRegion={
-          first
-            ? {
-                latitude: first.lat,
-                longitude: first.lng,
-                latitudeDelta: 0.2,
-                longitudeDelta: 0.2,
-              }
-            : DEFAULT_REGION
-        }
-      >
-        <MapTiles />
-        {located.map(({ item }) => (
-          <Marker
-            key={item.id}
-            coordinate={{ latitude: item.lat, longitude: item.lng }}
-            title={item.title}
-            description={item.description ?? undefined}
-            pinColor={item.id === selectedId ? theme.primary : undefined}
-            onPress={() => setSelectedId(item.id)}
-          />
-        ))}
-      </MapView> : (
-        <MapFallback
-          items={located.map(({ item }) => ({ id: item.id, title: item.title, subtitle: item.description }))}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-        />
-      )}
-      {canRenderNativeMap ? <MapAttribution /> : null}
+      <PlaceMap places={pins} selectedId={selectedId} region={region} onSelect={setSelectedId} fitPlaces driveLine={drivingOpen && drive.data?.status === 'ready' ? drive.data.coordinates : undefined} />
 
       <SafeAreaView style={styles.overlay} pointerEvents="box-none">
         <View style={styles.topRow}>
@@ -234,10 +196,22 @@ export default function BoardMapScreen() {
               {UI_MESSAGES.BOARDS.MAP_PLACE_COUNT(located.length)}
             </ThemedText>
           </View>
+          {driveDay ? <PillButton compact variant="secondary" label={drivingOpen ? 'Hide drive' : 'Drive'} onPress={() => { setSelectedId(null); setDrivingOpen((open) => !open); }} /> : null}
         </View>
+        {drivingOpen && driveDay ? (
+          <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.driveDays}>
+              {board?.sections.map((section) => <Chip key={section.id} label={section.title} active={section.id === driveDay.id} onPress={() => { setSelectedId(null); setChosenDayId(section.id); }} />)}
+            </ScrollView>
+            <DriveSummary boardId={id} day={driveDay} drive={drive.data} busy={drive.isFetching} error={drive.error?.message ?? null} onCalculate={() => void drive.refetch()} onSelect={setSelectedId} onOpenPlace={(place) => {
+              const visitDate = sectionDateValue(board?.startDate ?? null, board?.sections.findIndex((section) => section.id === driveDay.id) ?? -1);
+              router.push({ pathname: '/catalog', params: { place, ...(visitDate ? { date: visitDate } : {}) } });
+            }} />
+          </>
+        ) : null}
 
         {/* Place search — editors can add a new place to a day from here. */}
-        {canEdit ? (
+        {canEdit && !drivingOpen ? (
           <View
             style={[
               styles.searchCard,
@@ -249,7 +223,7 @@ export default function BoardMapScreen() {
             ]}
           >
             <View style={styles.searchRow}>
-              <TextInput
+              <ThemedInput
                 style={[
                   styles.searchInput,
                   {
@@ -386,7 +360,7 @@ export default function BoardMapScreen() {
       ) : null}
 
       {/* Day picker for the place that was just searched. */}
-      {picked ? (
+      {picked && !drivingOpen ? (
         <SafeAreaView style={styles.sheetWrap} edges={['bottom']} pointerEvents="box-none">
           <View
             style={[
@@ -426,7 +400,7 @@ export default function BoardMapScreen() {
               </ThemedText>
             ) : (
               <ScrollView style={styles.days} keyboardShouldPersistTaps="handled">
-                {days.map((day, index) => (
+                {days.map(({ section: day, index }) => (
                   <Pressable
                     key={day.id}
                     onPress={() => void addToDay(day.id)}
@@ -473,6 +447,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  driveDays: { gap: Spacing.two, alignItems: 'center' },
   backBtn: {
     borderRadius: Spacing.three,
     paddingHorizontal: Spacing.three,

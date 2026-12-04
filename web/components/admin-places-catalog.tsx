@@ -170,6 +170,8 @@ const fieldsByResource: Record<Resource, Field[]> = {
     description,
     { name: "formattedAddress", label: "Address", maxLength: 500 },
     { name: "searchAliases", label: "Search aliases", maxLength: 600 },
+    { name: "tags", label: "Tags (comma separated)", maxLength: 300 },
+    { name: "openingHours", label: "Verified opening hours (local time)", maxLength: 600 },
     featured,
     { name: "published", label: "Published", boolean: true },
   ],

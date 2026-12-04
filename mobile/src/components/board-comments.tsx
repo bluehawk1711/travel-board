@@ -1,3 +1,4 @@
+import { ThemedInput } from '@/components/ui/themed-input';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useCallback, useMemo, useState } from 'react';
@@ -5,7 +6,6 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { queryKeys } from '@/lib/query-keys';
@@ -126,7 +126,7 @@ export function BoardComments({ boardId }: { boardId: string }) {
       </ThemedText>
 
       <View style={styles.composer}>
-        <TextInput
+        <ThemedInput
           style={[
             styles.input,
             {

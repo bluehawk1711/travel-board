@@ -1,4 +1,5 @@
-import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
+import { Platform, StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
+import { isLoaded } from 'expo-font';
 
 import { Fonts, ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -10,20 +11,23 @@ export type ThemedTextProps = TextProps & {
 
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
+  const variant = styles[type];
+  const typography = StyleSheet.flatten<TextStyle>([variant, style]);
+  const weight = typography?.fontWeight === 'bold' ? 700 : Number(typography?.fontWeight ?? 400);
+  const family =
+    weight >= 800 ? 'PlusJakartaSans_800ExtraBold' :
+    weight >= 700 ? 'PlusJakartaSans_700Bold' :
+    weight >= 600 ? 'PlusJakartaSans_600SemiBold' :
+    weight >= 500 ? 'PlusJakartaSans_500Medium' : Fonts.sans;
 
   return (
     <Text
       style={[
         { color: theme[themeColor ?? 'text'] },
-        type === 'default' && styles.default,
-        type === 'title' && styles.title,
-        type === 'small' && styles.small,
-        type === 'smallBold' && styles.smallBold,
-        type === 'subtitle' && styles.subtitle,
-        type === 'link' && styles.link,
-        type === 'linkPrimary' && [styles.linkPrimary, { color: theme.primary }],
-        type === 'code' && styles.code,
+        variant,
+        type === 'linkPrimary' && { color: theme.primary },
         style,
+        !typography?.fontFamily && isLoaded(family) && { fontFamily: family, fontWeight: 'normal' },
       ]}
       {...rest}
     />

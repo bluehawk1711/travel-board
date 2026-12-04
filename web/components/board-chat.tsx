@@ -164,7 +164,6 @@ export function BoardChat({ board, onClose }: BoardChatProps) {
       conversationId: string,
       body: string,
       clientId: string,
-      image?: File,
     ) => {
       setSending(true);
       setError(null);
@@ -173,7 +172,6 @@ export function BoardChat({ board, onClose }: BoardChatProps) {
           conversationId,
           body,
           clientId,
-          image,
         );
         setMessages((previous) => mergeChatMessages(previous, [message]));
         return true;
@@ -261,7 +259,7 @@ export function BoardChat({ board, onClose }: BoardChatProps) {
               selectedChat={view}
               sending={sending}
               onSendMessage={handleSend}
-              allowImages
+
             />
           </div>
         </>

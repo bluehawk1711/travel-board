@@ -1,10 +1,11 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { Image } from 'expo-image';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { useQuery } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
@@ -143,7 +144,7 @@ export default function UserProfileScreen() {
     enabled: Boolean(id) && tab === 'following',
   });
 
-  const profile = profileQuery.data?.user;
+  const profile = profileQuery.data;
 
   const handleFollow = async () => {
     if (!profile) return;
@@ -177,7 +178,7 @@ export default function UserProfileScreen() {
   const header = profile ? (
     <ProfileHeader
       profile={profile}
-      cover={boardsQuery.data?.items.find((item) => item.coverImageUrl)?.coverImageUrl}
+      cover={profile.bannerUrl ?? boardsQuery.data?.items.find((item) => item.coverImageUrl)?.coverImageUrl}
       tab={tab}
       onTab={setTab}
       onFollow={() => void handleFollow()}
@@ -198,7 +199,7 @@ export default function UserProfileScreen() {
 
       {profileQuery.isLoading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={theme.textSecondary} />
+          <LoadingSection for="profile" />
         </View>
       ) : notFound ? (
         <View style={styles.center}>

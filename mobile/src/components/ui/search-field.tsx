@@ -1,5 +1,6 @@
+import { ThemedInput } from '@/components/ui/themed-input';
 import { Ionicons } from '@/components/ui/brand-icons';
-import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { StyleSheet, type TextInputProps, View } from 'react-native';
 
 import { IconButton } from '@/components/ui/icon-button';
 import { Spacing } from '@/constants/theme';
@@ -26,7 +27,7 @@ export function SearchField({
   return (
     <View style={[styles.field, { backgroundColor: theme.chatMuted }]}>
       <Ionicons name="search-outline" size={20} color={theme.textSecondary} />
-      <TextInput
+      <ThemedInput
         accessibilityLabel={placeholder}
         placeholder={placeholder}
         placeholderTextColor={theme.textSecondary}

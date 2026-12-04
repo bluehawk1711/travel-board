@@ -9,7 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { useTheme } from '@/hooks/use-theme';
+import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 
 /**
  * Liquid Glass primitives.
@@ -58,6 +58,7 @@ export function GlassSurface({
   interactive = true,
 }: GlassSurfaceProps) {
   const theme = useTheme();
+  const scheme = useResolvedScheme();
   const glass = useGlassAvailable();
 
   if (glass) {
@@ -65,7 +66,7 @@ export function GlassSurface({
       <GlassView
         style={[{ borderRadius: radius }, style]}
         glassEffectStyle={variant}
-        tintColor={tint ?? 'rgba(255,255,255,0.14)'}
+        tintColor={tint ?? `${theme.surfaceCard}33`}
         isInteractive={interactive}
       >
         {children}
@@ -77,10 +78,12 @@ export function GlassSurface({
     <View style={[{ borderRadius: radius, overflow: 'hidden' }, style]}>
       <BlurView
         intensity={intensity}
-        tint={Platform.OS === 'android' ? 'light' : 'default'}
+        tint={scheme}
+        pointerEvents="none"
         style={StyleSheet.absoluteFill}
       />
       <View
+        pointerEvents="none"
         style={[
           StyleSheet.absoluteFill,
           { backgroundColor: tint ?? `${theme.surfaceCard}CC`, borderRadius: radius },

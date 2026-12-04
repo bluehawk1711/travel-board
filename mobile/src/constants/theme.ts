@@ -1,11 +1,4 @@
-/**
- * Outscout design tokens (see `docs/BRAND_IDENTITY.md`).
- *
- * Charcoal ink, Sage for nature/success, Sand surfaces and Terracotta accents
- * on a warm parchment canvas. Every value here is derived from
- * `THEME.colors` in `@travel-board/shared`, so the web app and admin panel
- * stay in lockstep.
- */
+/** Mobile palette and sizing tokens shared by app surfaces. */
 
 import '@/global.css';
 
@@ -22,88 +15,84 @@ function color<K extends keyof typeof THEME.colors>(
 
 export const Colors = {
   light: {
-    text: color('foreground', 'light'),
-    background: color('background', 'light'),
-    backgroundElement: color('secondary', 'light'),
-    backgroundSelected: color('border', 'light'),
-    textSecondary: color('mutedForeground', 'light'),
-    surfaceCard: color('surface', 'light'),
-    primary: color('primary', 'light'),
-    primaryDark: color('primaryDark', 'light'),
-    primaryContainer: color('primaryContainer', 'light'),
-    onPrimary: color('primaryForeground', 'light'),
-    tertiary: color('success', 'light'),
-    tertiaryLight: color('successContainer', 'light'),
+    text: '#18191B',
+    background: '#FFFFFF',
+    backgroundElement: '#F3F4F5',
+    backgroundSelected: '#E4E6EA',
+    textSecondary: '#535861',
+    surfaceCard: '#FFFFFF',
+    primary: '#212327',
+    primaryDark: '#30343B',
+    primaryContainer: '#EBEDF1',
+    onPrimary: '#FFFFFF',
+    tertiary: '#256347',
+    tertiaryLight: '#E7F3EC',
     /** Bookmark saves, ratings, editor picks (golden hour). */
-    golden: color('golden', 'light'),
+    golden: '#805C16',
     /** Maps, transit, AI accents, info toasts/badges (ocean cyan). */
-    info: color('info', 'light'),
+    info: '#2E5F8E',
     /** Text/icons composited over photography. */
     onImage: color('onImage', 'light'),
-    borderSubtle: color('border', 'light'),
+    borderSubtle: '#DCE0E5',
     scrim: color('scrim', 'light'),
     overlay: 'rgba(25, 23, 22, 0.45)',
-    danger: color('destructive', 'light'),
-    chatAccent: color('chatAccent', 'light'),
-    chatOnAccent: color('chatOnAccent', 'light'),
-    chatBackground: color('chatBackground', 'light'),
-    chatSurface: color('chatSurface', 'light'),
-    chatMuted: color('chatMuted', 'light'),
-    chatOutgoing: color('chatOutgoing', 'light'),
-    chatBorder: color('chatBorder', 'light'),
+    danger: '#A8232C',
+    chatAccent: '#212327',
+    chatOnAccent: '#FFFFFF',
+    chatBackground: '#FFFFFF',
+    chatSurface: '#F3F4F5',
+    chatMuted: '#535861',
+    chatOutgoing: '#E8EDF4',
+    chatBorder: '#DCE0E5',
   },
   dark: {
-    text: color('foreground', 'dark'),
-    background: color('background', 'dark'),
-    backgroundElement: color('secondary', 'dark'),
-    backgroundSelected: color('border', 'dark'),
-    textSecondary: color('mutedForeground', 'dark'),
-    surfaceCard: color('surface', 'dark'),
-    primary: color('primary', 'dark'),
-    primaryDark: color('primaryDark', 'dark'),
-    primaryContainer: color('primaryContainer', 'dark'),
-    onPrimary: color('primaryForeground', 'dark'),
-    tertiary: color('success', 'dark'),
-    tertiaryLight: color('successContainer', 'dark'),
-    golden: color('golden', 'dark'),
-    info: color('info', 'dark'),
+    text: '#F5F6F8',
+    background: '#121315',
+    backgroundElement: '#222429',
+    backgroundSelected: '#353841',
+    textSecondary: '#B7BCC7',
+    surfaceCard: '#1B1D21',
+    primary: '#EBEDF2',
+    primaryDark: '#F2F4F7',
+    primaryContainer: '#30343D',
+    onPrimary: '#18191C',
+    tertiary: '#86D4A8',
+    tertiaryLight: '#24392E',
+    golden: '#F3C86D',
+    info: '#9CC8F2',
     onImage: color('onImage', 'dark'),
-    borderSubtle: color('border', 'dark'),
+    borderSubtle: '#393D47',
     scrim: color('scrim', 'dark'),
     overlay: 'rgba(0, 0, 0, 0.5)',
-    danger: color('destructive', 'dark'),
-    chatAccent: color('chatAccent', 'dark'),
-    chatOnAccent: color('chatOnAccent', 'dark'),
-    chatBackground: color('chatBackground', 'dark'),
-    chatSurface: color('chatSurface', 'dark'),
-    chatMuted: color('chatMuted', 'dark'),
-    chatOutgoing: color('chatOutgoing', 'dark'),
-    chatBorder: color('chatBorder', 'dark'),
+    danger: '#FFA3A6',
+    chatAccent: '#EBEDF2',
+    chatOnAccent: '#18191C',
+    chatBackground: '#121315',
+    chatSurface: '#222429',
+    chatMuted: '#B7BCC7',
+    chatOutgoing: '#303946',
+    chatBorder: '#393D47',
   },
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 // ── Fonts ────────────────────────────────────────────────────────────────
-// Platform-specific font family selection. The shared `THEME.fonts.sans` is
-// "Plus Jakarta Sans", but on iOS that maps to the system-ui family which
-// includes the bundled San Francisco; we keep the same visual weight.
-
 export const Fonts = Platform.select({
   ios: {
-    sans: 'system-ui',
+    sans: 'PlusJakartaSans_400Regular',
     serif: 'ui-serif',
     rounded: 'ui-rounded',
     mono: 'ui-monospace',
   },
   default: {
-    sans: 'normal',
+    sans: 'PlusJakartaSans_400Regular',
     serif: 'serif',
     rounded: 'normal',
     mono: 'monospace',
   },
   web: {
-    sans: 'var(--font-display)',
+    sans: 'PlusJakartaSans_400Regular',
     serif: 'var(--font-serif)',
     rounded: 'var(--font-rounded)',
     mono: 'var(--font-mono)',
@@ -143,25 +132,25 @@ export const Radius = {
 
 export const Shadows = (() => {
   const card = {
-    shadowColor: THEME.shadowColors.card,
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.06,
     shadowRadius: 24,
     elevation: 3,
   };
   const nav = {
-    shadowColor: THEME.shadowColors.nav,
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.12,
     shadowRadius: 36,
     elevation: 8,
   };
   const fab = {
-    shadowColor: THEME.shadowColors.fab,
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.42,
+    shadowOpacity: 0.12,
     shadowRadius: 24,
-    elevation: 10,
+    elevation: 4,
   };
   return { card, nav, fab };
 })();

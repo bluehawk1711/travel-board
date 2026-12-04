@@ -1,3 +1,4 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
@@ -65,6 +66,8 @@ function notificationSentence(item: NotificationItem): string {
         : `${name} saved something of yours`;
     case 'NEW_CHAT_MESSAGE':
       return excerpt ?? 'You have a new message';
+    case 'TRIP_REMINDER':
+      return boardTitle ? `${boardTitle} is coming up` : 'Your trip is coming up';
     case 'MENTION':
     default:
       return `${name} mentioned you`;
@@ -82,6 +85,7 @@ function notificationRoute(item: NotificationItem): Href | null {
     case 'NEW_COMMENT':
     case 'NEW_LIKE':
     case 'NEW_SAVE':
+    case 'TRIP_REMINDER':
       return item.targetId ? `/board/${item.targetId}` : null;
     default:
       return null;
@@ -184,7 +188,7 @@ export default function NotificationsScreen() {
         )}
         contentContainerStyle={styles.listContent}
         ListEmptyComponent={
-          query.isLoading ? null : (
+          query.isLoading ? <LoadingSection for="notifications" /> : (
             <ThemedText themeColor="textSecondary" style={styles.emptyText}>
               {UI_MESSAGES.NOTIFICATIONS.EMPTY}
             </ThemedText>

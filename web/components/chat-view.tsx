@@ -475,7 +475,6 @@ export function ChatView({
       conversationId: string,
       body: string,
       clientId: string,
-      image?: File,
     ) => {
       setSending(true);
       setError(null);
@@ -484,7 +483,6 @@ export function ChatView({
           conversationId,
           body,
           clientId,
-          image,
         );
         if (activeIdRef.current === conversationId) {
           setMessages((previous) => mergeChatMessages(previous, [message]));
@@ -798,7 +796,7 @@ export function ChatView({
                     selectedChat={view}
                     sending={sending}
                     onSendMessage={handleSend}
-                    allowImages
+
                     onTyping={() => emitTyping()}
                   />
                 </div>

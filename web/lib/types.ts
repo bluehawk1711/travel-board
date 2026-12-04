@@ -36,6 +36,7 @@ export interface AuthUser {
   email: string;
   name: string;
   avatarUrl: string | null;
+  bannerUrl?: string | null;
   bio: string | null;
 }
 
@@ -53,6 +54,7 @@ export interface PublicProfile {
   id: string;
   name: string;
   avatarUrl: string | null;
+  bannerUrl?: string | null;
   bio: string | null;
   createdAt: string;
   followerCount: number;
@@ -101,6 +103,7 @@ export type NotificationType =
   | 'NEW_LIKE'
   | 'NEW_SAVE'
   | 'NEW_CHAT_MESSAGE'
+  | 'TRIP_REMINDER'
   | 'MENTION';
 
 export interface NotificationItem {

@@ -1,8 +1,9 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import type { Region } from 'react-native-maps';
+import { DEFAULT_MAP_REGION, type MapRegion as Region } from '@/lib/map-config';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -44,12 +45,7 @@ const CATEGORY_Q = {
 type Category = keyof typeof CATEGORY_Q;
 
 /** Used until the device fix resolves (or permission is denied). */
-const DEFAULT_REGION: Region = {
-  latitude: 35.6595,
-  longitude: 139.7005,
-  latitudeDelta: 0.12,
-  longitudeDelta: 0.12,
-};
+const DEFAULT_REGION = DEFAULT_MAP_REGION;
 
 const SEARCH_RADIUS_M = 20_000;
 
@@ -472,10 +468,7 @@ export default function ExploreScreen() {
           {/* Loading / error / empty states */}
           {isLoading ? (
             <View style={styles.stateBlock}>
-              <ActivityIndicator color={theme.primary} />
-              <ThemedText type="small" themeColor="textSecondary">
-                {region ? 'Finding places near you…' : 'Getting your location…'}
-              </ThemedText>
+              <LoadingSection for="places" />
             </View>
           ) : placesQuery.isError && results.length === 0 ? (
             <View style={styles.stateBlock}>

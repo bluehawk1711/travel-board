@@ -58,7 +58,7 @@ export function StopCard({
   const [pressing, setPressing] = useState(false);
   const meta = TYPE_META[item.type] ?? TYPE_META.PLACE;
   const tone = typeTone(item.type, theme);
-  const time = formatClock(item.startTime) ?? formatTime(item.date);
+  const time = formatClock(item.startTime) ?? (item.date?.includes('T') ? formatTime(item.date) : null);
   const hasCoords = item.lat != null && item.lng != null;
   const reservation = itemMetadata(item, 'RESERVATION');
   const expense = itemMetadata(item, 'EXPENSE');

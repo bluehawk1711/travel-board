@@ -1,10 +1,10 @@
-import { THEME } from '@travel-board/shared';
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, Keyframe } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 
 const DURATION = 600;
 
@@ -13,9 +13,17 @@ const DURATION = 600;
  * (matching the expo-splash-screen plugin config in app.json) while the JS
  * runtime boots, then dissolves into the app.
  */
-export function AnimatedSplashOverlay() {
+export function AnimatedSplashOverlay({ ready }: { ready: boolean }) {
+  const theme = useTheme();
+  const scheme = useResolvedScheme();
+  const [laidOut, setLaidOut] = useState(false);
   const [animate, setAnimate] = useState(false);
   const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    if (!ready || !laidOut) return;
+    void SplashScreen.hideAsync().finally(() => setAnimate(true));
+  }, [ready, laidOut]);
 
   if (!visible) return null;
 
@@ -38,7 +46,8 @@ export function AnimatedSplashOverlay() {
     },
   });
 
-  const image = <Image style={styles.image} source={require('@/assets/brand/symbol-dark.png')} />;
+  const image = <Image style={styles.image} source={scheme === 'dark' ? require('@/assets/brand/splash-icon-dark.png') : require('@/assets/brand/splash-icon.png')} />;
+  const background = { backgroundColor: theme.background };
 
   return animate ? (
     <Animated.View
@@ -48,17 +57,13 @@ export function AnimatedSplashOverlay() {
           scheduleOnRN(setVisible, false);
         }
       })}
-      style={styles.splashOverlay}>
+      style={[styles.splashOverlay, background]}>
       {image}
     </Animated.View>
   ) : (
     <View
-      onLayout={() => {
-        SplashScreen.hideAsync().finally(() => {
-          setAnimate(true);
-        });
-      }}
-      style={styles.splashOverlay}>
+      onLayout={() => setLaidOut(true)}
+      style={[styles.splashOverlay, background]}>
       {image}
     </View>
   );
@@ -71,7 +76,6 @@ const styles = StyleSheet.create({
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: THEME.colors.background.light,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,

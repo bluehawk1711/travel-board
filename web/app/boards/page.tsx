@@ -18,21 +18,13 @@ function MyBoardCard({ board }: { board: MyBoard }) {
       className="group block break-inside-avoid rounded-2xl"
     >
       <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl bg-zinc-200 dark:bg-zinc-800">
-        {board.coverImageUrl ? (
           <Image
-            src={board.coverImageUrl}
-            alt={board.title}
+            src={board.coverImageUrl ?? "/board-cover.webp"}
+            alt={board.coverImageUrl ? board.title : ""}
             fill
             sizes="(max-width: 640px) 50vw, 25vw"
             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
-        ) : (
-          <div className="flex h-full w-full items-end bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 p-3">
-            <span className="truncate text-lg font-semibold text-white drop-shadow">
-              {board.destination ?? board.title}
-            </span>
-          </div>
-        )}
         {board.visibility === "PRIVATE" && (
           <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">
             Private

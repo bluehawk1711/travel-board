@@ -202,24 +202,30 @@ export function dayLabel(index: number): string {
 /** "8 Days · Oct 5–12" from the board's start/end dates. */
 export function formatRange(startISO: string | null, endISO: string | null): string | null {
   if (!startISO || !endISO) return null;
-  const start = new Date(startISO);
-  const end = new Date(endISO);
+  const start = new Date(startISO.slice(0, 10));
+  const end = new Date(endISO.slice(0, 10));
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
   const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
   if (days <= 0) return null;
-  const sameMonth = start.getMonth() === end.getMonth();
+  const sameMonth = start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth();
   const range = sameMonth
-    ? `${MONTHS[start.getMonth()]} ${start.getDate()}–${end.getDate()}`
-    : `${MONTHS[start.getMonth()]} ${start.getDate()} – ${MONTHS[end.getMonth()]} ${end.getDate()}`;
+    ? `${MONTHS[start.getUTCMonth()]} ${start.getUTCDate()}–${end.getUTCDate()}`
+    : `${MONTHS[start.getUTCMonth()]} ${start.getUTCDate()} – ${MONTHS[end.getUTCMonth()]} ${end.getUTCDate()}`;
   return `${days} Days · ${range}`;
 }
 
-export function sectionDate(startDateISO: string | null, index: number): string | null {
-  if (!startDateISO) return null;
-  const start = new Date(startDateISO);
+export function sectionDateValue(startDateISO: string | null, index: number): string | null {
+  if (!startDateISO || index < 0) return null;
+  const start = new Date(startDateISO.slice(0, 10));
   if (Number.isNaN(start.getTime())) return null;
-  const d = new Date(start.getTime() + index * 86_400_000);
-  return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return new Date(start.getTime() + index * 86_400_000).toISOString().slice(0, 10);
+}
+
+export function sectionDate(startDateISO: string | null, index: number): string | null {
+  const value = sectionDateValue(startDateISO, index);
+  if (!value) return null;
+  const date = new Date(value);
+  return `${WEEKDAYS[date.getUTCDay()]}, ${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
 }
 
 export function mapsUrl(lat: number, lng: number): string {

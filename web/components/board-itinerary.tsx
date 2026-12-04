@@ -218,14 +218,16 @@ function ItemRow({
 
 function SectionTitleForm({
   initialTitle,
+  suggestedTitle,
   pending,
   onSubmit,
 }: {
   initialTitle?: string;
+  suggestedTitle?: string;
   pending: boolean;
   onSubmit: (title: string) => void;
 }) {
-  const [title, setTitle] = useState(initialTitle ?? "");
+  const [title, setTitle] = useState(initialTitle ?? suggestedTitle ?? "");
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (title.trim() && !pending) onSubmit(title.trim());
@@ -599,7 +601,7 @@ export function BoardItinerary({
           if (!isOpen && !mutate.isPending && !itemSaving) open(null);
         }}
       >
-        <SheetContent className="w-[min(100%,28rem)] gap-0 overflow-y-auto sm:max-w-md">
+        <SheetContent className={panel?.kind === "item" ? "w-full gap-0 overflow-y-auto sm:max-w-3xl" : "w-[min(100%,28rem)] gap-0 overflow-y-auto sm:max-w-md"}>
           {panel?.kind === "section" && (
             <>
               <SheetHeader>
@@ -614,6 +616,7 @@ export function BoardItinerary({
                 key={panel.section?.id ?? "new"}
                 pending={mutate.isPending}
                 initialTitle={panel.section?.title}
+                suggestedTitle={board.boardType === "ITINERARY" ? `Day ${orderedSections.length + 1}` : undefined}
                 onSubmit={(title) =>
                   mutate.mutate(async () => {
                     if (panel.section) {

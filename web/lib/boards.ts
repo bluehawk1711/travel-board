@@ -1,5 +1,16 @@
 import { authFetch } from "./api";
 import type { BoardDetail, BoardItem, BoardSection } from "./board-types";
+import type { BoardDrive, DrivePlaces, TripCoverCredit } from "@travel-board/shared";
+
+export function fetchBoardDrive(boardId: string, dayId: string, signal?: AbortSignal) {
+  return authFetch<BoardDrive>(`/boards/${boardId}/sections/${dayId}/drive`, { signal });
+}
+
+export function fetchDrivePlaces(boardId: string, dayId: string, radiusKm: number, q: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ radiusKm: String(radiusKm) });
+  if (q) params.set("q", q);
+  return authFetch<DrivePlaces>(`/boards/${boardId}/sections/${dayId}/drive/places?${params}`, { signal });
+}
 
 /**
  * Board-level API client for the web app.
@@ -37,13 +48,18 @@ export interface MyBoard {
 
 export interface CreateBoardPayload {
   title: string;
+  dayCount?: number;
+  currency?: string;
+  reminderDays?: number | null;
+  memberIds?: string[];
+  coverCredit?: TripCoverCredit | null;
   description?: string;
   destination?: string;
   boardType?: "ITINERARY" | "FREEFORM";
   categoryId?: string | null;
   visibility?: "PUBLIC" | "PRIVATE";
-  startDate?: string;
-  endDate?: string;
+  startDate?: string | null;
+  endDate?: string | null;
   coverImageUrl?: string;
   /** Only sent when editing: archive (true) or restore (false). */
   archived?: boolean;
@@ -87,7 +103,7 @@ export function updateBoard(
 
 type ItemFields = Partial<Pick<BoardItem,
   "description" | "imageUrl" | "url" | "placeId" | "placeCategory" |
-  "lat" | "lng" | "date" | "startTime" | "position" | "canvasX" | "canvasY"
+  "lat" | "lng" | "date" | "startTime" | "position" | "canvasX" | "canvasY" | "metadata"
 >> & { title: string };
 
 function write<T>(path: string, method: "POST" | "PATCH" | "DELETE", data?: object) {

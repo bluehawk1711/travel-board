@@ -1,8 +1,9 @@
+import { ThemedInput } from '@/components/ui/themed-input';
 import { BottomSheet, Host, RNHostView } from '@expo/ui';
 import { useMutation } from '@tanstack/react-query';
 import { REPORT_REASONS, UI_MESSAGES, type ReportReason } from '@travel-board/shared';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -44,7 +45,7 @@ export function BoardReportSheet({ boardId, onClose }: { boardId: string; onClos
                   <Chip key={value} label={label} active={value === reason} disabled={report.isPending} onPress={() => setReason(value)} />
                 ))}
               </View>
-              <TextInput
+              <ThemedInput
                 accessibilityLabel={messages.DETAILS}
                 placeholder={messages.DETAILS}
                 placeholderTextColor={theme.textSecondary}

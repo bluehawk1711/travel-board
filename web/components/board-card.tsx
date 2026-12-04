@@ -21,28 +21,16 @@ function ownerInitials(name?: string | null): string {
     .join("");
 }
 
-function CoverPlaceholder({ label }: { label: string }) {
-  return (
-    <div className="flex h-full w-full items-end bg-sunset-gradient p-3">
-      <span className="truncate text-lg font-bold text-white drop-shadow">
-        {label}
-      </span>
-    </div>
-  );
-}
-
 export function BoardCard({ board, index }: { board: FeedItem; index: number }) {
   const aspect = COVER_ASPECTS[index % COVER_ASPECTS.length];
-  const cover = board.coverImageUrl ? (
+  const cover = (
     <Image
-      src={board.coverImageUrl}
-      alt={board.title}
+      src={board.coverImageUrl ?? "/board-cover.webp"}
+      alt={board.coverImageUrl ? board.title : ""}
       fill
       sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
       className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
     />
-  ) : (
-    <CoverPlaceholder label={board.destination ?? board.title} />
   );
 
   return (
@@ -55,7 +43,7 @@ export function BoardCard({ board, index }: { board: FeedItem; index: number }) 
           {cover}
 
           {/* Bottom scrim keeps the overlay label legible over any photo. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-foreground/85 via-foreground/35 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
 
           {board.category ? (
             <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/45 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-md">

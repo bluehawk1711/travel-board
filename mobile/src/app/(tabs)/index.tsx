@@ -1,3 +1,4 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { BottomSheet, Host, RNHostView } from '@expo/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
@@ -79,7 +80,7 @@ export default function HomeScreen() {
         )}
         ListEmptyComponent={places.isError
           ? <PillButton variant="ghost" label="Retry places" onPress={() => void places.refetch()} />
-          : <ThemedText themeColor="textSecondary">{places.isPending ? 'Finding places?' : 'No places match this filter.'}</ThemedText>}
+          : places.isPending ? <LoadingSection for="places" /> : <ThemedText themeColor="textSecondary">No places match this filter.</ThemedText>}
       />
       {filtersOpen ? (
         <Host matchContents>

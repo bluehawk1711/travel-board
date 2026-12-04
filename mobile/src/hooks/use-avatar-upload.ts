@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { UI_MESSAGES } from '@travel-board/shared';
 import { queryKeys } from '@/lib/query-keys';
+import { prepareImageForUpload } from '@/lib/image-upload';
 
 /**
  * Avatar pick → upload → `PATCH /users/me`, shared by Settings and Profile
@@ -15,44 +16,52 @@ export function useAvatarUpload(onUploaded?: () => Promise<void> | void) {
   const [error, setError] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: async (asset: { uri: string; name: string; type: string }) => {
+    mutationFn: async ({ field, asset }: {
+      field: 'avatarUrl' | 'bannerUrl';
+      asset: { uri: string; name: string; type: string };
+    }) => {
       const { url } = await api.uploadImage(asset);
-      await api.updateMyProfile({ avatarUrl: url });
+      return api.updateMyProfile({ [field]: url });
     },
-    onSuccess: async () => {
+    onSuccess: async ({ user }) => {
       setError(null);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.me() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.me() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) }),
+      ]);
       if (onUploaded) await onUploaded();
     },
-    onError: (err: Error) => {
+    onError: (err: Error, { field }) => {
       setError(
         err instanceof ApiError
           ? err.message
-          : UI_MESSAGES.SETTINGS.AVATAR_UPLOAD_FAILED,
+          : field === 'avatarUrl' ? UI_MESSAGES.SETTINGS.AVATAR_UPLOAD_FAILED : UI_MESSAGES.SETTINGS.BANNER_UPLOAD_FAILED,
       );
     },
   });
 
-  const pickAvatar = async () => {
+  const pick = async (field: 'avatarUrl' | 'bannerUrl') => {
     setError(null);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
+        allowsEditing: field === 'avatarUrl',
         aspect: [1, 1],
         quality: 0.8,
       });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
-      mutation.mutate({
-        uri: asset.uri,
-        name: asset.fileName ?? 'avatar.jpg',
-        type: asset.mimeType ?? 'image/jpeg',
-      });
+      const resized = await prepareImageForUpload(asset);
+      const converted = resized.uri !== asset.uri;
+      mutation.mutate({ field, asset: {
+        uri: resized.uri,
+        name: converted ? 'profile.jpg' : asset.fileName ?? 'profile.jpg',
+        type: converted ? 'image/jpeg' : asset.mimeType ?? 'image/jpeg',
+      } });
     } catch {
-      setError(UI_MESSAGES.SETTINGS.AVATAR_UPLOAD_FAILED);
+      setError(field === 'avatarUrl' ? UI_MESSAGES.SETTINGS.AVATAR_UPLOAD_FAILED : UI_MESSAGES.SETTINGS.BANNER_UPLOAD_FAILED);
     }
   };
 
-  return { pickAvatar, uploading: mutation.isPending, error };
+  return { pickAvatar: () => pick('avatarUrl'), pickBanner: () => pick('bannerUrl'), uploading: mutation.isPending, error };
 }

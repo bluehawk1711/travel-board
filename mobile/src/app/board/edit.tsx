@@ -1,3 +1,4 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -94,7 +95,7 @@ export default function EditBoardScreen() {
   if (query.isLoading) {
     return (
       <SafeAreaView style={styles.center}>
-        <ActivityIndicator color={theme.textSecondary} />
+        <LoadingSection for="board" />
       </SafeAreaView>
     );
   }
@@ -163,6 +164,10 @@ export default function EditBoardScreen() {
               startDate: toDateInput(board.startDate),
               endDate: toDateInput(board.endDate),
               coverImageUrl: board.coverImageUrl ?? undefined,
+              coverCredit: board.coverCredit,
+              currency: board.currency,
+              reminderDays: board.reminderDays,
+              dayCount: board.sections.length,
               archived: Boolean(board.archivedAt),
             }}
             submitLabel="Save changes"

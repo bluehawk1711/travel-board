@@ -7,9 +7,9 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, MessagesSquare, Settings } from "lucide-react";
 import {
-  fetchUserBoards,
   fetchUserFollowing,
   fetchUserFollowers,
+  isLocalUpload,
   toggleFollowUser,
 } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
@@ -176,6 +176,11 @@ export function UserProfileView({
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      {profile.bannerUrl ? (
+        <div className="relative mb-6 aspect-[3/1] w-full overflow-hidden rounded-2xl bg-muted">
+          <Image src={profile.bannerUrl} unoptimized={isLocalUpload(profile.bannerUrl)} alt="" fill sizes="(max-width: 1152px) 100vw, 1152px" className="object-cover" />
+        </div>
+      ) : null}
       <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
         <span className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-200 text-2xl font-semibold text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
           {profile.avatarUrl ? (

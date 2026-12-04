@@ -32,14 +32,15 @@
     },
     "plugins": [
       "expo-router",
+      "@maplibre/maplibre-react-native",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F4F1E8",
+          "backgroundColor": "#FFFFFF",
           "image": "./assets/brand/splash-icon.png",
           "imageWidth": 76,
           "dark": {
-            "backgroundColor": "#111111",
+            "backgroundColor": "#121315",
             "image": "./assets/brand/splash-icon-dark.png"
           }
         }

@@ -1,3 +1,4 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -106,7 +107,7 @@ export default function SearchScreen() {
             {query && !travelers.isFetching && !travelers.isError && !travelers.data?.users.length ? <ThemedText themeColor="textSecondary">No matching travelers.</ThemedText> : null}
           </View>
         )}
-        {places.isFetching ? <ThemedText themeColor="textSecondary" style={styles.inset}>Finding places?</ThemedText> : null}
+        {places.isPending ? <View style={styles.inset}><LoadingSection for="places" /></View> : null}
         {places.isError ? <View style={styles.inset}><PillButton variant="ghost" label="Retry places" onPress={() => void places.refetch()} /></View> : null}
       </ScrollView>
     </SafeAreaView>

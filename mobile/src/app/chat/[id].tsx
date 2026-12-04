@@ -1,7 +1,7 @@
+import { LoadingSection } from '@/components/ui/loading-section';
+import { ThemedInput } from '@/components/ui/themed-input';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { randomUUID } from 'expo-crypto';
-import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import {
   useInfiniteQuery,
   useQuery,
@@ -17,7 +17,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  TextInput,
+  type TextInput,
   View,
   type ViewToken,
 } from 'react-native';
@@ -51,7 +51,6 @@ import {
   messageDay,
 } from '@/lib/chat-display';
 import { queryKeys } from '@/lib/query-keys';
-import { prepareImageForUpload } from '@/lib/image-upload';
 import { getBoardSocket } from '@/lib/socket';
 import type {
   ChatMessage,
@@ -72,8 +71,6 @@ function ConversationScreen({ id }: { id: string }) {
   const [input, setInput] = useState('');
   const [mentionOpen, setMentionOpen] = useState(false);
   const [attachment, setAttachment] = useState<PickerBoard | null>(null);
-  const [photo, setPhoto] = useState<{ uri: string; name: string; type: string } | null>(null);
-  const [photoPending, setPhotoPending] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
   const [reactingId, setReactingId] = useState<string | null>(null);
@@ -93,7 +90,7 @@ function ConversationScreen({ id }: { id: string }) {
   const activeRef = useRef(false);
   const nearBottomRef = useRef(true);
   const sendingRef = useRef(false);
-  const lastAttempt = useRef<{ body: string; uri?: string; clientId: string } | null>(null);
+  const lastAttempt = useRef<{ body: string; clientId: string } | null>(null);
   const typingSentAtRef = useRef(0);
   const readKeyRef = useRef('');
 
@@ -118,7 +115,7 @@ function ConversationScreen({ id }: { id: string }) {
     enabled: mentionOpen,
   });
   const members = conversation?.members ?? [];
-  const other = members.find((member) => member.userId !== myId);
+  const other = myId ? members.find((member) => member.userId !== myId) : undefined;
   const isGroup = Boolean(conversation && conversation.type !== 'DIRECT');
   const presenceIds = !isGroup && other ? [other.userId] : [];
   const presenceQuery = useQuery({
@@ -304,7 +301,7 @@ function ConversationScreen({ id }: { id: string }) {
   const openContact = () => {
     if (!conversation) return;
     if (conversation.type === 'DIRECT' && other)
-      router.push(`/user/${other.userId}`);
+      router.push({ pathname: '/user/[id]', params: { id: other.userId } });
     else if (conversation.boardId)
       router.push(`/board/${conversation.boardId}`);
   };
@@ -312,25 +309,7 @@ function ConversationScreen({ id }: { id: string }) {
     ? insertBoardMention(input, attachment).trim()
     : input.trim();
   const canSend =
-    Boolean(body || photo) && body.length <= 2000 && Boolean(conversation) && !sending && !photoPending;
-  const attachPhoto = async () => {
-    Keyboard.dismiss();
-    setPhotoPending(true);
-    setSendError(false);
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
-      if (result.canceled) return;
-      const asset = result.assets[0];
-      const resized = await prepareImageForUpload(asset);
-      setPhoto(resized.uri === asset.uri
-        ? { uri: asset.uri, name: asset.fileName ?? 'photo.jpg', type: asset.mimeType ?? 'image/jpeg' }
-        : { uri: resized.uri, name: 'photo.jpg', type: 'image/jpeg' });
-    } catch {
-      setSendError(true);
-    } finally {
-      setPhotoPending(false);
-    }
-  };
+    Boolean(body) && body.length <= 2000 && Boolean(conversation) && !sending;
   const handleSend = async () => {
     if (!canSend || sendingRef.current || !id) return;
     sendingRef.current = true;
@@ -338,9 +317,9 @@ function ConversationScreen({ id }: { id: string }) {
     setSendError(false);
     try {
       const prior = lastAttempt.current;
-      const clientId = prior?.body === body && prior?.uri === photo?.uri ? prior.clientId : randomUUID();
-      lastAttempt.current = { body, uri: photo?.uri, clientId };
-      const message = photo ? await api.sendChatImage(id, photo, body, clientId) : await api.sendMessage(id, body, clientId);
+      const clientId = prior?.body === body ? prior.clientId : randomUUID();
+      lastAttempt.current = { body, clientId };
+      const message = await api.sendMessage(id, body, clientId);
       setLive((current) => ({
         conversationId: id,
         items: mergeChatMessages(
@@ -350,7 +329,6 @@ function ConversationScreen({ id }: { id: string }) {
       }));
       setInput('');
       setAttachment(null);
-      setPhoto(null);
       lastAttempt.current = null;
       nearBottomRef.current = true;
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -451,10 +429,7 @@ function ConversationScreen({ id }: { id: string }) {
           style={[styles.history, { backgroundColor: theme.chatBackground }]}
         >
           {convQuery.isPending ? (
-            <ActivityIndicator
-              style={styles.loading}
-              color={theme.chatAccent}
-            />
+            <LoadingSection for="chat" style={styles.loading} />
           ) : convQuery.isError && !conversation ? (
             <ChatState
               error
@@ -584,10 +559,7 @@ function ConversationScreen({ id }: { id: string }) {
               }}
               ListEmptyComponent={
                 messagesQuery.isPending ? (
-                  <ActivityIndicator
-                    color={theme.chatAccent}
-                    style={styles.loading}
-                  />
+                  <LoadingSection for="chat" style={styles.loading} />
                 ) : messagesQuery.isError ? (
                   <ChatState
                     error
@@ -658,13 +630,6 @@ function ConversationScreen({ id }: { id: string }) {
                 />
               </View>
             ) : null}
-            {photo ? (
-              <View style={[styles.attachment, { backgroundColor: theme.chatMuted }]}>
-                <Image source={{ uri: photo.uri }} style={styles.photoPreview} contentFit="cover" accessibilityLabel="Photo preview" />
-                <ThemedText type="smallBold" style={styles.attachmentCopy}>Photo</ThemedText>
-                <IconButton icon="close" label="Remove photo" disabled={sending} onPress={() => setPhoto(null)} />
-              </View>
-            ) : null}
             <View style={styles.inputRow}>
               <IconButton
                 icon="add"
@@ -676,14 +641,13 @@ function ConversationScreen({ id }: { id: string }) {
                   setMentionOpen(true);
                 }}
               />
-              <IconButton icon="image-outline" label="Attach a photo" color={theme.chatAccent} disabled={sending} loading={photoPending} onPress={() => void attachPhoto()} />
               <View
                 style={[
                   styles.inputField,
                   { backgroundColor: theme.chatMuted },
                 ]}
               >
-                <TextInput
+                <ThemedInput
                   ref={inputRef}
                   accessibilityLabel="Message"
                   placeholder="Message"
@@ -831,7 +795,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   attachmentCopy: { flex: 1, minWidth: 0, gap: 2 },
-  photoPreview: { width: 36, height: 36, borderRadius: 6 },
   error: {
     paddingHorizontal: 12,
     paddingBottom: 8,

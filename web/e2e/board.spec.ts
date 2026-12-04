@@ -25,7 +25,7 @@ async function signIn(
 }
 
 async function addNote(page: Page, title: string) {
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
+  await page.getByRole("button", { name: "Add item", exact: true }).first().click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: /Item type/ }).click();
   await page.getByRole("menuitemradio", { name: "Note", exact: true }).click();
@@ -56,6 +56,7 @@ test("owner and editor can plan in the same private board", async ({
   }
   const owner = await register("owner");
   const editor = await register("editor");
+  const buddy = await register("buddy");
   const viewer = await register("viewer");
   const auth = { Authorization: `Bearer ${owner.accessToken}` };
   const first = await signIn(browser, baseURL, owner);
@@ -68,24 +69,41 @@ test("owner and editor can plan in the same private board", async ({
       .getByLabel("Title", { exact: true })
       .fill("Jaipur weekend");
     await first.page.getByLabel("Destination", { exact: true }).fill("Jaipur");
+    await first.page.getByLabel("Start date", { exact: true }).fill("2030-02-16");
+    await first.page.getByLabel("End date", { exact: true }).fill("2030-02-16");
+    await expect(first.page.getByLabel("Number of days", { exact: true })).toHaveValue("1");
+    await first.page.getByRole("button", { name: "Currency", exact: true }).click();
+    await first.page.getByRole("menuitemradio", { name: "EUR", exact: true }).click();
+    for (const [person, name] of [[editor, "QA editor"], [buddy, "QA buddy"]] as const) {
+      await first.page.getByLabel("Travel buddies", { exact: true }).fill(person.user.email);
+      await first.page.getByRole("button", { name, exact: true }).click();
+      await expect(first.page.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
+    }
     await first.page
       .getByRole("button", { name: "Private", exact: true })
       .click();
     await first.page
-      .getByRole("button", { name: "Create board", exact: true })
+      .getByRole("button", { name: "Create new trip", exact: true })
       .click();
     await first.page.waitForURL(/\/boards\/[0-9a-f-]{36}$/);
     boardPath = new URL(first.page.url()).pathname;
-    for (const [user, role] of [
-      [editor, "EDITOR"],
-      [viewer, "VIEWER"],
-    ] as const) {
-      const response = await request.post(`${api}${boardPath}/members`, {
-        data: { email: user.user.email, role },
-        headers: auth,
-      });
-      expect(response.ok()).toBeTruthy();
-    }
+    const created = await request.get(`${api}${boardPath}`, { headers: auth });
+    expect(await created.json()).toMatchObject({
+      currency: "EUR",
+      startDate: "2030-02-16",
+      endDate: "2030-02-16",
+      reminderDays: 3,
+      sections: [{ title: "Day 1" }],
+    });
+    const buddyBoard = await request.get(`${api}${boardPath}`, {
+      headers: { Authorization: `Bearer ${buddy.accessToken}` },
+    });
+    expect(await buddyBoard.json()).toMatchObject({ role: "EDITOR" });
+    const viewerAdded = await request.post(`${api}${boardPath}/members`, {
+      data: { email: viewer.user.email, role: "VIEWER" },
+      headers: auth,
+    });
+    expect(viewerAdded.ok()).toBeTruthy();
     await second.page.goto(boardPath);
     await expect(
       second.page.getByRole("button", { name: "Add section", exact: true }),
@@ -94,12 +112,12 @@ test("owner and editor can plan in the same private board", async ({
       .getByRole("button", { name: "Add section", exact: true })
       .click();
     const sheet = first.page.getByRole("dialog");
-    await sheet.getByLabel("Section name").fill("Day 1");
+    await expect(sheet.getByLabel("Section name")).toHaveValue("Day 2");
     await sheet
       .getByRole("button", { name: "Add section", exact: true })
       .click();
     await expect(
-      second.page.getByRole("button", { name: "Day 1", exact: true }),
+      second.page.getByRole("button", { name: "Day 2", exact: true }),
     ).toBeVisible();
     await addNote(second.page, "Lunch near the palace");
     await expect(

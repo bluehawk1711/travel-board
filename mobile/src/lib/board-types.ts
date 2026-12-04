@@ -1,4 +1,5 @@
 /** Mirrors backend `BoardsService.findOne` response + gateway event shapes. */
+import type { BoardPlaceMetadata, JournalMetadata, TripCoverCredit } from '@travel-board/shared';
 
 export interface BoardOwner {
   id: string;
@@ -48,7 +49,9 @@ export interface ChecklistMetadata {
 export type ItemMetadata =
   | ReservationMetadata
   | ExpenseMetadata
-  | ChecklistMetadata;
+  | ChecklistMetadata
+  | JournalMetadata
+  | BoardPlaceMetadata;
 
 /** Item types that carry structured metadata instead of a place/link. */
 export const BLOCK_TYPES: BoardItemType[] = [
@@ -80,6 +83,7 @@ export interface BoardItem {
   sectionId: string;
   type: BoardItemType;
   placeId: string | null;
+  placeCategory?: string | null;
   title: string;
   description: string | null;
   imageUrl: string | null;
@@ -111,7 +115,7 @@ export interface ItemWritePayload {
   type: BoardItemType;
   title: string;
   description?: string;
-  imageUrl?: string;
+  imageUrl?: string | null;
   url?: string;
   placeId?: string;
   placeCategory?: string;
@@ -169,6 +173,9 @@ export interface BoardSection {
 
 export interface BoardDetail {
   id: string;
+  currency?: string;
+  reminderDays?: number | null;
+  coverCredit?: TripCoverCredit | null;
   ownerId: string;
   title: string;
   description: string | null;

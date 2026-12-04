@@ -1,8 +1,9 @@
+import { LoadingSection } from '@/components/ui/loading-section';
+import { ThemedInput } from '@/components/ui/themed-input';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Image } from 'expo-image';
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { UI_MESSAGES } from '@travel-board/shared';
 
 import { ThemedText } from '@/components/themed-text';
@@ -178,7 +179,7 @@ export function AddToBoardModal({
               create-new-board inline). */}
           {creatingBoard ? (
             <View style={styles.newBoardRow}>
-              <TextInput
+              <ThemedInput
                 style={[
                   styles.newBoardInput,
                   {
@@ -234,7 +235,7 @@ export function AddToBoardModal({
           )}
 
           {boardsQuery.isPending ? (
-            <ActivityIndicator color={theme.textSecondary} style={{ paddingVertical: Spacing.four }} />
+            <LoadingSection for="boards" />
           ) : (boardsQuery.data ?? []).length === 0 ? (
             <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
               {UI_MESSAGES.BOARDS.NO_BOARDS_YET}

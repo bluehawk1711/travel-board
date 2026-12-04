@@ -1,3 +1,4 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { Image } from 'expo-image';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { FlashList } from '@shopify/flash-list';
@@ -5,7 +6,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   View,
@@ -114,7 +114,7 @@ export default function ProfileScreen() {
     enabled: Boolean(user),
   });
 
-  const profile = profileQuery.data?.user;
+  const profile = profileQuery.data;
   const myBoards = useMemo(() => myBoardsQuery.data ?? [], [myBoardsQuery.data]);
   const savedBoards = useMemo(() => savedQuery.data ?? [], [savedQuery.data]);
   const trips = useMemo(
@@ -123,7 +123,7 @@ export default function ProfileScreen() {
   );
   const activeTrip = useMemo(() => findActiveTrip(myBoards), [myBoards]);
 
-  const { pickAvatar, error: avatarError } = useAvatarUpload(async () => {
+  const { pickAvatar, pickBanner, uploading, error: avatarError } = useAvatarUpload(async () => {
     if (user) {
       await queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
     }
@@ -142,7 +142,7 @@ export default function ProfileScreen() {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
         <View style={styles.center}>
-          <ActivityIndicator color={theme.textSecondary} />
+          <LoadingSection for="profile" />
         </View>
       </SafeAreaView>
     );
@@ -171,12 +171,16 @@ export default function ProfileScreen() {
         ? 'No itinerary trips yet — create one from the New Board tile.'
         : 'No boards yet — start with the New Board tile below.';
 
-  const profileCover = myBoards.find((board) => board.coverImageUrl)?.coverImageUrl;
+  const profileCover = profile?.bannerUrl ?? user.bannerUrl ?? myBoards.find((board) => board.coverImageUrl)?.coverImageUrl;
   const header = (
     <View style={[styles.header, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
-      <View style={[styles.profileCover, { backgroundColor: theme.primaryContainer }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Change profile banner" disabled={uploading} onPress={() => void pickBanner()} style={[styles.profileCover, { backgroundColor: theme.backgroundElement }]}>
         {profileCover ? <Image source={profileCover} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-      </View>
+        <View style={[styles.bannerAction, { backgroundColor: theme.surfaceCard }]}>
+          <Ionicons name="image-outline" size={16} color={theme.text} />
+          <ThemedText type="smallBold">{uploading ? 'Uploading…' : 'Change banner'}</ThemedText>
+        </View>
+      </Pressable>
       <Reveal style={styles.identityRow}>
         <Pressable onPress={() => void pickAvatar()} style={styles.avatarWrap}>
           <Avatar uri={user.avatarUrl} name={user.name} size={76} />
@@ -367,6 +371,7 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   profileCover: { height: 146, overflow: 'hidden', borderRadius: 14, marginBottom: -22 },
+  bannerAction: { position: 'absolute', right: Spacing.two, top: Spacing.two, flexDirection: 'row', alignItems: 'center', gap: Spacing.one, padding: Spacing.two, borderRadius: Radius.md },
 
   safeArea: {
     flex: 1,

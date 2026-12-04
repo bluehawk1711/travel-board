@@ -6,10 +6,11 @@ import { cache, Suspense } from "react";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { MapPin } from "@/components/ui/brand-icons";
 import { ApiError } from "@/lib/api";
-import { fetchCatalogPhotos, fetchCatalogPlace } from "@/lib/catalog";
+import { fetchCatalogPhotos, fetchCatalogPlace, isLocalCatalogPhoto } from "@/lib/catalog";
 import { Button } from "@/components/ui/button";
 import { TravelMapButton } from "@/components/travel-map";
 import { SaveToBoardButton } from "@/components/save-to-board";
+import { PlacePlanning } from "@/components/place-planning";
 
 const getPlace = cache(async (id: string) => {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) notFound();
@@ -70,6 +71,7 @@ async function PlaceArticle({
           <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-muted sm:aspect-[2/1]">
             <Image
               src={photo.publicUrl}
+              unoptimized={isLocalCatalogPhoto(photo.publicUrl)}
               alt={place.name}
               fill
               sizes="(min-width: 1024px) 960px, 100vw"
@@ -104,6 +106,11 @@ async function PlaceArticle({
             {place.formattedAddress}
           </p>
         )}
+        {place.tags?.length ? <p className="text-sm font-semibold text-muted-foreground">{place.tags.join(" · ")}</p> : null}
+        <section className="space-y-1">
+          <h2 className="text-base font-bold">Opening hours</h2>
+          <p className="whitespace-pre-wrap text-sm text-muted-foreground">{place.openingHours ?? "Verified opening hours are unavailable."}</p>
+        </section>
         <div className="flex flex-wrap gap-2">
           <Button asChild>
             <a href={place.navigationUrl} target="_blank" rel="noreferrer">
@@ -114,6 +121,7 @@ async function PlaceArticle({
           <SaveToBoardButton source={{ kind: "place", place }} />
         </div>
       </div>
+      <PlacePlanning id={id} />
     </article>
   );
 }

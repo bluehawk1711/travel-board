@@ -66,6 +66,8 @@ function notificationSentence(item: NotificationItem): string {
         : `${name} saved something of yours`;
     case "NEW_CHAT_MESSAGE":
       return excerpt ?? "You have a new message";
+    case "TRIP_REMINDER":
+      return boardTitle ? `${boardTitle} is coming up` : "Your trip is coming up";
     case "MENTION":
     default:
       return `${name} mentioned you`;
@@ -84,6 +86,7 @@ function notificationHref(item: NotificationItem): string | null {
     case "NEW_COMMENT":
     case "NEW_LIKE":
     case "NEW_SAVE":
+    case "TRIP_REMINDER":
       return item.targetId ? `/boards/${item.targetId}` : null;
     default:
       return null;

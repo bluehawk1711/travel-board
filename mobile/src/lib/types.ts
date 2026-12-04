@@ -71,6 +71,7 @@ export interface AuthUser {
   email: string;
   name: string;
   avatarUrl: string | null;
+  bannerUrl?: string | null;
   bio: string | null;
 }
 
@@ -90,6 +91,7 @@ export interface PublicProfile {
   id: string;
   name: string;
   avatarUrl: string | null;
+  bannerUrl?: string | null;
   bio: string | null;
   createdAt: string;
   followerCount: number;
@@ -150,10 +152,13 @@ export interface CatalogDestination {
 export interface CatalogPlaceDetails extends CatalogPlace {
   description: string | null;
   navigationUrl: string;
+  tags?: string[];
+  openingHours?: string | null;
 }
 
 export interface CatalogPhoto {
   id: string;
+  publicUrl: string;
   attribution: string;
   sourceUrl: string;
   licenseId: string;
@@ -258,6 +263,7 @@ export type NotificationType =
   | 'NEW_LIKE'
   | 'NEW_SAVE'
   | 'NEW_CHAT_MESSAGE'
+  | 'TRIP_REMINDER'
   | 'MENTION';
 
 export interface NotificationItem {

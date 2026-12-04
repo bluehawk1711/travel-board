@@ -1,8 +1,8 @@
+import { LoadingSection } from '@/components/ui/loading-section';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   ScrollView,
   StyleSheet,
   View,
@@ -81,7 +81,7 @@ export default function BoardsScreen() {
             {UI_MESSAGES.BOARDS.LOAD_FAILED}
           </ThemedText>
         ) : loading ? (
-          <ActivityIndicator color={theme.textSecondary} style={styles.loader} />
+          <LoadingSection for="boards" />
         ) : cards.length === 0 ? (
           <View style={styles.empty}>
             <ThemedText themeColor="textSecondary" style={styles.centerText}>

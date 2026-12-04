@@ -1,8 +1,9 @@
+import { ThemedInput } from '@/components/ui/themed-input';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Image } from 'expo-image';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -99,7 +100,7 @@ export function AuthField({
       </View>
       {secureTextEntry ? (
         <View style={[styles.input, styles.passwordRow, shell]}>
-          <TextInput
+          <ThemedInput
             placeholderTextColor={theme.textSecondary}
             selectionColor={theme.primary}
             {...rest}
@@ -125,7 +126,7 @@ export function AuthField({
           </Pressable>
         </View>
       ) : (
-        <TextInput
+        <ThemedInput
           placeholderTextColor={theme.textSecondary}
           selectionColor={theme.primary}
           {...rest}

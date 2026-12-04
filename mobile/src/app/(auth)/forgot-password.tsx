@@ -1,3 +1,4 @@
+import { ThemedInput } from '@/components/ui/themed-input';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -6,7 +7,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -89,7 +89,7 @@ export default function ForgotPasswordScreen() {
                 password.
               </ThemedText>
 
-              <TextInput
+              <ThemedInput
                 style={inputStyle}
                 placeholder="Email"
                 placeholderTextColor={theme.textSecondary}

@@ -1,12 +1,22 @@
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import {
+  useFonts,
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+} from '@expo-google-fonts/plus-jakarta-sans';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { ToastViewport } from '@/components/toast';
+import { LoadingSection } from '@/components/ui/loading-section';
+import { Spacing } from '@/constants/theme';
 import { useAuthGuard } from '@/hooks/use-auth-guard';
 import { usePushRegistration } from '@/hooks/use-push-registration';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
@@ -28,8 +38,13 @@ installLogger();
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
+  });
   const colorScheme = useResolvedScheme();
   const theme = useTheme();
+  const navigation = colorScheme === 'dark' ? DarkTheme : DefaultTheme;
   const status = useAuthStore((state) => state.status);
   const hydrate = useAuthStore((state) => state.hydrate);
   const hydrateOnboarding = useOnboardingStore((state) => state.hydrate);
@@ -64,11 +79,19 @@ export default function RootLayout() {
       }}
     >
       <GestureHandlerRootView style={styles.root}>
-        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <AnimatedSplashOverlay />
+        <ThemeProvider value={{ ...navigation, colors: {
+          ...navigation.colors,
+          background: theme.background,
+          card: theme.surfaceCard,
+          text: theme.text,
+          border: theme.borderSubtle,
+          primary: theme.primary,
+          notification: theme.danger,
+        } }}>
+          <AnimatedSplashOverlay ready={fontsLoaded || Boolean(fontError)} />
           {status === 'loading' ? (
             <View style={[styles.loading, { backgroundColor: theme.background }]}>
-              <ActivityIndicator />
+              <LoadingSection for="session" />
             </View>
           ) : null}
           <ToastViewport />
@@ -79,6 +102,7 @@ export default function RootLayout() {
             <Stack.Screen name="board/create" />
             <Stack.Screen name="board/edit" />
             <Stack.Screen name="board/[id]/map" />
+            <Stack.Screen name="board/[id]/journal" />
             <Stack.Screen name="user/[id]" />
             {/* Full-height chat keeps the composer inside the keyboard-resized
                 screen. Back navigation preserves the board underneath. */}
@@ -98,5 +122,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 999,
+    padding: Spacing.four,
   },
 });

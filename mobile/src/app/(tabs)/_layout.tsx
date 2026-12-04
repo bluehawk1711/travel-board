@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { LoadingSection } from '@/components/ui/loading-section';
+import { StyleSheet, View } from 'react-native';
 import { Tabs } from 'expo-router';
 
 import { BottomTabBar } from '@/components/bottom-tab-bar';
@@ -13,7 +14,7 @@ export default function TabsLayout() {
   if (status !== 'authenticated') {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator />
+        <LoadingSection for="session" />
       </View>
     );
   }

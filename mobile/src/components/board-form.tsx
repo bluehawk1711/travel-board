@@ -1,3 +1,4 @@
+import { ThemedInput } from '@/components/ui/themed-input';
 import { Ionicons } from '@/components/ui/brand-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
@@ -8,21 +9,24 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 
-import { Dissolve } from '@/components/premium/motion';
 import { ImageEditSheet } from '@/components/image-edit-sheet';
 import { ThemedText } from '@/components/themed-text';
+import { CalendarField } from '@/components/ui/calendar-field';
 import { Chip } from '@/components/ui/pill-button';
+import { PlaceCoverSearch, TripMemberPicker } from '@/components/board/trip-pickers';
+import { GlassSurface } from '@/components/premium/glass';
+import { boardCoverPlaceholder } from '@/constants/board-cover';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import type { EditableImage } from '@/lib/image-edit';
 import { prepareImageForUpload } from '@/lib/image-upload';
 import { queryKeys } from '@/lib/query-keys';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { MAX_TRIP_DAYS, TRIP_CURRENCIES, tripDateCount, UI_MESSAGES, type TripCoverCredit } from '@travel-board/shared';
+import type { SearchUser } from '@/lib/types';
 
 export type BoardVisibility = 'PUBLIC' | 'PRIVATE';
 export type BoardType = 'ITINERARY' | 'FREEFORM';
@@ -35,9 +39,14 @@ export interface BoardFormValues {
   boardType: BoardType;
   /** Admin-curated trip theme; null clears it. */
   categoryId?: string | null;
-  startDate?: string;
-  endDate?: string;
+  startDate?: string | null;
+  endDate?: string | null;
   coverImageUrl?: string;
+  coverCredit?: TripCoverCredit | null;
+  dayCount?: number;
+  currency?: string;
+  reminderDays?: number | null;
+  memberIds?: string[];
   /** Edit only: archive (true) or restore (false) the trip. */
   archived?: boolean;
 }
@@ -121,6 +130,17 @@ export function BoardForm({
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(
     initialValues?.coverImageUrl ?? null,
   );
+  const [coverCredit, setCoverCredit] = useState<TripCoverCredit | null>(initialValues?.coverCredit ?? null);
+  const [selectingCover, setSelectingCover] = useState(false);
+  const minimumDays = Math.max(1, initialValues?.dayCount ?? 0);
+  const [days, setDays] = useState(String(canArchive ? minimumDays : 7));
+  const [currency, setCurrency] = useState(initialValues?.currency ?? 'INR');
+  const [reminder, setReminder] = useState<number | null>(canArchive ? initialValues?.reminderDays ?? null : 3);
+  const [customReminder, setCustomReminder] = useState(reminder !== null && ![1, 3, 9].includes(reminder));
+  const [members, setMembers] = useState<SearchUser[]>([]);
+  const datedDays = tripDateCount(startDate, endDate);
+  const dayCount = Math.max(minimumDays, datedDays ?? Number(days));
+  const invalidDays = boardType === 'ITINERARY' && (!Number.isInteger(dayCount) || dayCount > Math.max(MAX_TRIP_DAYS, minimumDays) || (!datedDays && Number(days) < 1));
   const { data: categories } = useQuery({
     queryKey: queryKeys.boardCategories(),
     queryFn: ({ signal }) => api.getBoardCategories(signal),
@@ -136,6 +156,7 @@ export function BoardForm({
       api.uploadImage(asset),
     onSuccess: ({ url }) => {
       setCoverImageUrl(url);
+      setCoverCredit(null);
     },
     onError: (err: Error) => {
       setLocalError(
@@ -188,6 +209,7 @@ export function BoardForm({
   );
 
   const submit = useCallback(() => {
+    if (invalidDays || selectingCover || uploadingCover) return;
     if (!title.trim()) {
       setLocalError(UI_MESSAGES.BOARDS.TITLE_REQUIRED);
       return;
@@ -200,9 +222,14 @@ export function BoardForm({
       visibility,
       boardType,
       categoryId,
-      startDate: startDate.trim() || undefined,
-      endDate: endDate.trim() || undefined,
+      startDate: startDate || null,
+      endDate: endDate || null,
       coverImageUrl: coverImageUrl ?? undefined,
+      coverCredit,
+      currency,
+      reminderDays: reminder,
+      ...(boardType === 'ITINERARY' && dayCount <= MAX_TRIP_DAYS ? { dayCount } : {}),
+      ...(!canArchive ? { memberIds: members.map((user) => user.id) } : {}),
       ...(canArchive ? { archived } : {}),
     });
   }, [
@@ -215,6 +242,14 @@ export function BoardForm({
     startDate,
     endDate,
     coverImageUrl,
+    coverCredit,
+    currency,
+    reminder,
+    dayCount,
+    members,
+    invalidDays,
+    selectingCover,
+    uploadingCover,
     canArchive,
     archived,
     onSubmit,
@@ -242,16 +277,14 @@ export function BoardForm({
           pressed && styles.pressed,
         ]}
       >
-        {coverImageUrl ? (
-          <Image
-            source={{ uri: coverImageUrl }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            transition={200}
-          />
-        ) : (
-          <Dissolve style={StyleSheet.absoluteFill} color={theme.primary} speed={0.4} />
-        )}
+        <Image
+          source={coverImageUrl ? { uri: coverImageUrl } : boardCoverPlaceholder}
+          placeholder={boardCoverPlaceholder}
+          placeholderContentFit="cover"
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={200}
+        />
         <View style={[styles.coverScrim, { backgroundColor: theme.overlay }]} />
         <View style={styles.coverCenter}>
           <View style={[styles.coverIcon, { backgroundColor: theme.overlay }]}>
@@ -274,11 +307,12 @@ export function BoardForm({
           </ThemedText>
         </View>
       </Pressable>
+      <PlaceCoverSearch onPending={setSelectingCover} onSelect={(url, credit) => { setCoverImageUrl(url); setCoverCredit(credit); }} />
 
       {/* Title */}
       <View style={styles.field}>
         <FieldLabel>TITLE *</FieldLabel>
-        <TextInput
+        <ThemedInput
           style={[...inputStyle, styles.titleInput]}
           placeholder="e.g. Iceland Ring Road — Photo Spots"
           placeholderTextColor={theme.textSecondary}
@@ -297,7 +331,7 @@ export function BoardForm({
           ]}
         >
           <Ionicons name="location-outline" size={17} color={theme.textSecondary} />
-          <TextInput
+          <ThemedInput
             style={[styles.inputFlex, { color: theme.text }]}
             placeholder="Where to? (optional)"
             placeholderTextColor={theme.textSecondary}
@@ -310,7 +344,7 @@ export function BoardForm({
       {/* Description */}
       <View style={styles.field}>
         <FieldLabel>DESCRIPTION</FieldLabel>
-        <TextInput
+        <ThemedInput
           style={[...inputStyle, styles.textArea]}
           placeholder="What's this trip about? (optional)"
           placeholderTextColor={theme.textSecondary}
@@ -321,46 +355,40 @@ export function BoardForm({
         />
       </View>
 
-      {/* Dates */}
       <View style={styles.field}>
-        <FieldLabel>DATES (OPTIONAL, YYYY-MM-DD)</FieldLabel>
+        <FieldLabel>TRIP DATES</FieldLabel>
         <View style={styles.dateRow}>
-          <View
-            style={[
-              styles.inputRow,
-              styles.dateInput,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
-            ]}
-          >
-            <Ionicons name="calendar-outline" size={16} color={theme.textSecondary} />
-            <TextInput
-              style={[styles.inputFlex, { color: theme.text }]}
-              placeholder="Start"
-              placeholderTextColor={theme.textSecondary}
-              autoCapitalize="none"
-              value={startDate}
-              onChangeText={setStartDate}
-            />
-          </View>
-          <View
-            style={[
-              styles.inputRow,
-              styles.dateInput,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
-            ]}
-          >
-            <Ionicons name="calendar-outline" size={16} color={theme.textSecondary} />
-            <TextInput
-              style={[styles.inputFlex, { color: theme.text }]}
-              placeholder="End"
-              placeholderTextColor={theme.textSecondary}
-              autoCapitalize="none"
-              value={endDate}
-              onChangeText={setEndDate}
-            />
-          </View>
+          <CalendarField label="Start date" value={startDate} onChange={(value) => {
+            setStartDate(value);
+            if (value && endDate && endDate < value) setEndDate(value);
+          }} />
+          <CalendarField label="End date" value={endDate} minimum={startDate} onChange={setEndDate} />
         </View>
       </View>
+      <GlassSurface style={[styles.options, { borderColor: theme.borderSubtle }]}>
+        {boardType === 'ITINERARY' ? (
+          <View style={styles.field}>
+            <FieldLabel>NUMBER OF DAYS</FieldLabel>
+            <ThemedInput accessibilityLabel="Number of days" style={inputStyle} keyboardType="number-pad" value={datedDays ? String(dayCount) : days} editable={datedDays === null} maxLength={3} onChangeText={(value) => setDays(value.replace(/\D/g, ''))} />
+            {invalidDays ? <ThemedText type="small" themeColor="danger">Choose a valid number of trip days.</ThemedText> : null}
+          </View>
+        ) : null}
+        <View style={styles.field}>
+          <FieldLabel>CURRENCY</FieldLabel>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.themeChips}>
+            {[...new Set([currency, ...TRIP_CURRENCIES])].map((code) => <Chip key={code} label={code} active={currency === code} onPress={() => setCurrency(code)} />)}
+          </ScrollView>
+        </View>
+        <View style={styles.field}>
+          <FieldLabel>REMINDER</FieldLabel>
+          <View style={styles.optionRow}>
+            {([null, 1, 3, 9] as const).map((value) => <Chip key={String(value)} label={value === null ? 'None' : `${value} ${value === 1 ? 'day' : 'days'}`} active={!customReminder && reminder === value} onPress={() => { setCustomReminder(false); setReminder(value); }} />)}
+            <Chip label="Custom" active={customReminder} onPress={() => { setCustomReminder(true); setReminder(reminder ?? 0); }} />
+          </View>
+          {customReminder ? <ThemedInput accessibilityLabel="Days before trip" style={inputStyle} keyboardType="number-pad" value={String(reminder ?? 0)} maxLength={2} onChangeText={(value) => setReminder(Math.min(90, Number(value.replace(/\D/g, ''))))} /> : null}
+        </View>
+        {!canArchive ? <TripMemberPicker selected={members} onChange={setMembers} /> : null}
+      </GlassSurface>
 
       {/* Trip theme — admin-curated taxonomy. */}
       {categories && categories.length > 0 ? (
@@ -446,7 +474,7 @@ export function BoardForm({
 
       <Pressable
         onPress={submit}
-        disabled={saving}
+        disabled={saving || invalidDays || selectingCover || uploadingCover}
         style={[
           styles.primaryButton,
           { backgroundColor: theme.primary },
@@ -477,6 +505,8 @@ export function BoardForm({
 }
 
 const styles = StyleSheet.create({
+  options: { padding: Spacing.three, gap: Spacing.three, borderWidth: StyleSheet.hairlineWidth },
+  optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   form: { gap: Spacing.four },
   field: { gap: Spacing.one + Spacing.half },
   fieldLabel: { letterSpacing: 0.6, fontSize: 10 },
