@@ -8,7 +8,7 @@ Main NestJS API is the public entry point. The code and Swagger decorators in `b
 |---|---|
 | `GET /health`, `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me` | JWT and cookie transport. Register/login/refresh/logout are POST. |
 | `/auth/google`, `/auth/google/callback`, `POST /auth/google/mobile`, `POST /auth/forgot-password`, `POST /auth/reset-password` | Google redirect and token exchange, hashed password reset. |
-| `PATCH /users/me`, `GET /users/:id`, `/users/me/settings`, `POST /uploads/image` | Public profile is flat and profile writes return `{ user }`. Upload accepts one multipart image file and returns a URL after checking file content. |
+| `PATCH /users/me`, `GET /users/:id`, `/users/me/settings`, `POST /uploads/image` | Public profile is flat and profile writes return `{ user }`. Both expose nullable `bannerUrl`. Upload accepts one multipart image file and returns a relative URL after checking file content. Clients resolve it against the API origin before saving a profile banner. |
 | `POST /users/me/delete-account` | Signed-in account confirms its email address. Password accounts also supply their current password. Deletes account and owned boards, revokes access and returns `{ deleted }`. |
 | `/boards`, `/boards/mine`, `/boards/saved`, `/boards/:id` and nested `sections`, `items`, `members` | Section/item mutations return entities as defined by the DTO. Keep old clients and typed block payloads compatible. `PATCH /boards/:id` accepts `{ archived: boolean }`: `true` sets `archivedAt`, `false` clears it; archived boards return `archivedAt` and are only readable by their members. |
 | `POST /boards/:id/invitations`, `POST /boards/invitations/accept` | Owner sends `{ email, role }` by transactional email. Acceptance uses `{ token }` for a signed-in account with the matching email. Tokens expire in seven days and are single-use. |
@@ -23,13 +23,30 @@ Socket contract stays on Socket.IO. Use JWT handshake auth. Board clients join w
 
 Message sends accept an optional UUID `clientId` with `body`. Repeating a send with the same sender, conversation, ID and text returns the existing message. Reusing the ID for different content returns a conflict. Read cursors advance monotonically and must identify a message in the same conversation.
 
-`POST /chat/conversations/:conversationId/images` accepts multipart `file`, required UUIDv4 `clientId`, and optional `body` caption. The maximum attachment size is 5 MiB. Accepted image bytes are JPEG, PNG, WebP or GIF. Message, history and socket payloads expose `hasImage`. Fetch the bytes from `GET /chat/conversations/:conversationId/messages/:messageId/image` with the existing session. The response is private and non-cacheable. Every upload and read checks current membership, including current board visibility for board chat.
+New uploads to `POST /chat/conversations/:conversationId/images` return 410. History retains `hasImage` for stored images. Conversation members can fetch existing bytes from `GET /chat/conversations/:conversationId/messages/:messageId/image`. Reads check current membership and board visibility. The response is private and non-cacheable.
+
+## Trip setup and driving
+
+Board create and update accept `startDate`, `endDate`, `currency`, `reminderDays` (0–90 or null), `coverImageUrl` and `coverCredit` (`attribution`, `sourceUrl`, `licenseUrl`). Creation can select up to 12 existing users in `memberIds` and set `dayCount` from 1 to 60 for itinerary boards. Selected users become Editors. Updating `dayCount` can append days. Due trips create a `TRIP_REMINDER` in-app notification once per departure for members with notifications enabled.
+
+`GET /boards/:id/sections/:dayId/drive` returns a route status and, when ready, distance in meters, duration in seconds, coordinates and ordered legs. Responses require normal board access and are private and non-cacheable. `GET /boards/:id/sections/:dayId/drive/places?radiusKm=5&q=` searches published catalog places within 2, 5 or 10 km of the road geometry.
+
+Journal entries are board notes with `metadata.kind = JOURNAL`. The metadata supports photos, tags, mood, observed weather and optional `stopId`. Place address and tags use `metadata.kind = PLACE_DETAILS`. Existing item mutations and permissions apply.
 
 ## Catalog contract
 
 The Places API exposes `GET /places`, `/places/search`, `/places/autocomplete`, `/places/nearby`, `/places/featured`, `/places/:id`, `/places/:id/photos`, `/cities`, `/cities/:slug`, `/states`, `/countries`, `/categories`, `/health` and `/ready`. List routes return `{ items, nextOffset }` with stable sorting. Filters include locality, category, viewport bounds and destination bias. Nearby takes `lat`, `lng` and optional `radius` in meters. Public reads include only active geographic metadata and published places. Catalog health distinguishes process liveness from usable database and schema.
 
 Clients use the main API at `/places/catalog`. Its catalog list is the prefix itself. Search, autocomplete, nearby, featured and geography use matching suffixes. Read place details at `/places/catalog/places/:id` and photos at `/places/catalog/places/:id/photos`. Upstream errors resolve to a gateway-level response.
+
+Place detail includes `tags: string[]` and `openingHours: string | null`. Staff edit comma-delimited tags and verified local visiting times in the catalog admin. Catalog migration `0002_place_visit_details` adds the fields and preserves existing place IDs.
+
+| Visit endpoint under `/places/catalog/places/:id` | Contract |
+|---|---|
+| `GET /reviews` | Returns `{ items, count, average, own }`. The list contains the 30 most recent reviews, averages include all ratings, and only a signed-in caller receives their own editable review. |
+| `PUT /reviews/me` | Signed-in author creates or updates one review per place. Send `rating` from 1 to 5 and optional `body` up to 800 characters. Returns 204. |
+| `DELETE /reviews/me` | Signed-in author removes their review. Returns 204. |
+| `GET /weather?date=YYYY-MM-DD` | Returns `{ forecast }` with destination-local date, high and low in Celsius, precipitation probability and weather code. Out-of-range and unavailable days return `forecast: null`. A disabled or failing forecast provider returns 503. Forecasts are cached by coordinates on the main API. |
 
 Admin endpoints use `GET` or `POST /admin/places-catalog/:resource` and `PATCH /admin/places-catalog/:resource/:id`. Resources are `countries`, `states`, `cities`, `categories` and `places`. Writes wrap fields in `{ record }`. The main API safeguards `GET /admin/places-catalog/health`, `/audit` and `/import-report` along with the write routes. The owning service records successful changes in its catalog database transaction and clears stale public read entries after commit. `GET /admin/places-catalog/import-report` returns published, draft, photo and geography totals plus up to ten published places missing a primary photo.
 

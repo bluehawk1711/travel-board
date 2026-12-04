@@ -57,3 +57,15 @@ The Expo itinerary follows the owner's sketch. TREK's `client/src/mobile/compone
 | Save place or item to an itinerary | [TravelPlanner AddToItineraryDialog](https://github.com/geopap/travelplanner/blob/af2d6a4f344b4d503444de71922e252bac5690fe/app/src/components/itinerary/AddToItineraryDialog.tsx), `af2d6a4f344b4d503444de71922e252bac5690fe`, MIT | Adapted section selection and submit-state flow into `web/components/save-to-board.tsx`. Reused Radix/shadcn controls and Nest board mutations. | React, existing React Query and component primitives. Local Chrome verified saving a catalog place into a newly created private board and day. Cross-board item copy remains an acceptance check. |
 
 Screen and UI collection selection starts with checked-in shadcn and Shadcn Space. Further registries are evaluated against an actual component gap. Existing third-party artifacts require an inventory before release. See [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Trip planning references
+
+TREK commit `a4446f16bed419279182f02a2684d737cdb01b2e` is AGPL-3.0. Outscout retains its existing licensing posture. The trip workflows use TREK as a behavior reference.
+
+| Feature | Reference files | Outscout implementation |
+|---|---|---|
+| Day board and place picker | `client/src/mobile/components/MDayPager.tsx`, `client/src/mobile/screens/trip/plan/MPlanTimeline.tsx`, `client/src/components/Planner/placeDialogParts.tsx`, `client/src/mobile/screens/trip/sheets/MPlaceEditSheet.tsx` | Native `itinerary-workspace.tsx` and `sortable-stop-grid.tsx`, plus existing web and native item editors. The apps use the shared board contract and existing item mutations. |
+| Driving and route search | `client/src/pages/tripPlanner/PlanMapStage.tsx`, `client/src/components/Roadtrip/RoadtripSidebar.tsx`, `client/src/mobile/screens/trip/roadtrip/MRoadtripTab.tsx` | `backend/src/boards/board-driving.service.ts`, `board-drive-places.service.ts`, `web/components/trip-drive.tsx` and the native board map. Verified day routing, private access and geometry. |
+| Journal | `client/src/pages/JourneyPage.tsx` | `web/components/trip-journal.tsx`, `mobile/src/app/board/[id]/journal.tsx`, `shared/journal.ts`. Verified browser entry creation and reload. |
+
+Route corridor search uses [Turf point-to-line-distance](https://github.com/Turfjs/turf/tree/v7.3.4/packages/turf-point-to-line-distance) 7.3.4 under the MIT license. It is a backend dependency used by `board-drive-places.service.ts`. The driving spec exercises places near and far from a route.

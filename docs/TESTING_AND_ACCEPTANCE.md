@@ -7,7 +7,7 @@
 - Boards: create a private board with dates, add a day, place and note, edit, drag/reorder, move, and reload. Test canvas create/drag/pan/zoom/edit and persisted geometry. Verify old typed block metadata round-trips.
 - Collaboration: invite an editor, open two sessions, create/reorder and observe the other session. Disconnect/rejoin and compare against authoritative REST. Verify a Viewer is denied writes and a removed member loses private access.
 - Discovery: publish then find a board, like/save and open share route. Verify private boards never appear to anonymous users. Copy an item to a specific day without altering the source.
-- Chat: direct, group and board messages, pagination, two-session live receive, persistent history, reconnect, retries, attachments and denied non-member reads/writes.
+- Verify direct, group and board messages, pagination, two-session live receive, history, reconnect, retries, rejection of new photo sends and denied non-member reads and writes.
 - Places: import at least 50 real geolocated rows with attributed working images, test partial and typo matching, geography/category filters and map selection. Disconnect the catalog and reopen the board snapshot.
 - Admin: create a city/category, publish and update coordinates for a place, observe cache invalidation and the audit event. Verify non-admin denial.
 - Capacitor and Expo: install actual builds, login, browse, edit itinerary, search place and send a message. Verify Android back, safe area, keyboard and reconnection.

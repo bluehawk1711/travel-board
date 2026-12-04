@@ -22,18 +22,31 @@ Apply additive catalog and main migrations to disposable or staging databases, t
 
 Use the **Build Android** workflow and select **release** for an APK with the JavaScript bundle included. It launches independently of Metro and uses the configured keystore when available. The workflow falls back to debug signing for personal testing. Successful runs upload `travel-board-android-apk` to the run summary for 14 days. Set `EXPO_PUBLIC_API_URL` as a repository secret. Clients with a custom web origin need `EXPO_PUBLIC_WEB_URL` at bundle time for board share links.
 
-### Local Expo Android reference
+Expo maps use MapLibre Native with OpenFreeMap. Android OAuth uses the native client identifier and the build signing certificate registered with Google. Keep package identifier `app.travelboard.mobile`.
 
-Set `EXPO_PUBLIC_API_URL` to the running main API and `EXPO_PUBLIC_WEB_URL` to the public web app. Copy the relevant keys from `mobile/.env.example`. `GOOGLE_MAPS_ANDROID_KEY` configures the native Android map. An unconfigured build uses the saved place list and map links. OAuth needs the native client identifiers and the build signing certificate registered with Google.
+## Local PostgreSQL on Windows
 
-Install the Android SDK Platform 36, Build Tools 36.0.0, platform-tools, NDK `27.1.12297006`, and CMake `3.22.1`. Use JDK 21 to match Android CI. In PowerShell, run these commands from `mobile/` with `ANDROID_HOME` and `JAVA_HOME` pointing to the installed SDK and JDK.
+From the repository root, run the following commands with PostgreSQL installed. Set `-PostgresBin` if the binaries are installed outside the script’s default directory.
 
 ```powershell
-pnpm install --frozen-lockfile
-pnpm exec expo prebuild --platform android --no-install
-Set-Location android
-$env:NODE_ENV = 'production'
-.\gradlew.bat :app:assembleRelease '-PreactNativeArchitectures=arm64-v8a,x86_64' --console=plain
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-local-postgres.ps1
+pnpm --dir backend db:migrate
+pnpm --dir places-api build
+pnpm --dir places-api db:migrate
+pnpm --dir places-api seed:local
+./start-dev.ps1 -NoMobile
 ```
 
-Successful Gradle builds put the APK under `mobile/android/app/build/outputs/apk/release/`. Without a configured keystore the release build is signed with the local debug key, which is fine for demo installs and not for store distribution. `./gradlew assembleDebug` (without `NODE_ENV=production`) produces a Metro-dependent dev build instead. The generated project uses debug signing for local installation. Store distribution requires the existing release signing setup. Retain the package identifier `app.travelboard.mobile`. [Expo local production builds](https://docs.expo.dev/guides/local-app-production/)
+The setup script creates the loopback cluster at `127.0.0.1:55432` with databases `outscout_app` and `outscout_places`. It writes connection strings to the ignored `backend/.env.local` and `places-api/.env` files when those files are missing. Check that both URLs point to the intended database before running migrations. Development backend migrations prefer the explicit `DATABASE_URL` in `backend/.env.local` over the `.env` that Drizzle Kit preloads. Use `NODE_ENV=production` with an explicit `DATABASE_URL` for an authorized hosted migration. Configure development Upstash credentials in the backend environment to keep local caches and counters isolated.
+
+`seed:local` reads approved photos and place records from the ignored `tmp/places-import/` folder. See [Places data pipeline](PLACES_DATA_PIPELINE.md) to prepare the files on a fresh machine. The command only writes to the loopback `outscout_places` database. Use `PLACES_DEV_PHOTO_BASE` if a local device needs to load the photos through the development machine’s LAN address. Use the approved R2 publishing pipeline on hosted instances.
+
+Check the main API at `http://localhost:4000/explore?sort=newest&limit=20&offset=0` and the catalog at `http://localhost:4001/ready`. Main migration `0017` supplies `boards.archived_at`. A database that is behind the current Drizzle journal can answer `/health` while returning 500 for discovery queries.
+
+Local development uses Open-Meteo for weather. Release environments need a licensed or self-hosted Open-Meteo-compatible `WEATHER_API_URL` and, when required, a server-only `WEATHER_API_KEY`. [Open-Meteo pricing and terms](https://open-meteo.com/en/pricing)
+
+## Trip planning services
+
+Apply app migrations 0019 and 0020 and catalog migration 0002 before deploying these clients. Set backend `ROUTING_API_URL` to a self-hosted or approved OSRM endpoint. Set `ROUTING_API_TIMEOUT_MS` to override the default in the backend environment example. Without an endpoint, ordinary maps and edits remain available and the driving panel reports that routing is unavailable. Verify road distance, duration and places along the route for a known trip before rollout. [OSRM HTTP API](https://project-osrm.org/docs/v5.24.0/api/)
+
+Trip reminders appear in the notification list. They use UTC dates and the hourly backend scheduler.

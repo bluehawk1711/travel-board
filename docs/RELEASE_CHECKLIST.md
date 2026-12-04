@@ -8,7 +8,7 @@
 - [ ] At least 50 real published places with geographic coordinates and accessible attributed images.
 - [ ] Main and catalog health, supported place outage behavior and benchmark report.
 - [ ] Email/password, Google OAuth, session and logout, profile/avatar, reset and account management verified.
-- [ ] Board lifecycle, itinerary, editable canvas, MapLibre, manual pins and snapshots verified by reload.
+- [ ] Board lifecycle, itinerary, MapLibre, manual pins and snapshots verified by reload.
 - [ ] Discovery, search, likes, saving, save-to-day, public sharing and private data authorization verified.
 - [ ] Invitations, roles, two browsers, realtime edits and reconnect verified.
 - [ ] Direct, group and board messaging with persistent storage, receipts and membership checks.
@@ -23,5 +23,5 @@
 - [x] Capacitor debug/demo APK exists with a distinct package identity (`app.outcasts.demo`): built at `capacitor/android/app/build/outputs/apk/debug/app-debug.apk`.
 - [ ] That APK is installed on a device and passes the workflow smoke (sign-in, board edit, place search, message, Android back).
 - [ ] Expo release APK built and verified on Android. The owner moved Expo ahead of the Capacitor demo after the local web milestone.
-- [ ] Verify native login, the selected-day grid, adding and reordering stops, map fallback and configured map, collaboration, discovery, chat, account settings, keyboard behavior and reconnect. Native freeform canvas is deferred.
+- [ ] Verify native login, the selected-day grid, adding, dragging and moving stops to another day, trip setup, map fallback and configured map, collaboration, discovery, chat, account settings, keyboard behavior and reconnect. Native freeform canvas is deferred.
 - [ ] Completion report records verified and pending workflows, known defects, migration/import/benchmark totals, build paths, setup and licensing obligations.
