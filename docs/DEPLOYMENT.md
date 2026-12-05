@@ -1,5 +1,9 @@
 # Deployment
 
+Mobile development startup uses `start-dev.bat`. It establishes the configured ngrok API tunnel before starting Metro. If Metro is already running and the API address changes, restart Metro to receive the new build-time URL. Settings → Connection can override the URL on an installed app. An HTML ngrok 404 indicates an offline tunnel. Confirm `/health` returns the Nest API response before testing sign-in.
+
+Native dependencies such as `expo-print` require a new APK from GitHub Actions. Metro reloads supply JavaScript changes. The board screen loads on older binaries and PDF export shows an update message when native printing is unavailable.
+
 This is the intended staging and release setup. No infrastructure provisioning, production change or migration is part of the initial audit.
 
 | Deployable | Build/operation |

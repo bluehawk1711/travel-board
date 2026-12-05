@@ -177,3 +177,11 @@
 - The production web build passed. Chromium verified individual and group invitations, group creation, live voting, completion and duplication. The existing board workflow passed and the direct chat retry and reconnect case passed on rerun.
 - The local email fixture verified recipient binding, single-use acceptance and automatic trip chat membership. Completion keeps accepted invitation records. The account deletion path retries a database deadlock during shared chat cleanup, and all three concurrent disposable account deletions committed.
 - Staging migration 0022, real Resend delivery and owner-run Expo device checks remain open.
+
+## 2026-12-05 — Mobile startup recovery
+
+- Deferred `expo-print` and `expo-sharing` imports until itinerary export. Older installed binaries can open the board route and receive the shared update message if PDF printing is unavailable. The existing board route retains its default component export.
+- Removed the conflicting Android scheme override and explicitly selected `travelboard` for Google AuthSession URI generation. Package identity stays `com.outscout.app`.
+- Mobile API calls send the ngrok browser-warning bypass header and identify HTML tunnel errors. The observed `/health` response from the configured public endpoint was ngrok's offline 404. `start-dev.ps1` sets up the backend tunnel before launching Metro and passes the verified URL to a newly launched Expo process.
+- Expo TypeScript, targeted lint, resolved app configuration and PowerShell syntax/preflight checks passed. Isolated JavaScript checks covered loading the PDF module with printing absent, PDF sharing available, printing alone and web printing. Automatic approval review rejected starting the backend and ngrok, so live tunnel recovery and owner-run mobile verification remain pending. Native printing requires an Android binary from the GitHub Actions build with `expo-print` included.
+- Backend lint/build and all 94 unit and 38 HTTP tests passed. Final endpoint checks returned local API health 200 and public ngrok health 404.

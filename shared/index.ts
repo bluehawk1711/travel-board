@@ -290,6 +290,7 @@ export const UI_MESSAGES = {
     SEND: 'Send',
   },
   COMMON: {
+    API_TUNNEL_OFFLINE: 'The backend tunnel is offline. Start start-dev.bat on your computer, then try again. You can also update the API address in Settings > Connection.',
     GENERIC_ERROR: 'Something went wrong - try again',
     NETWORK_ERROR: 'Check your connection and try again',
     /** Title for the route-level error boundary (any page load failure). */
@@ -356,6 +357,7 @@ export const UI_MESSAGES = {
     SIGN_UP_META: 'Join Travel Boards and start planning trips with friends.',
   },
   BOARDS: {
+    PDF_REQUIRES_UPDATE: 'PDF export needs the latest Outscout app build. Update the app, or use Share summary for this trip.',
     LOCATION_PERMISSION_NEEDED: 'Allow location access to center the trip map on your position.',
     CANVAS_SAVING: 'Saving layout…',
     CANVAS_SYNCED: 'Layout synced',

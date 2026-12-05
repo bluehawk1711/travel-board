@@ -45,7 +45,7 @@ export function GoogleButton({ style }: { style?: object } = {}) {
     iosClientId: GOOGLE_IOS_CLIENT_ID,
     androidClientId: GOOGLE_ANDROID_CLIENT_ID,
     webClientId: GOOGLE_WEB_CLIENT_ID,
-  });
+  }, { scheme: 'travelboard' });
 
   useEffect(() => {
     const idToken = response?.type === 'success' ? response.params.id_token : null;

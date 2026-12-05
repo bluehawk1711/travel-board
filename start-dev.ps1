@@ -219,6 +219,10 @@ if ($Install) {
 # --- Launch ----------------------------------------------------
 Write-Step "Starting servers"
 foreach ($service in $services) {
+    if ($service.Name -eq "Expo") {
+        if ($Check -and !$service.Skip) { Start-Server "Outcasts Expo (after tunnel)" $service.Args }
+        continue
+    }
     if ($service.Skip) {
         Write-Host ("   skipped: " + $service.Name)
         continue
@@ -244,6 +248,18 @@ if ($startTunnel -and $ngrokAvailable) {
         $activeTunnel = Start-ApiTunnel $tunnelOrigin
     } else {
         Write-Warning "ngrok was skipped because the local Outscout API on port 4000 did not answer."
+    }
+}
+if (-not $NoMobile) {
+    Write-Step "Starting Expo after backend tunnel setup"
+    if ($activeTunnel) { $env:EXPO_PUBLIC_API_URL = $activeTunnel }
+    elseif ($startTunnel) {
+        Write-Warning "The configured API tunnel is offline. Mobile sign-in needs a reachable backend. Check tmp/ngrok.err.log and Settings > Connection."
+    }
+    if (Test-PortInUse 8081) {
+        Write-Host "   using existing Expo listener on port 8081; restart Metro if the API address changed"
+    } else {
+        Start-Server "Outcasts Expo" "--dir mobile start"
     }
 }
 $placesReady = $true

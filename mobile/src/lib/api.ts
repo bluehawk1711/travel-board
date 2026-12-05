@@ -36,7 +36,7 @@ import type {
   TokensResponse,
   UserBoardsResult,
 } from './types';
-import { createCollaborationClient, createTravelWorkspaceClient, type BoardDrive, type BoardRole, type DiscoveryBanner, type DrivePlaces, type PlaceForecast, type PlaceReviews, type ReportReason, type TravelMode, type TripCoverCredit, type UserSettings, type VisitPlacement } from '@travel-board/shared';
+import { createCollaborationClient, createTravelWorkspaceClient, UI_MESSAGES, type BoardDrive, type BoardRole, type DiscoveryBanner, type DrivePlaces, type PlaceForecast, type PlaceReviews, type ReportReason, type TravelMode, type TripCoverCredit, type UserSettings, type VisitPlacement } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
 import { resolveDevelopmentPhoto } from './development-photo';
@@ -170,6 +170,7 @@ async function apiFetch<T>(
   const token = await getAccessToken();
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'ngrok-skip-browser-warning': '1',
     ...(init.headers as Record<string, string> | undefined),
   };
   if (init.body && typeof init.body === 'string') {
@@ -201,7 +202,9 @@ async function apiFetch<T>(
   }
 
   if (!response.ok) {
-    const message = await extractErrorMessage(response);
+    const tunnelOffline = new URL(origin).hostname.includes('.ngrok') && response.status >= 400 &&
+      response.headers.get('content-type')?.includes('text/html');
+    const message = tunnelOffline ? UI_MESSAGES.COMMON.API_TUNNEL_OFFLINE : await extractErrorMessage(response);
     logger.error(
       'api',
       `${method} ${path} -> HTTP ${response.status} - ${message} (${url})`,

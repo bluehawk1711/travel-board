@@ -1,7 +1,6 @@
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
-import { formatMinor, type ItineraryPresentation, type TripCoverCredit } from '@travel-board/shared';
+import { requireOptionalNativeModule } from 'expo';
+import { formatMinor, UI_MESSAGES, type ItineraryPresentation, type TripCoverCredit } from '@travel-board/shared';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = (value?: string | null) => (value ?? '').replace(/[&<>"']/g, (char) => entities[char]);
@@ -12,6 +11,10 @@ function credit(credit?: TripCoverCredit | null) {
 }
 
 export async function exportTripPdf(plan: ItineraryPresentation) {
+  if (Platform.OS !== 'web' && !requireOptionalNativeModule('ExpoPrint')) {
+    throw new Error(UI_MESSAGES.BOARDS.PDF_REQUIRES_UPDATE);
+  }
+  const Print = await import('expo-print');
   const picture = webUrl(plan.coverImageUrl);
   const days = plan.days.map((day, index) => `
     <section><h2>Day ${index + 1} · ${escape(day.title)} <small>${escape(day.date)}</small></h2>
@@ -44,7 +47,10 @@ export async function exportTripPdf(plan: ItineraryPresentation) {
     ${plan.travelers.length ? '<p>Travelers · ' + plan.travelers.map(({ name }) => escape(name)).join(', ') + '</p>' : ''}
     ${plan.budget ? '<p>Estimated trip cost · ' + escape(formatMinor(plan.budget.estimate, plan.budget.currency)) + '</p>' : ''}
     ${days}<footer>Planned with Outscout</footer></body></html>`;
-  if (Platform.OS === 'web' || !await Sharing.isAvailableAsync()) return Print.printAsync({ html });
+  if (Platform.OS === 'web') return Print.printAsync({ html });
+  if (!requireOptionalNativeModule('ExpoSharing')) return Print.printAsync({ html });
+  const Sharing = await import('expo-sharing');
+  if (!await Sharing.isAvailableAsync()) return Print.printAsync({ html });
   const { uri } = await Print.printToFileAsync({ html });
   return Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: plan.title, UTI: 'com.adobe.pdf' });
 }
