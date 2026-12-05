@@ -5,6 +5,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthUser } from '../auth/auth.service';
 import { BoardInvitationsService } from './board-invitations.service';
 import { AddMemberDto } from './dto/member.dto';
+import { ChatGateway } from '../chat/chat.gateway';
+import { BoardsGateway } from './boards.gateway';
 
 class AcceptBoardInvitationDto {
   @Matches(/^[a-f0-9]{64}$/)
@@ -14,7 +16,11 @@ class AcceptBoardInvitationDto {
 @Controller('boards')
 @Throttle({ default: { limit: 10, ttl: 60_000 } })
 export class BoardInvitationsController {
-  constructor(private readonly invitations: BoardInvitationsService) {}
+  constructor(
+    private readonly invitations: BoardInvitationsService,
+    private readonly chatGateway: ChatGateway,
+    private readonly boardsGateway: BoardsGateway,
+  ) {}
 
   @Post(':id/invitations')
   send(
@@ -26,7 +32,21 @@ export class BoardInvitationsController {
   }
 
   @Post('invitations/accept')
-  accept(@CurrentUser() user: AuthUser, @Body() dto: AcceptBoardInvitationDto) {
-    return this.invitations.accept(dto.token, user);
+  async accept(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: AcceptBoardInvitationDto,
+  ) {
+    const result = await this.invitations.accept(dto.token, user);
+    this.boardsGateway.broadcastBoardChange({
+      type: 'board:updated',
+      boardId: result.boardId,
+      actorId: user.id,
+      at: new Date().toISOString(),
+    });
+    void this.chatGateway
+      .broadcastBoardMembershipChanged(result.boardId, [user.id])
+      .catch(() => {});
+    this.chatGateway.broadcastInvitationsChanged([user.id]);
+    return result;
   }
 }

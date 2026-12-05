@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { JOURNAL_MOODS, JOURNAL_PHOTO_LIMIT, journalMetadata, type JournalMetadata } from '@travel-board/shared';
+import { canEditBoard, JOURNAL_MOODS, JOURNAL_PHOTO_LIMIT, journalMetadata, type JournalMetadata } from '@travel-board/shared';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -37,7 +37,7 @@ export default function JournalScreen() {
   const board = boardQuery.data;
   const dayIndex = Math.max(0, board?.sections.findIndex((section) => section.id === selectedDay) ?? 0);
   const activeDay = board?.sections[dayIndex];
-  const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
+  const canEdit = canEditBoard(board);
   const entries = activeDay?.items.flatMap((entry) => {
     const metadata = itemMetadata(entry, 'JOURNAL');
     return metadata ? [{ entry, metadata }] : [];

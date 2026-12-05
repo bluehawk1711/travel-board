@@ -1,3 +1,5 @@
+import type { ChatPoll } from "@travel-board/shared";
+
 /** Mirrors backend `ChatService` payloads (backend/src/chat/chat.service.ts). */
 
 export interface ChatMessage {
@@ -8,6 +10,7 @@ export interface ChatMessage {
   senderAvatarUrl: string | null;
   body: string;
   hasImage?: boolean;
+  poll?: ChatPoll;
   createdAt: string;
 }
 
@@ -22,7 +25,7 @@ export interface ConversationDetail {
   type: "DIRECT" | "GROUP" | "BOARD";
   boardId: string | null;
   name: string | null;
-  createdBy: string;
+  createdBy: string | null;
   createdAt: string;
   updatedAt: string;
   members: ConversationMember[];

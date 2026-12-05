@@ -16,7 +16,9 @@ import type {
   SearchUser,
   UserBoardsResult,
 } from './types';
-import type { UserSettings } from '@travel-board/shared';
+import { createCollaborationClient, type BoardRole, type UserSettings } from '@travel-board/shared';
+
+export const collaborationApi = createCollaborationClient<ChatMessage>(authFetch);
 
 /**
  * NestJS API base URL. Set `NEXT_PUBLIC_API_URL` in `web/.env.local`
@@ -393,7 +395,7 @@ export function acceptBoardInvitation(token: string) {
 export function updateBoardMemberRole(
   boardId: string,
   userId: string,
-  role: 'EDITOR' | 'VIEWER',
+  role: BoardRole,
 ): Promise<{ updated: boolean }> {
   return authFetch(`/boards/${boardId}/members/${userId}`, {
     method: 'PATCH',

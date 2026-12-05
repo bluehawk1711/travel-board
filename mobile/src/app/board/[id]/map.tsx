@@ -26,7 +26,7 @@ import { track } from '@/lib/analytics';
 import { sectionDate, sectionDateValue } from '@/lib/board-display';
 import type { BoardItem } from '@/lib/board-types';
 import type { PlaceResult } from '@/lib/types';
-import { boardPlaceMetadata, driveRevision, UI_MESSAGES } from '@travel-board/shared';
+import { boardPlaceMetadata, canEditBoard, driveRevision, UI_MESSAGES } from '@travel-board/shared';
 import { queryKeys } from '@/lib/query-keys';
 
 interface MappedItem extends BoardItem {
@@ -61,7 +61,7 @@ export default function BoardMapScreen() {
     enabled: Boolean(id),
   });
   const board = query.data;
-  const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
+  const canEdit = canEditBoard(board);
   const [chosenDayId, setChosenDayId] = useState<string>();
   const [drivingOpen, setDrivingOpen] = useState(false);
   const driveDay = board?.sections.find((section) => section.id === (chosenDayId ?? day)) ?? board?.sections[0];

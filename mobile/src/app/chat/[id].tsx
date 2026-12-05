@@ -34,6 +34,8 @@ import {
 } from '@/components/board/board-picker-modal';
 import { ChatAvatar } from '@/components/chat/chat-avatar';
 import { ChatState } from '@/components/chat/chat-state';
+import { CreateChatPollSheet } from '@/components/chat/chat-poll';
+import { GroupInviteSheet } from '@/components/chat/chat-invitations';
 import { MessageBubble } from '@/components/chat/message-bubble';
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
@@ -70,6 +72,8 @@ function ConversationScreen({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const [input, setInput] = useState('');
   const [mentionOpen, setMentionOpen] = useState(false);
+  const [pollOpen, setPollOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [attachment, setAttachment] = useState<PickerBoard | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
@@ -262,6 +266,14 @@ function ConversationScreen({ id }: { id: string }) {
     const join = () => {
       socket?.emit('conversation:join', { conversationId: id });
       void queryClient.invalidateQueries({ queryKey: queryKeys.messages(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.polls(id) });
+    };
+    const onPoll = (event: { conversationId: string; messageId: number }) => {
+      if (event.conversationId === id) void queryClient.invalidateQueries({ queryKey: queryKeys.poll(id, event.messageId) });
+    };
+    const onMembersChanged = (event: { conversationId?: string }) => {
+      if (!event.conversationId || event.conversationId === id) void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(id) });
     };
     void getBoardSocket()
       .then((connected) => {
@@ -273,6 +285,8 @@ function ConversationScreen({ id }: { id: string }) {
         connected.on('message:new', onMessage);
         connected.on('user:typing', onTyping);
         connected.on('reaction:changed', onReaction);
+        connected.on('poll:changed', onPoll);
+        connected.on('conversation:changed', onMembersChanged);
       })
       .catch(() => {
         /* REST history and sending remain available offline from sockets. */
@@ -283,6 +297,8 @@ function ConversationScreen({ id }: { id: string }) {
       socket?.off('message:new', onMessage);
       socket?.off('user:typing', onTyping);
       socket?.off('reaction:changed', onReaction);
+      socket?.off('poll:changed', onPoll);
+      socket?.off('conversation:changed', onMembersChanged);
       socketRef.current = null;
     };
   }, [id, myId, queryClient]);
@@ -423,6 +439,8 @@ function ConversationScreen({ id }: { id: string }) {
               color={theme.chatAccent}
             />
           ) : null}
+          {conversation?.type === 'GROUP' && conversation.createdBy === myId && !unavailable && <IconButton
+            icon="person-add-outline" label="Invite group members" color={theme.chatAccent} onPress={() => { Keyboard.dismiss(); setInviteOpen(true); }} />}
         </View>
 
         <View
@@ -430,7 +448,7 @@ function ConversationScreen({ id }: { id: string }) {
         >
           {convQuery.isPending ? (
             <LoadingSection for="chat" style={styles.loading} />
-          ) : convQuery.isError && !conversation ? (
+          ) : convQuery.isError && (!conversation || unavailable) ? (
             <ChatState
               error
               title={unavailable ? 'Chat unavailable' : 'Let’s reconnect'}
@@ -579,7 +597,7 @@ function ConversationScreen({ id }: { id: string }) {
           )}
         </View>
 
-        {conversation ? (
+        {conversation && !unavailable ? (
           <View
             style={[
               styles.composer,
@@ -641,6 +659,7 @@ function ConversationScreen({ id }: { id: string }) {
                   setMentionOpen(true);
                 }}
               />
+              {isGroup && <IconButton icon="stats-chart-outline" label="Create poll" color={theme.chatAccent} onPress={() => { Keyboard.dismiss(); setPollOpen(true); }} />}
               <View
                 style={[
                   styles.inputField,
@@ -708,6 +727,10 @@ function ConversationScreen({ id }: { id: string }) {
             setMentionOpen(false);
           }}
         />
+        {pollOpen && isGroup && !unavailable && <CreateChatPollSheet conversationId={id} onClose={() => setPollOpen(false)} onCreated={(message) => {
+          setLive((current) => ({ conversationId: id, items: mergeChatMessages(current.items, [message]) }));
+        }} />}
+        {inviteOpen && conversation?.type === 'GROUP' && !unavailable && <GroupInviteSheet conversationId={id} memberIds={members.map((member) => member.userId)} onClose={() => setInviteOpen(false)} />}
       </SafeAreaView>
     </KeyboardAvoidingView>
   );

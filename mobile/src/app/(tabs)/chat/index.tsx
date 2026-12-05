@@ -19,6 +19,7 @@ import { UI_MESSAGES } from '@travel-board/shared';
 import { Avatar } from '@/components/avatar';
 import { ChatAvatar } from '@/components/chat/chat-avatar';
 import { ChatState } from '@/components/chat/chat-state';
+import { ChatInvitations } from '@/components/chat/chat-invitations';
 import { NewChatModal } from '@/components/chat/new-chat-modal';
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
@@ -144,6 +145,7 @@ export default function ChatListScreen() {
       </View>
 
       <View style={styles.filters}>
+        <ChatInvitations />
         {(
           [
             { key: 'all', label: 'All' },

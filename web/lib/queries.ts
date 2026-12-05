@@ -51,6 +51,9 @@ export const queryKeys = {
   userSearch: (q: string) => ["users", "search", q] as const,
   conversations: ["chat", "conversations"] as const,
   conversation: (id: string) => ["chat", "conversations", id] as const,
+  invitations: ["chat", "invitations"] as const,
+  polls: (id: string) => ["chat", "polls", id] as const,
+  poll: (id: string, messageId: number) => ["chat", "polls", id, messageId] as const,
   messages: (conversationId: string, cursor?: number) =>
     ["chat", "messages", conversationId, cursor ?? "latest"] as const,
   presence: (userIds: string[]) => ["chat", "presence", ...userIds] as const,

@@ -20,7 +20,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { track } from '@/lib/analytics';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { BOARD_READ_ONLY, canEditBoard, UI_MESSAGES } from '@travel-board/shared';
 import { queryKeys } from '@/lib/query-keys';
 
 /** API dates are ISO-8601; the form edits plain YYYY-MM-DD. */
@@ -45,7 +45,10 @@ export default function EditBoardScreen() {
   // Save/delete run through React Query mutations so cache invalidation lives
   // next to the write instead of in every handler.
   const updateMutation = useMutation({
-    mutationFn: (values: BoardFormValues) => api.updateBoard(id, values),
+    mutationFn: ({ archived, boardType, currency, visibility, ...values }: BoardFormValues) => api.updateBoard(id, {
+      ...values,
+      ...(query.data?.role === 'OWNER' ? { boardType, currency, visibility, ...(archived !== Boolean(query.data.archivedAt) ? { archived } : {}) } : {}),
+    }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.board(id) });
       await queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
@@ -69,7 +72,7 @@ export default function EditBoardScreen() {
   });
 
   const board = query.data;
-  const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
+  const canEdit = canEditBoard(board);
   const saving = updateMutation.isPending;
   const deleting = deleteMutation.isPending;
 
@@ -122,7 +125,7 @@ export default function EditBoardScreen() {
     return (
       <SafeAreaView style={styles.center}>
         <ThemedText themeColor="textSecondary" style={styles.centerText}>
-          You need editor access to change this board.
+          {board.completedAt ? BOARD_READ_ONLY : 'Only Members and Admins can edit the board.'}
         </ThemedText>
         <Pressable onPress={() => router.back()}>
           <ThemedText type="small" themeColor="textSecondary">
@@ -171,6 +174,7 @@ export default function EditBoardScreen() {
               archived: Boolean(board.archivedAt),
             }}
             submitLabel="Save changes"
+            manageSettings={board.role === 'OWNER'}
             onSubmit={submit}
             saving={saving}
             error={error}

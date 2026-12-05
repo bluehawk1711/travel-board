@@ -15,6 +15,7 @@ The redesign in `stitch_travel_board_ui/stitch_outcasts_collaborative_travel_wor
 | TW-05 Map, catalog and collaboration | P0 / Partial | Use the Places proxy, MapLibre, optional OSRM and the existing authenticated Socket.IO rooms. The map labels schematic connections and estimates only from an approved provider. Verify configured routes in staging. |
 | TW-06 Expo workspace | P1 / Implemented but unverified | `mobile/src/components/board/native-travel-workspace.tsx` uses the same API and an Expo gesture canvas. `AppSheet` handles edits. The project owner verifies gestures, keyboard, sharing and persistence on a device. |
 | TW-07 Release checks | P0 / Partial | Backend and catalog tests, web production build, Expo static checks and local Chromium scenarios passed. Stage the migration and verify configured routing and native distribution workflows before release. See [PROGRESS.md](PROGRESS.md). |
+| TW-08 Board lifecycle and trip groups | P0 / Partial | Admin and Member flows, recipient-confirmed invitations, automatic trip chats and persisted polls share the existing NestJS and Socket.IO APIs. Migration 0022 and separate authenticated socket sessions passed locally. Staging migration, live mail and owner-run Expo acceptance remain. |
 
 ## Audit baseline
 

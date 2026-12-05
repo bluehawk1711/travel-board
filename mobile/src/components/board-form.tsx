@@ -99,12 +99,14 @@ export function BoardForm({
   submitLabel,
   onSubmit,
   saving = false,
+  manageSettings = true,
   error,
 }: {
   initialValues?: Partial<BoardFormValues>;
   submitLabel: string;
   onSubmit: (values: BoardFormValues) => void | Promise<void>;
   saving?: boolean;
+  manageSettings?: boolean;
   error?: string | null;
 }) {
   const theme = useTheme();
@@ -374,12 +376,12 @@ export function BoardForm({
             {!invalidDays && dayCount < (initialValues?.dayCount ?? 0) && <ThemedText type="small" themeColor="textSecondary">Stops from removed days move to Unscheduled.</ThemedText>}
           </View>
         ) : null}
-        <View style={styles.field}>
+        {manageSettings && <View style={styles.field}>
           <FieldLabel>CURRENCY</FieldLabel>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.themeChips}>
             {[...new Set([currency, ...TRIP_CURRENCIES])].map((code) => <Chip key={code} label={code} active={currency === code} onPress={() => setCurrency(code)} />)}
           </ScrollView>
-        </View>
+        </View>}
         <View style={styles.field}>
           <FieldLabel>REMINDER</FieldLabel>
           <View style={styles.optionRow}>
@@ -418,7 +420,7 @@ export function BoardForm({
       ) : null}
 
       {/* Visibility */}
-      <View style={styles.field}>
+      {manageSettings && <View style={styles.field}>
         <FieldLabel>VISIBILITY</FieldLabel>
         <View style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>
           <SegOption
@@ -439,10 +441,10 @@ export function BoardForm({
             ? 'Anyone can discover and save this board.'
             : 'Only you and collaborators can open it.'}
         </ThemedText>
-      </View>
+      </View>}
 
       {/* Archive — an archived trip keeps its days but leaves discovery. */}
-      {canArchive ? (
+      {canArchive && manageSettings ? (
         <View style={styles.field}>
           <FieldLabel>TRIP STATUS</FieldLabel>
           <View style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>

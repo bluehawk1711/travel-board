@@ -145,6 +145,7 @@ export interface BoardDetail {
   endDate: string | null;
   /** Set when the owner archived the trip (hidden from discovery/public). */
   archivedAt: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
   owner: BoardOwner;

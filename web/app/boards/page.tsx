@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Plus } from "@/components/ui/brand-icons";
+import { BOARD_ROLE_LABELS } from "@travel-board/shared";
 import { type MyBoard } from "@/lib/boards";
 import { useMyBoards } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
@@ -30,9 +31,9 @@ function MyBoardCard({ board }: { board: MyBoard }) {
             Private
           </span>
         )}
-        {board.archivedAt && (
+        {(board.completedAt || board.archivedAt) && (
           <span className="absolute right-2 top-2 rounded-full bg-amber-500/90 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">
-            Archived
+            {board.completedAt ? "Completed" : "Archived"}
           </span>
         )}
       </div>
@@ -46,7 +47,7 @@ function MyBoardCard({ board }: { board: MyBoard }) {
       )}
       <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
         {board.itemCount} {board.itemCount === 1 ? "item" : "items"} ·{" "}
-        {board.role?.toLowerCase() ?? "member"}
+        {board.role ? BOARD_ROLE_LABELS[board.role] : "Member"}
       </p>
     </Link>
   );

@@ -10,6 +10,7 @@ import {
   and,
   desc,
   eq,
+  getTableColumns,
   gt,
   inArray,
   isNull,
@@ -22,11 +23,19 @@ import { isUUID } from 'class-validator';
 import { createHash } from 'node:crypto';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Redis } from '@upstash/redis';
+import {
+  MAX_GROUP_MEMBERS,
+  type ChatPoll,
+  type PollDraft,
+} from '../../../shared/collaboration';
+import type { BoardTransaction } from '../boards/boards.service';
+import { addBoardChatMembers } from './board-conversation';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
 import {
   boardMembers,
   boards,
+  chatPollVotes,
   conversationMembers,
   conversations,
   messages,
@@ -61,6 +70,7 @@ export interface MessagePayload {
   senderAvatarUrl: string | null;
   body: string;
   hasImage: boolean;
+  poll?: ChatPoll;
   createdAt: Date;
 }
 
@@ -95,8 +105,14 @@ export class ChatService {
     const convIds = await this.getUserConversationIds(userId);
     if (convIds.length === 0) return [];
     const convs = await this.db
-      .select()
+      .select({
+        ...getTableColumns(conversations),
+        name: sql<
+          string | null
+        >`coalesce(${boards.title}, ${conversations.name})`,
+      })
       .from(conversations)
+      .leftJoin(boards, eq(boards.id, conversations.boardId))
       .where(inArray(conversations.id, convIds));
 
     const [lastMessages, unreadRows, participantRows] = await Promise.all([
@@ -142,6 +158,7 @@ export class ChatService {
   async getConversationDetail(userId: string, conversationId: string) {
     const conv = await this.db.query.conversations.findFirst({
       where: eq(conversations.id, conversationId),
+      with: { board: { columns: { title: true } } },
     });
     if (!conv) {
       throw new NotFoundException(MESSAGES.CHAT.CONVERSATION_NOT_FOUND);
@@ -155,7 +172,12 @@ export class ChatService {
       })
       .from(users)
       .where(inArray(users.id, await this.getRecipientIds(conversationId)));
-    return { ...conv, members: memberRows };
+    const { board, ...detail } = conv;
+    return {
+      ...detail,
+      name: board?.title ?? detail.name,
+      members: memberRows,
+    };
   }
 
   // ── Conversation creation ─────────────────────────────────
@@ -205,13 +227,13 @@ export class ChatService {
     if (memberIds.length === 0) {
       throw new BadRequestException(MESSAGES.CHAT.GROUP_MEMBERS_REQUIRED);
     }
-    if (memberIds.length > 49) {
+    if (memberIds.length >= MAX_GROUP_MEMBERS) {
       throw new BadRequestException(MESSAGES.CHAT.TOO_MANY_MEMBERS);
     }
     const found = await this.db
       .select({ id: users.id })
       .from(users)
-      .where(inArray(users.id, memberIds));
+      .where(and(inArray(users.id, memberIds), isNull(users.suspendedAt)));
     if (found.length !== memberIds.length) {
       throw new NotFoundException(MESSAGES.CHAT.USER_NOT_FOUND);
     }
@@ -219,7 +241,11 @@ export class ChatService {
     const conv = await this.db.transaction(async (tx) => {
       const [created] = await tx
         .insert(conversations)
-        .values({ type: 'GROUP', name: dto.name ?? null, createdBy: userId })
+        .values({
+          type: 'GROUP',
+          name: dto.name?.trim() || null,
+          createdBy: userId,
+        })
         .returning();
       await tx.insert(conversationMembers).values([
         { conversationId: created.id, userId },
@@ -233,25 +259,20 @@ export class ChatService {
     return this.getConversationDetail(userId, conv.id);
   }
 
-  /**
-   * Per-board collaboration room. Board members always have access; viewers of
-   * a PUBLIC board can join its room too, so the chat button on a shared board
-   * works for anyone who can already read the board.
-   */
+  /** Board members can open the automatically provisioned trip room. */
   async getOrCreateBoardConversation(userId: string, boardId: string) {
     const conversationId = await this.db.transaction(async (tx) => {
       const [board] = await tx
         .select({
           id: boards.id,
           ownerId: boards.ownerId,
-          visibility: boards.visibility,
         })
         .from(boards)
         .where(eq(boards.id, boardId))
         .for('update');
       if (!board) throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
 
-      if (board.visibility === 'PRIVATE' && board.ownerId !== userId) {
+      if (board.ownerId !== userId) {
         const membership = await tx.query.boardMembers.findFirst({
           columns: { userId: true },
           where: and(
@@ -263,37 +284,7 @@ export class ChatService {
           throw new ForbiddenException(MESSAGES.CHAT.NOT_BOARD_MEMBER);
       }
 
-      const existing = await tx.query.conversations.findFirst({
-        where: and(
-          eq(conversations.type, 'BOARD'),
-          eq(conversations.boardId, boardId),
-        ),
-      });
-      if (existing) {
-        await tx
-          .insert(conversationMembers)
-          .values({ conversationId: existing.id, userId })
-          .onConflictDoNothing();
-        return existing.id;
-      }
-
-      const [created] = await tx
-        .insert(conversations)
-        .values({ type: 'BOARD', boardId, createdBy: userId })
-        .returning();
-      const members = await tx
-        .select({ userId: boardMembers.userId })
-        .from(boardMembers)
-        .where(eq(boardMembers.boardId, boardId));
-      const memberIds = new Set(members.map((member) => member.userId));
-      memberIds.add(userId);
-      await tx.insert(conversationMembers).values(
-        [...memberIds].map((id) => ({
-          conversationId: created.id,
-          userId: id,
-        })),
-      );
-      return created.id;
+      return addBoardChatMembers(tx, board, [userId]);
     });
     return this.getConversationDetail(userId, conversationId);
   }
@@ -312,7 +303,7 @@ export class ChatService {
     }
 
     const rows = await this.db
-      .select(messageFields)
+      .select({ ...messageFields, pollOptions: messages.pollOptions })
       .from(messages)
       .innerJoin(users, eq(messages.senderId, users.id))
       .where(and(...conditions))
@@ -320,7 +311,12 @@ export class ChatService {
       .limit(capped + 1);
 
     const hasMore = rows.length > capped;
-    const items = (hasMore ? rows.slice(0, capped) : rows) as MessagePayload[];
+    const page = hasMore ? rows.slice(0, capped) : rows;
+    const polls = await this.pollStates(userId, page);
+    const items = page.map(({ pollOptions, ...row }) => ({
+      ...row,
+      ...(pollOptions ? { poll: polls.get(row.id) } : {}),
+    })) as MessagePayload[];
     items.reverse(); // oldest first
     return {
       items,
@@ -335,6 +331,7 @@ export class ChatService {
     body: string,
     clientId?: string,
     file?: Express.Multer.File,
+    pollOptions?: string[],
   ) {
     if (
       typeof body !== 'string' ||
@@ -344,7 +341,7 @@ export class ChatService {
     ) {
       throw new BadRequestException(MESSAGES.CHAT.INVALID_MESSAGE);
     }
-    await this.assertMember(userId, conversationId);
+    if (!pollOptions) await this.assertMember(userId, conversationId);
     const trimmed = body.trim();
     if (!trimmed && !file) {
       throw new BadRequestException(MESSAGES.CHAT.EMPTY_MESSAGE);
@@ -357,6 +354,8 @@ export class ChatService {
     };
 
     const { message, created } = await this.db.transaction(async (tx) => {
+      if (pollOptions)
+        await this.requirePollConversation(userId, conversationId, tx);
       const [inserted] = await tx
         .insert(messages)
         .values({
@@ -365,6 +364,7 @@ export class ChatService {
           body: trimmed,
           clientId,
           image,
+          pollOptions,
         })
         .onConflictDoNothing({ target: [messages.senderId, messages.clientId] })
         .returning();
@@ -393,7 +393,9 @@ export class ChatService {
         !existing ||
         existing.conversationId !== conversationId ||
         existing.body !== trimmed ||
-        existing.image?.sha256 !== image?.sha256
+        existing.image?.sha256 !== image?.sha256 ||
+        JSON.stringify(existing.pollOptions ?? undefined) !==
+          JSON.stringify(pollOptions)
       ) {
         throw new ConflictException(MESSAGES.CHAT.CLIENT_ID_CONFLICT);
       }
@@ -428,9 +430,141 @@ export class ChatService {
       senderAvatarUrl: sender?.avatarUrl ?? null,
       body: trimmed,
       hasImage: Boolean(message.image),
+      ...(message.pollOptions
+        ? {
+            poll: created
+              ? {
+                  options: message.pollOptions.map((label) => ({
+                    label,
+                    votes: 0,
+                  })),
+                  myVote: null,
+                }
+              : (await this.pollStates(userId, [message])).get(message.id),
+          }
+        : {}),
       createdAt: message.createdAt,
     };
     return { message: payload, recipients, created };
+  }
+
+  async createPoll(userId: string, conversationId: string, draft: PollDraft) {
+    if (
+      new Set(draft.options.map((label) => label.toLowerCase())).size !==
+      draft.options.length
+    ) {
+      throw new BadRequestException(MESSAGES.CHAT.POLL_INVALID);
+    }
+    return this.sendMessage(
+      userId,
+      conversationId,
+      draft.question,
+      draft.clientId,
+      undefined,
+      draft.options,
+    );
+  }
+
+  async getPoll(userId: string, conversationId: string, messageId: number) {
+    await this.assertMember(userId, conversationId);
+    const poll = await this.requirePoll(conversationId, messageId, this.db);
+    return (await this.pollStates(userId, [poll])).get(poll.id)!;
+  }
+
+  async vote(
+    userId: string,
+    conversationId: string,
+    messageId: number,
+    option: number,
+  ) {
+    return this.db.transaction(async (tx) => {
+      await this.requirePollConversation(userId, conversationId, tx);
+      const poll = await this.requirePoll(conversationId, messageId, tx);
+      if (option >= poll.pollOptions.length) {
+        throw new BadRequestException(MESSAGES.CHAT.POLL_OPTION_INVALID);
+      }
+      await tx
+        .insert(chatPollVotes)
+        .values({ messageId, userId, optionIndex: option })
+        .onConflictDoUpdate({
+          target: [chatPollVotes.messageId, chatPollVotes.userId],
+          set: { optionIndex: option },
+        });
+      return (await this.pollStates(userId, [poll], tx)).get(poll.id)!;
+    });
+  }
+
+  private async requirePollConversation(
+    userId: string,
+    conversationId: string,
+    tx: BoardTransaction,
+  ) {
+    const conversation = await tx.query.conversations.findFirst({
+      where: eq(conversations.id, conversationId),
+    });
+    if (conversation?.boardId) {
+      await tx
+        .select({ id: boards.id })
+        .from(boards)
+        .where(eq(boards.id, conversation.boardId))
+        .for('share');
+    }
+    await this.assertMember(userId, conversationId, tx);
+    if (conversation?.type === 'DIRECT')
+      throw new ForbiddenException(MESSAGES.CHAT.POLLS_GROUP_ONLY);
+  }
+
+  private async requirePoll(
+    conversationId: string,
+    messageId: number,
+    database: NodePgDatabase<typeof schema> | BoardTransaction,
+  ) {
+    if (!Number.isSafeInteger(messageId) || messageId < 1) {
+      throw new NotFoundException(MESSAGES.CHAT.POLL_NOT_FOUND);
+    }
+    const message = await database.query.messages.findFirst({
+      columns: { id: true, pollOptions: true },
+      where: and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.id, messageId),
+      ),
+    });
+    if (!message?.pollOptions)
+      throw new NotFoundException(MESSAGES.CHAT.POLL_NOT_FOUND);
+    return { id: message.id, pollOptions: message.pollOptions };
+  }
+
+  private async pollStates(
+    userId: string,
+    rows: { id: number; pollOptions: string[] | null }[],
+    database: NodePgDatabase<typeof schema> | BoardTransaction = this.db,
+  ) {
+    const polls = new Map<number, ChatPoll>();
+    for (const { id, pollOptions } of rows) {
+      if (pollOptions)
+        polls.set(id, {
+          options: pollOptions.map((label) => ({ label, votes: 0 })),
+          myVote: null,
+        });
+    }
+    if (!polls.size) return polls;
+    const totals = await database
+      .select({
+        messageId: chatPollVotes.messageId,
+        option: chatPollVotes.optionIndex,
+        votes: sql<number>`count(*)::int`,
+        mine: sql<boolean>`bool_or(${chatPollVotes.userId} = ${userId})`,
+      })
+      .from(chatPollVotes)
+      .where(inArray(chatPollVotes.messageId, [...polls.keys()]))
+      .groupBy(chatPollVotes.messageId, chatPollVotes.optionIndex);
+    for (const { messageId, option, votes, mine } of totals) {
+      const poll = polls.get(messageId);
+      if (!poll?.options[option]) continue;
+      poll.options[option].votes = votes;
+      if (mine) poll.myVote = option;
+    }
+    return polls;
   }
 
   async openImage(userId: string, conversationId: string, messageId: number) {
@@ -512,9 +646,13 @@ export class ChatService {
 
   // ── Membership helpers (used by the gateway) ──────────────
 
-  async isMember(userId: string, conversationId: string): Promise<boolean> {
+  async isMember(
+    userId: string,
+    conversationId: string,
+    tx?: BoardTransaction,
+  ): Promise<boolean> {
     if (!isUUID(conversationId)) return false;
-    const [row] = await this.accessibleMemberships()
+    const [row] = await this.accessibleMemberships(tx)
       .where(
         and(
           this.conversationAccess(),
@@ -543,8 +681,19 @@ export class ChatService {
     return rows.map((r) => r.userId);
   }
 
-  private accessibleMemberships() {
-    return this.db
+  async boardRoomId(boardId: string): Promise<string | undefined> {
+    const room = await this.db.query.conversations.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(conversations.boardId, boardId),
+        eq(conversations.type, 'BOARD'),
+      ),
+    });
+    return room?.id;
+  }
+
+  private accessibleMemberships(tx?: BoardTransaction) {
+    return (tx ?? this.db)
       .select({
         conversationId: conversationMembers.conversationId,
         userId: conversationMembers.userId,
@@ -560,8 +709,6 @@ export class ChatService {
   private conversationAccess() {
     return or(
       ne(conversations.type, 'BOARD'),
-      // Archived boards count as retired: only their members keep chat access.
-      and(eq(boards.visibility, 'PUBLIC'), isNull(boards.archivedAt)),
       eq(boards.ownerId, conversationMembers.userId),
       sql`exists (select 1 from ${boardMembers} where ${boardMembers.boardId} = ${conversations.boardId} and ${boardMembers.userId} = ${conversationMembers.userId})`,
     );
@@ -569,8 +716,12 @@ export class ChatService {
 
   // ── Private helpers ───────────────────────────────────────
 
-  private async assertMember(userId: string, conversationId: string) {
-    if (!(await this.isMember(userId, conversationId))) {
+  private async assertMember(
+    userId: string,
+    conversationId: string,
+    tx?: BoardTransaction,
+  ) {
+    if (!(await this.isMember(userId, conversationId, tx))) {
       throw new ForbiddenException(MESSAGES.CHAT.NOT_A_MEMBER);
     }
   }

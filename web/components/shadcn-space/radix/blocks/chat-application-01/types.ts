@@ -1,18 +1,12 @@
+import type { ChatMessage as ApiChatMessage } from "@/lib/chat-types";
+
 export type ChatStatus = "online" | "offline" | "busy" | "away";
 
 /**
  * Backend `MessagePayload` (serialized over the wire) — see
  * backend/src/chat/chat.service.ts.
  */
-export interface ChatMessage {
-  id: number;
-  senderId: string;
-  senderName: string;
-  senderAvatarUrl: string | null;
-  body: string;
-  hasImage?: boolean;
-  createdAt: string;
-}
+export type ChatMessage = Omit<ApiChatMessage, "conversationId">;
 
 export interface ChatMember {
   userId: string;

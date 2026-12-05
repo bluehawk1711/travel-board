@@ -184,7 +184,7 @@ test("messages persist across retries, reconnect and conversation types", async 
             headers: outsider.headers,
           })
         ).status(),
-      ).toBe(200);
+      ).toBe(403);
       await send(conversation, "The group leaves at sunrise.");
       const privacy = await request.patch(`${api}/boards/${boardId}`, {
         headers: sender.headers,

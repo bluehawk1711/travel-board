@@ -11,7 +11,6 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
-  FlatList,
   Linking,
   Modal,
   Platform,
@@ -25,7 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { Socket } from 'socket.io-client';
-import { boardPlaceMetadata, isDestination, orderedTripDays, UI_MESSAGES, type VisitPlacement } from '@travel-board/shared';
+import { boardPlaceMetadata, canEditBoard, isDestination, orderedTripDays, UI_MESSAGES, type VisitPlacement } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
 import { BoardComments } from '@/components/board-comments';
@@ -34,6 +33,7 @@ import {
   type CanvasInsertPoint,
 } from '@/components/board/board-canvas';
 import { BoardReportSheet } from '@/components/board/board-report-sheet';
+import { BoardMembersSheet } from '@/components/board/board-members-sheet';
 import { BoardPlaceDaySheet, BoardPlaceSheet } from '@/components/board/board-place-sheet';
 import { BoardShareSheet } from '@/components/board/board-share-sheet';
 import { ItineraryWorkspace } from '@/components/board/itinerary-workspace';
@@ -52,6 +52,7 @@ import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { useAnimateScrollView } from '@/components/reacticx/parallax-header/hooks/useAnimatedScrollView';
 import { ThemedText } from '@/components/themed-text';
 import { Chip, PillButton } from '@/components/ui/pill-button';
+import { AppSheet } from '@/components/ui/app-sheet';
 import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import {
   markConversationRead,
@@ -59,7 +60,7 @@ import {
 } from '@/hooks/use-live-conversations';
 import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, collaborationApi } from '@/lib/api';
 import { CANVAS_WORLD, FRAME_H, FRAME_W } from '@/lib/canvas-geometry';
 import { prepareImageForUpload } from '@/lib/image-upload';
 import { track } from '@/lib/analytics';
@@ -230,131 +231,6 @@ function SectionColorModal({
   );
 }
 
-// ── Members modal ─────────────────────────────────────────────────────────
-
-function MembersModal({
-  visible,
-  onClose,
-  boardId,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  boardId: string;
-}) {
-  const theme = useTheme();
-  const queryClient = useQueryClient();
-  const [email, setEmail] = useState('');
-
-  const membersQuery = useQuery({
-    queryKey: queryKeys.boardMembers(boardId),
-    queryFn: () => api.getBoardMembers(boardId),
-    enabled: visible,
-  });
-  const members = membersQuery.data ?? [];
-  const loading = membersQuery.isPending;
-
-  const invalidateMembers = () =>
-    queryClient.invalidateQueries({ queryKey: queryKeys.boardMembers(boardId) });
-
-  const addMutation = useMutation({
-    mutationFn: (value: string) => api.addBoardMember(boardId, value),
-    onSuccess: async () => {
-      setEmail('');
-      await invalidateMembers();
-    },
-  });
-  const adding = addMutation.isPending;
-
-  const removeMutation = useMutation({
-    mutationFn: (userId: string) => api.removeBoardMember(boardId, userId),
-    onSuccess: invalidateMembers,
-  });
-
-  const roleMutation = useMutation({
-    mutationFn: (vars: { userId: string; role: 'EDITOR' | 'VIEWER' }) =>
-      api.updateBoardMemberRole(boardId, vars.userId, vars.role),
-    onSuccess: invalidateMembers,
-  });
-
-  const handleAdd = () => {
-    if (!email.trim()) return;
-    addMutation.mutate(email.trim().toLowerCase());
-  };
-
-  return (
-    <Modal visible={visible} transparent animationType="fade">
-      <Pressable style={styles.modalOverlay} onPress={onClose}>
-        <Pressable style={[styles.modalCard, { backgroundColor: theme.background }]} onPress={(e) => e.stopPropagation()}>
-          <ThemedText type="subtitle" style={styles.modalTitle}>
-            Members
-          </ThemedText>
-
-          <View style={styles.addMemberRow}>
-            <ThemedInput
-              style={[
-                styles.input,
-                styles.addMemberInput,
-                { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle, color: theme.text },
-              ]}
-              placeholder="Add by email"
-              placeholderTextColor={theme.textSecondary}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              value={email}
-              onChangeText={setEmail}
-            />
-            <Pressable
-              onPress={handleAdd}
-              disabled={adding || !email.trim()}
-              style={[styles.addMemberBtn, { backgroundColor: theme.primary }]}
-            >
-              <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
-                {adding ? '…' : 'Add'}
-              </ThemedText>
-            </Pressable>
-          </View>
-
-          {loading ? (
-            <LoadingSection for="members" />
-          ) : (
-            <FlatList
-              data={members}
-              keyExtractor={(m) => m.userId}
-              renderItem={({ item: m }) => (
-                <View style={[styles.memberRow, { borderColor: theme.borderSubtle }]}>
-                  <Avatar uri={m.user.avatarUrl} name={m.user.name} size={36} />
-                  <View style={styles.memberInfo}>
-                    <ThemedText type="smallBold">{m.user.name}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">{m.role}</ThemedText>
-                  </View>
-                  <View style={styles.memberActions}>
-                    {m.role !== 'OWNER' ? (
-                      <>
-                        <Pressable onPress={() => roleMutation.mutate({ userId: m.userId, role: m.role === 'EDITOR' ? 'VIEWER' : 'EDITOR' })}>
-                          <ThemedText type="small" themeColor="textSecondary">
-                            {m.role === 'EDITOR' ? 'Demote' : 'Promote'}
-                          </ThemedText>
-                        </Pressable>
-                        <Pressable onPress={() => removeMutation.mutate(m.userId)}>
-                          <ThemedText type="small" style={{ color: theme.danger }}>Remove</ThemedText>
-                        </Pressable>
-                      </>
-                    ) : null}
-                  </View>
-                </View>
-              )}
-            />
-          )}
-
-          <Pressable onPress={onClose} style={[styles.modalPrimaryBtn, { backgroundColor: theme.primary, marginTop: Spacing.three }]}>
-            <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>Done</ThemedText>
-          </Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
-
 // ── Segmented tab bar ─────────────────────────────────────────────────────
 
 type TabKey = 'itinerary' | 'canvas' | 'places' | 'map';
@@ -496,6 +372,7 @@ export default function BoardDetailScreen() {
   const [placeAddError, setPlaceAddError] = useState<string>();
   const addingPlace = useRef(false);
   const [showMembers, setShowMembers] = useState(false);
+  const [showTripOptions, setShowTripOptions] = useState(false);
   const [sharing, setSharing] = useState(false);
   /** Multi-select of stops for bulk move/copy/delete (EDITOR_V2_PLAN.md Phase 4.4). */
   const [selectMode, setSelectMode] = useState(false);
@@ -515,7 +392,8 @@ export default function BoardDetailScreen() {
   const board = query.data;
   const boardKey = useMemo(() => queryKeys.board(id), [id]);
 
-  const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
+  const canEdit = canEditBoard(board);
+  const isAdmin = board?.role === 'OWNER';
   const editingItinerary = workspaceOpen && canEdit && !deleted;
   const showTravel = Boolean(board && !deleted && !showOverview && !workspaceOpen && dayParam === undefined);
   const showBoardGrid = canEdit && !showOverview && !workspaceOpen && !deleted && tab === 'itinerary';
@@ -648,6 +526,27 @@ export default function BoardDetailScreen() {
     copyMutation.mutate(board.id);
   };
 
+  const completion = useMutation({
+    mutationFn: (boardId: string) => collaborationApi.completeBoard(boardId),
+    onSuccess: ({ completedAt }) => {
+      patchBoard((current) => ({ ...current, completedAt }));
+      setShowTripOptions(false);
+      setWorkspaceOpen(false);
+      setSelectMode(false);
+      void queryClient.invalidateQueries({ queryKey: boardKey });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
+    },
+    onError: (error) => rollback(error.message),
+  });
+
+  const handleCompleteBoard = () => {
+    if (!board || !isAdmin || board.completedAt || completion.isPending) return;
+    Alert.alert('Complete this trip?', 'The board, itinerary and budget become read-only. Travelers can still chat or duplicate the board.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Complete trip', onPress: () => completion.mutate(board.id) },
+    ]);
+  };
+
   const handleLike = () => {
     if (!board || likePending) return;
     const next = !liked;
@@ -669,7 +568,7 @@ export default function BoardDetailScreen() {
   };
 
   const handleDeleteBoard = () => {
-    if (!board) return;
+    if (!board || !isAdmin) return;
     Alert.alert('Delete board', `Delete "${board.title}"? This cannot be undone.`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -1556,13 +1455,18 @@ export default function BoardDetailScreen() {
           { key: 'edit', icon: 'create-outline' as const, label: 'Edit board', onPress: () => router.push({ pathname: '/board/edit', params: { id: board.id } }) },
           { key: 'copy', icon: 'copy-outline' as const, label: 'Duplicate board', onPress: handleCopy },
           ...(board.role === 'OWNER'
-            ? [{ key: 'delete', icon: 'trash-outline' as const, label: 'Delete board', onPress: handleDeleteBoard, danger: true }]
+            ? [
+              { key: 'complete', icon: 'checkmark-circle-outline' as const, label: 'Complete trip', onPress: handleCompleteBoard },
+              { key: 'delete', icon: 'trash-outline' as const, label: 'Delete board', onPress: handleDeleteBoard, danger: true },
+            ]
             : []),
         ]
       : board.role
         ? [
             { key: 'chat', icon: 'chatbubble-outline' as const, label: 'Board chat', badge: boardChatUnread, onPress: () => void handleOpenChat() },
             { key: 'members', icon: 'people-outline' as const, label: 'Members', onPress: () => setShowMembers(true) },
+            { key: 'copy', icon: 'copy-outline' as const, label: 'Duplicate board', onPress: handleCopy },
+            ...(isAdmin ? [{ key: 'delete', icon: 'trash-outline' as const, label: 'Delete board', onPress: handleDeleteBoard, danger: true }] : []),
             { key: 'save', icon: saved ? 'bookmark' : 'bookmark-outline' as const, label: saved ? 'Unsave' : 'Save', onPress: handleSave },
           ]
         : [
@@ -1989,7 +1893,7 @@ export default function BoardDetailScreen() {
               onRecommend={(place) => { setPlaceAddError(undefined); setPlacePicker({ kind: 'recommended', place }); }}
               onAddDay={() => setShowAddSection(true)} onLegacy={() => { setTab('itinerary'); setWorkspaceOpen(true); }}
               onOpen={(item) => setVisitId(item.id)}
-              onOverview={() => setShowOverview(true)}
+              onOptions={() => setShowTripOptions(true)} onCopy={handleCopy} copying={copyPending}
               onFullMap={() => router.push({ pathname: '/board/[id]/map', params: { id: board.id, ...(mapFocus ? { focus: mapFocus } : {}) } })}
               renderCanvas={() => <BoardCanvas items={allItems.filter(isDestination)} sections={board.sections}
                 travelBoardId={board.id} travelerId={viewer?.id} canEdit={!!canEdit} onOpenItem={(item) => setVisitId(item.id)}
@@ -2513,7 +2417,13 @@ export default function BoardDetailScreen() {
           onSaved={handleSavedItem}
         />
       ) : null}
-      {id ? <MembersModal visible={showMembers} onClose={() => setShowMembers(false)} boardId={id} /> : null}
+      {board?.role && showMembers ? <BoardMembersSheet boardId={board.id} creatorId={board.owner.id} viewerId={viewer?.id} manage={isAdmin && canEdit} onClose={() => setShowMembers(false)} /> : null}
+      {board && showTripOptions && <AppSheet title="Trip options" onClose={() => setShowTripOptions(false)}>
+        <PillButton variant="secondary" label="Board overview" onPress={() => { setShowTripOptions(false); setShowOverview(true); }} />
+        <PillButton variant="ghost" label="Duplicate board" loading={copyPending} onPress={() => { setShowTripOptions(false); handleCopy(); }} />
+        {isAdmin && !board.completedAt && <PillButton variant="ghost" label="Complete trip" loading={completion.isPending} onPress={handleCompleteBoard} />}
+        {isAdmin && <PillButton variant="ghost" label="Delete board" onPress={() => { setShowTripOptions(false); handleDeleteBoard(); }} />}
+      </AppSheet>}
       {board && sharing ? <BoardShareSheet id={board.id} title={board.title} onClose={() => setSharing(false)} /> : null}
       {board ? (
         <BudgetSheet
@@ -2527,7 +2437,7 @@ export default function BoardDetailScreen() {
           visible={copyDaySection != null}
           heading={UI_MESSAGES.BOARDS.COPY_DAY_TITLE}
           boards={(myBoardsQuery.data ?? [])
-            .filter((b) => b.id !== board.id)
+            .filter((b) => b.id !== board.id && canEditBoard(b))
             .map((b) => ({ id: b.id, title: b.title }))}
           emptyText={UI_MESSAGES.BOARDS.NO_OTHER_BOARDS}
           busyBoardId={copyingToBoard}
@@ -2877,16 +2787,4 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two + Spacing.half,
     fontSize: 16,
   },
-  addMemberRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
-  addMemberInput: { flex: 1 },
-  addMemberBtn: { borderRadius: Radius.full, paddingVertical: Spacing.two + Spacing.half, paddingHorizontal: Spacing.four, alignItems: 'center' },
-  memberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingVertical: Spacing.two,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  memberInfo: { flex: 1 },
-  memberActions: { flexDirection: 'row', gap: Spacing.three },
 });

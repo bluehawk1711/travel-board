@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ImagePlus, MapPin, Plus } from "lucide-react";
-import { JOURNAL_MOODS, JOURNAL_PHOTO_LIMIT, journalMetadata, type JournalMetadata } from "@travel-board/shared";
+import { canEditBoard, JOURNAL_MOODS, JOURNAL_PHOTO_LIMIT, journalMetadata, type JournalMetadata } from "@travel-board/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,7 @@ export function TripJournal({ board }: { board: BoardDetail }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [gallery, setGallery] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
-  const canEdit = board.role === "OWNER" || board.role === "EDITOR";
+  const canEdit = canEditBoard(board);
   const timeline = useMemo(() => board.sections.map((day) => ({
     day,
     entries: day.items.flatMap((entry) => {

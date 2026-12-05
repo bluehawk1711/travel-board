@@ -50,6 +50,7 @@ export function BoardDetailsForm({ initial, pending, error, onSubmit, onCancel }
   const [coverPending, setCoverPending] = useState(false);
   const { data: categories } = useBoardCategories();
   const isItinerary = !initial || initial.boardType === "ITINERARY";
+  const manageSettings = !initial || initial.role === "OWNER";
   const dateCount = tripDateCount(start, end);
   const requested = dateCount ?? Number(days);
   const invalidDates = Boolean(start && end && !dateCount);
@@ -62,17 +63,15 @@ export function BoardDetailsForm({ initial, pending, error, onSubmit, onCancel }
       title: title.trim(),
       description: description.trim(),
       destination: destination.trim(),
-      boardType: initial?.boardType ?? "ITINERARY",
-      visibility,
+      ...(manageSettings ? { boardType: initial?.boardType ?? "ITINERARY", visibility, currency } : {}),
       categoryId,
       startDate: start || null,
       endDate: end || null,
       coverImageUrl: cover,
       coverCredit: credit,
-      currency,
       reminderDays: reminder,
       ...(isItinerary && requested <= MAX_TRIP_DAYS ? { dayCount: requested } : {}),
-      ...(initial ? { archived } : { memberIds: members.map((user) => user.id) }),
+      ...(initial ? (manageSettings && archived !== Boolean(initial.archivedAt) ? { archived } : {}) : { memberIds: members.map((user) => user.id) }),
     });
   }
 
@@ -108,7 +107,7 @@ export function BoardDetailsForm({ initial, pending, error, onSubmit, onCancel }
                 {requested < existingDays ? <p className="text-xs text-muted-foreground">Stops from removed days move to Unscheduled.</p> : null}
               </div>
             )}
-            <div className="space-y-1">
+            {manageSettings && <div className="space-y-1">
               <Label htmlFor="trip-currency">Currency</Label>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button id="trip-currency" type="button" variant="outline" className="w-full justify-start">{currency}</Button></DropdownMenuTrigger>
@@ -118,7 +117,7 @@ export function BoardDetailsForm({ initial, pending, error, onSubmit, onCancel }
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-            </div>
+            </div>}
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">Reminder</legend>
               <div className="flex flex-wrap gap-1.5">
@@ -144,13 +143,13 @@ export function BoardDetailsForm({ initial, pending, error, onSubmit, onCancel }
                 ))}
               </div>
             </fieldset>
-            <fieldset className="space-y-2">
+            {manageSettings && <fieldset className="space-y-2">
               <legend className="text-sm font-medium">Visibility</legend>
               <div className="flex flex-wrap gap-1.5">
                 {(["PUBLIC", "PRIVATE"] as const).map((value) => <Button key={value} type="button" size="sm" variant={visibility === value ? "secondary" : "outline"} aria-pressed={visibility === value} onClick={() => setVisibility(value)}>{value === "PUBLIC" ? "Public" : "Private"}</Button>)}
               </div>
-            </fieldset>
-            {initial ? (
+            </fieldset>}
+            {initial && manageSettings ? (
               <Button type="button" size="sm" variant="outline" aria-pressed={archived} onClick={() => setArchived(!archived)}>{archived ? "Restore trip" : "Archive trip"}</Button>
             ) : null}
           </section>

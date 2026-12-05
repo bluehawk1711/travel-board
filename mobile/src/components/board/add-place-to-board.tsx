@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { canEditBoard, UI_MESSAGES } from '@travel-board/shared';
 
 import { AppSheet } from '@/components/ui/app-sheet';
 import { ThemedText } from '@/components/themed-text';
@@ -36,7 +36,7 @@ export function AddToBoardModal({ visible, place, onClose }: {
     enabled: visible,
   });
   const editable = (boards.data ?? []).filter((board) =>
-    !board.archivedAt && (board.role === 'OWNER' || board.role === 'EDITOR'),
+    !board.archivedAt && canEditBoard(board),
   );
 
   function close() {

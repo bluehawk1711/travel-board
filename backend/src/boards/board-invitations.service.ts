@@ -1,5 +1,4 @@
 import {
-  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -13,8 +12,9 @@ import { MailService } from '../common/mail/mail.service';
 import { MESSAGES } from '../common/messages';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
-import { boardInvitations, boardMembers, boards } from '../db/schema';
+import { boardInvitations, boards } from '../db/schema';
 import type { AddMemberDto } from './dto/member.dto';
+import { BoardsService } from './boards.service';
 
 const INVITE_DURATION_MS = 7 * 24 * 60 * 60 * 1_000;
 const hash = (token: string) =>
@@ -25,36 +25,40 @@ export class BoardInvitationsService {
   constructor(
     @Inject(PG_CONNECTION) private readonly db: NodePgDatabase<typeof schema>,
     private readonly mail: MailService,
+    private readonly boardsService: BoardsService,
   ) {}
 
   async send(boardId: string, owner: AuthUser, dto: AddMemberDto) {
-    const board = await this.db.query.boards.findFirst({
-      where: eq(boards.id, boardId),
-      columns: { ownerId: true, title: true },
-    });
-    if (!board || board.ownerId !== owner.id) {
-      throw new ForbiddenException(MESSAGES.BOARDS.OWNER_ONLY);
-    }
     const email = dto.email.trim().toLowerCase();
     const token = randomBytes(32).toString('hex');
     const tokenHash = hash(token);
     const role = dto.role ?? 'VIEWER';
     const expiresAt = new Date(Date.now() + INVITE_DURATION_MS);
-    await this.db
-      .insert(boardInvitations)
-      .values({
+    const title = await this.db.transaction(async (tx) => {
+      const { board } = await this.boardsService.requireWorkspaceMember(
         boardId,
-        email,
-        role,
-        tokenHash,
-        expiresAt,
-      })
-      .onConflictDoUpdate({
-        target: [boardInvitations.boardId, boardInvitations.email],
-        set: { role, tokenHash, expiresAt, acceptedAt: null },
-      });
+        owner,
+        'OWNER',
+        tx,
+      );
+      this.boardsService.assertBoardEditable(board);
+      await tx
+        .insert(boardInvitations)
+        .values({
+          boardId,
+          email,
+          role,
+          tokenHash,
+          expiresAt,
+        })
+        .onConflictDoUpdate({
+          target: [boardInvitations.boardId, boardInvitations.email],
+          set: { role, tokenHash, expiresAt, acceptedAt: null },
+        });
+      return board.title;
+    });
     const sent = await this.mail
-      .sendBoardInvitationEmail(email, token, board.title, owner.name)
+      .sendBoardInvitationEmail(email, token, title, owner.name)
       .catch(() => false);
     if (!sent) {
       await this.db
@@ -68,33 +72,40 @@ export class BoardInvitationsService {
   }
 
   async accept(token: string, recipient: AuthUser) {
-    const now = new Date();
+    const tokenHash = hash(token);
+    const where = and(
+      eq(boardInvitations.tokenHash, tokenHash),
+      eq(boardInvitations.email, recipient.email.toLowerCase()),
+      isNull(boardInvitations.acceptedAt),
+      gt(boardInvitations.expiresAt, new Date()),
+    );
     return this.db.transaction(async (tx) => {
+      const pending = await tx.query.boardInvitations.findFirst({ where });
+      if (!pending)
+        throw new NotFoundException(MESSAGES.BOARDS.INVITATION_INVALID);
+      const [board] = await tx
+        .select()
+        .from(boards)
+        .where(eq(boards.id, pending.boardId))
+        .for('update');
+      if (!board || board.completedAt)
+        throw new NotFoundException(MESSAGES.BOARDS.INVITATION_INVALID);
       const [invitation] = await tx
         .update(boardInvitations)
-        .set({ acceptedAt: now })
-        .where(
-          and(
-            eq(boardInvitations.tokenHash, hash(token)),
-            eq(boardInvitations.email, recipient.email.toLowerCase()),
-            isNull(boardInvitations.acceptedAt),
-            gt(boardInvitations.expiresAt, now),
-          ),
-        )
+        .set({ acceptedAt: new Date() })
+        .where(where)
         .returning({
           boardId: boardInvitations.boardId,
           role: boardInvitations.role,
         });
       if (!invitation)
         throw new NotFoundException(MESSAGES.BOARDS.INVITATION_INVALID);
-      await tx
-        .insert(boardMembers)
-        .values({
-          boardId: invitation.boardId,
-          userId: recipient.id,
-          role: invitation.role,
-        })
-        .onConflictDoNothing();
+      await this.boardsService.joinBoard(
+        tx,
+        board,
+        recipient.id,
+        invitation.role,
+      );
       return { boardId: invitation.boardId };
     });
   }

@@ -23,11 +23,30 @@ Socket contract stays on Socket.IO. Use JWT handshake auth. Board clients join w
 
 Message sends accept an optional UUID `clientId` with `body`. Repeating a send with the same sender, conversation, ID and text returns the existing message. Reusing the ID for different content returns a conflict. Read cursors advance monotonically and must identify a message in the same conversation.
 
-New uploads to `POST /chat/conversations/:conversationId/images` return 410. History retains `hasImage` for stored images. Conversation members can fetch existing bytes from `GET /chat/conversations/:conversationId/messages/:messageId/image`. Reads check current membership and board visibility. The response is private and non-cacheable.
+New uploads to `POST /chat/conversations/:conversationId/images` return 410. History retains `hasImage` for stored images. Conversation members can fetch existing bytes from `GET /chat/conversations/:conversationId/messages/:messageId/image`. Reads check current membership. The response is private and non-cacheable.
+
+## Collaboration and polls
+
+Board API roles retain `OWNER`, `EDITOR` and `VIEWER`. Both clients label them Admin, Member and Viewer. Admins control visibility, archive state, board type, base currency, completion, invitations, deletion and public itinerary links. Only the board creator can appoint or remove another Admin, and the creator keeps their role. Members can edit the trip plan, including days, visits, notes, layout, schedule and expenses. Viewers can read member content and participate in trip chat.
+
+| Endpoint | Request and behavior |
+|---|---|
+| `POST /boards/:id/complete` | Admin records `completedAt` once. Board content, itinerary editing, budget and membership routes return 409 after completion. Outstanding board invitations expire immediately. Trip chat and presentation remain available. Admins retain deletion and public presentation controls. |
+| `POST /boards/:id/copy` | A reader with access can copy the trip, days, destination snapshots, notes they can read and layout. The copy is private, editable and owned by the caller. It starts with its own chat and membership. |
+| `POST /boards/:id/invitations/members` | Admin sends seven-day in-app invitations with `{ role, userIds }` for manually selected travelers or `{ role, groupId }` for members of a standalone group they belong to. Allowed invite roles are `EDITOR` and `VIEWER`. Existing members and pending invitations are skipped. |
+| `POST /boards/:id/invitations` | Admin sends a recipient-bound email invitation with `{ email, role }`. A signed-in recipient redeems it through the existing email link flow. |
+| `POST /chat/conversations` | Creates a direct chat or standalone group. A group creator can add up to 49 initial members at creation. |
+| `POST /chat/conversations/:id/invitations` | The standalone group creator invites additional users by `{ userIds }`. An active group holds up to 50 members. |
+| `GET /invitations`, `POST /invitations/:id/respond` | Signed-in recipients list pending invitations and accept or decline with `{ accept: boolean }`. Accepting a board invitation grants its role and attaches the member to the trip chat in the same transaction. |
+| `GET /chat/boards/:id` | Opens the single group chat provisioned for the board. All board members can open it. Public board access alone leaves the chat private. |
+| `POST /chat/conversations/:id/polls` | A trip or group member sends `{ question, options, clientId }` with two to six distinct choices. Polls persist as messages and reuse message retry deduplication. |
+| `GET /chat/conversations/:id/polls/:messageId`, `PUT /chat/conversations/:id/polls/:messageId/vote` | Read counts and one's own choice or submit `{ option }` using a zero-based choice index. A new selection replaces that traveler's previous vote. |
+
+Chat history embeds `poll` with `options: { label, votes }[]` and `myVote`. Socket events carry `invitation:changed`, `conversation:changed` and `poll:changed` to authorized user rooms. Clients reload the affected records or refetch after reconnect. Poll totals omit individual voters.
 
 ## Trip setup and driving
 
-Board create and update accept `startDate`, `endDate`, `currency`, `reminderDays` (0–90 or null), `coverImageUrl` and `coverCredit` (`attribution`, `sourceUrl`, `licenseUrl`). Creation can select up to 12 existing users in `memberIds` and set `dayCount` from 1 to 60 for itinerary boards. Selected users become Editors. Shortening a trip moves affected stops and day notes to its reserved Unscheduled section. Due trips create a `TRIP_REMINDER` in-app notification once per departure for members with notifications enabled.
+Board create and update accept `startDate`, `endDate`, `currency`, `reminderDays` (0–90 or null), `coverImageUrl` and `coverCredit` (`attribution`, `sourceUrl`, `licenseUrl`). Creation can select up to 12 existing users in `memberIds` and set `dayCount` from 1 to 60 for itinerary boards. Selected users become Members and receive access to the trip chat. Shortening a trip moves affected stops and day notes to its reserved Unscheduled section. Active trips create a `TRIP_REMINDER` in-app notification once per departure for members with notifications enabled.
 
 `GET /boards/:id/sections/:dayId/drive?mode=driving` returns a route status and, when ready, distance in meters, duration in seconds, coordinates and ordered legs. `walking` and `cycling` use their configured providers. Unconfigured modes return an unavailable status. Responses require normal board access and are private and non-cacheable. `GET /boards/:id/sections/:dayId/drive/places?radiusKm=5&q=` searches published catalog places within 2, 5 or 10 km of the road geometry.
 
@@ -35,7 +54,7 @@ Journal entries are board notes with `metadata.kind = JOURNAL`. The metadata sup
 
 ## Travel workspace
 
-The existing app API is the entry point for web, Expo and Capacitor. Board membership grants read access to schedules and budgets. Editor or Owner role is required for writes. Only the Owner manages public itinerary publication. Calendar dates use `YYYY-MM-DD` and scheduled clock times use local `HH:MM`.
+The existing app API is the entry point for web, Expo and Capacitor. Board membership grants read access to schedules and budgets. An active board requires Member or Admin access for plan writes. Only an Admin manages public itinerary publication. Calendar dates use `YYYY-MM-DD` and scheduled clock times use local `HH:MM`.
 
 | Endpoint | Request and behavior |
 |---|---|

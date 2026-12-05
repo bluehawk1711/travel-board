@@ -20,6 +20,9 @@ import {
 } from './travel-workspace.controller';
 import { TripBudgetService } from './trip-budget.service';
 import { TripItineraryService } from './trip-itinerary.service';
+import { ChatModule } from '../chat/chat.module';
+import { CollaborationInvitationsController } from './collaboration-invitations.controller';
+import { CollaborationInvitationsService } from './collaboration-invitations.service';
 
 @Module({
   imports: [
@@ -27,6 +30,7 @@ import { TripItineraryService } from './trip-itinerary.service';
     AuthModule,
     MailModule,
     PlacesModule,
+    ChatModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -39,6 +43,7 @@ import { TripItineraryService } from './trip-itinerary.service';
   controllers: [
     BoardsController,
     BoardInvitationsController,
+    CollaborationInvitationsController,
     BoardDrivingController,
     TravelWorkspaceController,
     ItineraryPresentationController,
@@ -47,6 +52,7 @@ import { TripItineraryService } from './trip-itinerary.service';
     BoardsService,
     BoardsGateway,
     BoardInvitationsService,
+    CollaborationInvitationsService,
     BoardDrivingService,
     BoardDrivePlacesService,
     BoardRemindersService,

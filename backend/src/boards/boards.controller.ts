@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common';
@@ -27,6 +28,7 @@ import { ReorderSectionsDto } from './dto/reorder-sections.dto';
 import { AddMemberDto, UpdateMemberRoleDto } from './dto/member.dto';
 import { UpdateCanvasNodesDto } from './dto/canvas.dto';
 import { SectionFrameBodyDto } from './dto/section.dto';
+import { ChatGateway } from '../chat/chat.gateway';
 
 @ApiTags('boards')
 @ApiBearerAuth('bearer')
@@ -35,11 +37,16 @@ export class BoardsController {
   constructor(
     private readonly boardsService: BoardsService,
     private readonly boardsGateway: BoardsGateway,
+    private readonly chatGateway: ChatGateway,
   ) {}
 
   @Post()
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreateBoardDto) {
-    return this.boardsService.create(user, dto);
+  async create(@CurrentUser() user: AuthUser, @Body() dto: CreateBoardDto) {
+    const created = await this.boardsService.create(user, dto);
+    this.chatGateway.broadcastConversationsChanged([
+      ...new Set([user.id, ...(dto.memberIds ?? [])]),
+    ]);
+    return created;
   }
 
   @Get('mine')
@@ -67,7 +74,7 @@ export class BoardsController {
     @Body() dto: UpdateBoardDto,
   ) {
     const board = await this.boardsService.update(id, user, dto);
-    if (dto.visibility === 'PRIVATE') {
+    if (dto.visibility === 'PRIVATE' || dto.archived) {
       await this.boardsGateway.restrictBoardRoom(id);
     }
     this.broadcast({
@@ -78,15 +85,30 @@ export class BoardsController {
     return board;
   }
 
+  @Post(':id/complete')
+  async complete(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    const { completedAt, recipients } = await this.boardsService.complete(
+      id,
+      user,
+    );
+    this.broadcast({ type: 'board:updated', boardId: id, actorId: user.id });
+    this.chatGateway.broadcastInvitationsChanged(recipients);
+    return { completedAt };
+  }
+
   @Delete(':id')
   async remove(@Param('id') id: string, @CurrentUser() user: AuthUser) {
-    const result = await this.boardsService.remove(id, user);
+    const { deleted, affected } = await this.boardsService.remove(id, user);
     this.broadcast({
       type: 'board:removed',
       boardId: id,
       actorId: user.id,
     });
-    return result;
+    this.chatGateway.broadcastConversationsChanged(affected);
+    return { deleted };
   }
 
   /**
@@ -431,31 +453,49 @@ export class BoardsController {
   }
 
   @Post(':id/members')
-  addMember(
+  async addMember(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
     @Body() dto: AddMemberDto,
   ) {
-    return this.boardsService.addMember(id, user, dto);
+    const result = await this.boardsService.addMember(id, user, dto);
+    this.broadcast({ type: 'board:updated', boardId: id, actorId: user.id });
+    void this.chatGateway
+      .broadcastBoardMembershipChanged(id, [result.member.userId])
+      .catch(() => {});
+    return result;
   }
 
   @Patch(':id/members/:userId')
-  updateMemberRole(
+  async updateMemberRole(
     @Param('id') id: string,
     @Param('userId') userId: string,
     @CurrentUser() user: AuthUser,
     @Body() dto: UpdateMemberRoleDto,
   ) {
-    return this.boardsService.updateMemberRole(id, userId, user, dto);
+    const result = await this.boardsService.updateMemberRole(
+      id,
+      userId,
+      user,
+      dto,
+    );
+    this.broadcast({ type: 'board:updated', boardId: id, actorId: user.id });
+    return result;
   }
 
   @Delete(':id/members/:userId')
-  removeMember(
+  async removeMember(
     @Param('id') id: string,
     @Param('userId') userId: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.boardsService.removeMember(id, userId, user);
+    const result = await this.boardsService.removeMember(id, userId, user);
+    this.broadcast({ type: 'board:updated', boardId: id, actorId: user.id });
+    await this.boardsGateway.restrictBoardRoom(id);
+    void this.chatGateway
+      .broadcastBoardMembershipChanged(id, [userId])
+      .catch(() => {});
+    return result;
   }
 
   private broadcast(

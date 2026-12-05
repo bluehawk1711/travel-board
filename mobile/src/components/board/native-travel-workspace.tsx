@@ -6,7 +6,7 @@ import * as Location from 'expo-location';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  comparePosition, driveDistance, driveRevision, driveTime, formatMinor, isDestination, minorInput, nearbyPlaceGroup, orderedTripDays, parseMinor,
+  BOARD_READ_ONLY, comparePosition, driveDistance, driveRevision, driveTime, formatMinor, isDestination, minorInput, nearbyPlaceGroup, orderedTripDays, parseMinor,
   TRAVEL_MODES, TRAVEL_WORKSPACE_COLORS, UI_MESSAGES, tripProgress, tripStatus, visitingOrder, type TravelMode, type VisitPlacement,
 } from '@travel-board/shared';
 import { AppSheet } from '@/components/ui/app-sheet';
@@ -206,12 +206,14 @@ interface WorkspaceProps {
   onLegacy: () => void;
   onOpen: (item: BoardItem) => void;
   onFullMap: () => void;
-  onOverview: () => void;
+  onOptions: () => void;
+  onCopy: () => void;
+  copying: boolean;
 }
 
 export function NativeTravelWorkspace({
   board, editable, tab, setTab, focusedId, travelers, renderCanvas, onBack, onDetails, onMembers, onShare,
-  onChat, onAdd, onRecommend, onAddDay, onLegacy, onOpen, onFullMap, onOverview,
+  onChat, onAdd, onRecommend, onAddDay, onLegacy, onOpen, onFullMap, onOptions, onCopy, copying,
 }: WorkspaceProps) {
   const [full, setFull] = useState(false);
   const [touchingCanvas, setTouchingCanvas] = useState(false);
@@ -228,7 +230,7 @@ export function NativeTravelWorkspace({
   const days = orderedTripDays(board.sections);
   const order = visitingOrder(board.sections);
   const { places, scheduled, percent } = tripProgress(board.sections);
-  const status = board.archivedAt ? 'Archived' : tripStatus(board.startDate, board.endDate);
+  const status = board.completedAt ? 'Completed' : board.archivedAt ? 'Archived' : tripStatus(board.startDate, board.endDate);
   const budget = useQuery({ queryKey: queryKeys.boardBudget(board.id), queryFn: () => workspaceApi.budget(board.id),
     enabled: Boolean(board.role), staleTime: 60_000 }).data;
   const budgetAmount = budget?.settings.limitMinor ?? budget?.summary.estimate;
@@ -270,7 +272,7 @@ export function NativeTravelWorkspace({
             {editable && <IconButton icon="create-outline" label="Edit trip" onPress={onDetails} />}
             {board.role && <IconButton icon="chatbubble-outline" label="Trip chat" onPress={onChat} />}
             <IconButton icon="share-outline" label="Share trip" onPress={onShare} />
-            <IconButton icon="ellipsis-horizontal" label="Trip overview" onPress={onOverview} />
+            <IconButton icon="ellipsis-horizontal" label="Trip options" onPress={onOptions} />
           </View>
         </View>
         <View style={styles.cover}>
@@ -294,6 +296,10 @@ export function NativeTravelWorkspace({
             </View>}
           </View>
         </View>
+        {board.completedAt && <TripPanel>
+          <ThemedText type="small">{BOARD_READ_ONLY}</ThemedText>
+          <PillButton compact variant="secondary" label="Duplicate board" loading={copying} onPress={onCopy} />
+        </TripPanel>}
         <TripPanel>
           <View style={styles.overviewRow}>{[{ label: 'Days', value: days.length }, { label: 'Places', value: places }, { label: 'Travelers', value: board.memberCount }].map(({ label, value }) =>
             <View key={label} style={tripStyles.grow}><ThemedText type="smallBold">{value}</ThemedText><ThemedText type="small" themeColor="textSecondary">{label}</ThemedText></View>)}

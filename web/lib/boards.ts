@@ -40,6 +40,7 @@ export interface MyBoard {
   startDate: string | null;
   endDate: string | null;
   archivedAt: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
   role: "OWNER" | "EDITOR" | "VIEWER" | null;

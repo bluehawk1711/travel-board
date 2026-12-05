@@ -225,6 +225,44 @@ export class ChatGateway
     this.emitToRecipients(recipients, 'message:new', message);
   }
 
+  broadcastConversationsChanged(
+    recipients: string[],
+    conversationId?: string,
+  ): void {
+    this.emitToRecipients(recipients, 'conversation:changed', {
+      conversationId,
+    });
+  }
+
+  async broadcastBoardMembershipChanged(
+    boardId: string,
+    extra: string[] = [],
+  ): Promise<void> {
+    const conversationId = await this.chatService.boardRoomId(boardId);
+    const recipients = conversationId
+      ? await this.chatService.getRecipientIds(conversationId)
+      : [];
+    this.broadcastConversationsChanged(
+      [...new Set([...recipients, ...extra])],
+      conversationId,
+    );
+  }
+
+  broadcastInvitationsChanged(recipients: string[]): void {
+    this.emitToRecipients(recipients, 'invitation:changed', {});
+  }
+
+  async broadcastPollChanged(
+    conversationId: string,
+    messageId: number,
+  ): Promise<void> {
+    this.emitToRecipients(
+      await this.chatService.getRecipientIds(conversationId),
+      'poll:changed',
+      { conversationId, messageId },
+    );
+  }
+
   /** Relay fresh reaction counts for a message to its conversation room. */
   async broadcastReaction(
     conversationId: string,

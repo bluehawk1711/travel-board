@@ -74,31 +74,46 @@ export class UsersService {
   ) {}
 
   async deleteAccount(userId: string, dto: DeleteMyAccountDto) {
-    const owned = await this.db.transaction(async (tx) => {
-      const [account] = await tx
-        .select({ email: users.email, passwordHash: users.passwordHash })
-        .from(users)
-        .where(eq(users.id, userId))
-        .for('update');
-      if (!account) throw new NotFoundException(MESSAGES.AUTH.USER_NOT_FOUND);
-      if (account.email.toLowerCase() !== dto.email.toLowerCase()) {
-        throw new BadRequestException(MESSAGES.SETTINGS.DELETE_EMAIL_MISMATCH);
-      }
+    const removeAccount = () =>
+      this.db.transaction(async (tx) => {
+        const [account] = await tx
+          .select({ email: users.email, passwordHash: users.passwordHash })
+          .from(users)
+          .where(eq(users.id, userId))
+          .for('update');
+        if (!account) throw new NotFoundException(MESSAGES.AUTH.USER_NOT_FOUND);
+        if (account.email.toLowerCase() !== dto.email.toLowerCase()) {
+          throw new BadRequestException(
+            MESSAGES.SETTINGS.DELETE_EMAIL_MISMATCH,
+          );
+        }
+        if (
+          account.passwordHash &&
+          (!dto.password ||
+            !(await bcrypt.compare(dto.password, account.passwordHash)))
+        ) {
+          throw new BadRequestException(
+            MESSAGES.SETTINGS.DELETE_PASSWORD_MISMATCH,
+          );
+        }
+        const owned = await tx
+          .select({ id: boards.id })
+          .from(boards)
+          .where(eq(boards.ownerId, userId));
+        await tx.delete(users).where(eq(users.id, userId));
+        return owned;
+      });
+    const owned = await removeAccount().catch((error: unknown) => {
+      const failure = error instanceof Error ? (error.cause ?? error) : error;
       if (
-        account.passwordHash &&
-        (!dto.password ||
-          !(await bcrypt.compare(dto.password, account.passwordHash)))
-      ) {
-        throw new BadRequestException(
-          MESSAGES.SETTINGS.DELETE_PASSWORD_MISMATCH,
-        );
-      }
-      const owned = await tx
-        .select({ id: boards.id })
-        .from(boards)
-        .where(eq(boards.ownerId, userId));
-      await tx.delete(users).where(eq(users.id, userId));
-      return owned;
+        !failure ||
+        typeof failure !== 'object' ||
+        !('code' in failure) ||
+        failure.code !== '40P01'
+      )
+        throw error;
+      // Concurrent account deletions can cascade through the same trip chat.
+      return removeAccount();
     });
     await this.boardService.bumpFeedVersion();
     const at = new Date().toISOString();

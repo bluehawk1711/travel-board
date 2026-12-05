@@ -36,8 +36,7 @@ import type {
   TokensResponse,
   UserBoardsResult,
 } from './types';
-import { createTravelWorkspaceClient } from '@travel-board/shared';
-import type { BoardDrive, DiscoveryBanner, DrivePlaces, PlaceForecast, PlaceReviews, ReportReason, TravelMode, TripCoverCredit, UserSettings, VisitPlacement } from '@travel-board/shared';
+import { createCollaborationClient, createTravelWorkspaceClient, type BoardDrive, type BoardRole, type DiscoveryBanner, type DrivePlaces, type PlaceForecast, type PlaceReviews, type ReportReason, type TravelMode, type TripCoverCredit, type UserSettings, type VisitPlacement } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
 import { resolveDevelopmentPhoto } from './development-photo';
@@ -236,6 +235,7 @@ async function extractErrorMessage(response: Response): Promise<string> {
 // ── Auth ────────────────────────────────────────────────────
 
 export const workspaceApi = createTravelWorkspaceClient(apiFetch);
+export const collaborationApi = createCollaborationClient<ChatMessage>(apiFetch);
 
 export const api = {
   register(
@@ -756,7 +756,7 @@ export const api = {
   updateBoardMemberRole(
     boardId: string,
     userId: string,
-    role: 'EDITOR' | 'VIEWER',
+    role: BoardRole,
   ): Promise<{ updated: boolean }> {
     return apiFetch(`/boards/${boardId}/members/${userId}`, {
       method: 'PATCH',
@@ -909,6 +909,7 @@ export const api = {
       type: 'DIRECT' | 'GROUP' | 'BOARD';
       name: string | null;
       boardId: string | null;
+      createdBy: string | null;
       members: { userId: string; name: string; avatarUrl: string | null }[];
     }>(`/chat/conversations/${conversationId}`);
   },
@@ -949,6 +950,13 @@ export const api = {
     }>('/chat/conversations', {
       method: 'POST',
       body: JSON.stringify({ type: 'DIRECT', userId }),
+    });
+  },
+
+  createGroupConversation(name: string, memberIds: string[]) {
+    return apiFetch<{ id: string }>('/chat/conversations', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'GROUP', name, memberIds }),
     });
   },
 

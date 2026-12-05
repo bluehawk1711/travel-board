@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { canEditBoard } from "@travel-board/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
@@ -294,7 +295,7 @@ export function BoardItinerary({
   const otherBoards = (myBoards ?? []).filter(
     (candidate) =>
       candidate.id !== board.id &&
-      (candidate.role === "OWNER" || candidate.role === "EDITOR"),
+      canEditBoard(candidate),
   );
   const actionError = mutate.isError
     ? mutate.error instanceof Error

@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GripVertical, Maximize2, Minus } from "lucide-react";
+import { canEditBoard } from "@travel-board/shared";
 import { Plus } from "@/components/ui/brand-icons";
 
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,7 @@ function frameBox(section: BoardSection): NodeBox | null {
 
 export function BoardCanvasViewer({ board }: { board: BoardDetail }) {
   const queryClient = useQueryClient();
-  const canEdit = board.role === "OWNER" || board.role === "EDITOR";
+  const canEdit = canEditBoard(board);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0.6);
   const [offset, setOffset] = useState({ x: 0, y: 0 });

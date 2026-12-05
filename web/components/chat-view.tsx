@@ -40,6 +40,8 @@ import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { ChatInvitations, GroupInviteButton } from "@/components/chat-invitations";
+import { CreatePollButton } from "@/components/chat-poll";
 
 /** A conversation row in the sidebar (extends the API summary with a label). */
 interface ListRow extends ConversationSummary {
@@ -319,6 +321,23 @@ export function ChatView({
                 label: conversationTitle(summary, meRef.current?.id),
               })),
             );
+          return summaries;
+        };
+        const onConversationChanged = (event: { conversationId?: string }) => {
+          void syncList().then(async (summaries) => {
+            const id = activeIdRef.current;
+            if (cancelled || !id || (event.conversationId && event.conversationId !== id)) return;
+            if (!summaries.some((summary) => summary.id === id)) {
+              activeIdRef.current = null;
+              setActiveId(null);
+              setActiveConv(null);
+              setMessages([]);
+              setMobileListOpen(true);
+              return;
+            }
+            const conversation = await queryClient.fetchQuery({ ...conversationQueryOptions(id), staleTime: 0 });
+            if (!cancelled && activeIdRef.current === id) setActiveConv(conversation);
+          }).catch(() => {});
         };
         const onConnect = async () => {
           const id = activeIdRef.current;
@@ -379,12 +398,14 @@ export function ChatView({
         socket.on("message:new", onNew);
         socket.on("connect", onConnect);
         socket.on("user:typing", onTyping);
+        socket.on("conversation:changed", onConversationChanged);
         liveRef.current = {
           socket,
           remove: () => {
             socket.off("message:new", onNew);
             socket.off("connect", onConnect);
             socket.off("user:typing", onTyping);
+            socket.off("conversation:changed", onConversationChanged);
           },
         };
         if (socket.connected) void onConnect();
@@ -679,6 +700,7 @@ export function ChatView({
               </div>
             </div>
             <Separator />
+            <div className="px-3 py-1"><ChatInvitations onGroup={(id) => { void refreshList(); void openConversation(id); }} /></div>
             <ScrollArea className="min-h-0 flex-1">
               {loadingList ? (
                 <div className="flex h-full items-center justify-center py-16 text-sm text-zinc-400">
@@ -791,6 +813,12 @@ export function ChatView({
                     </p>
                   ) : null}
                   <Separator />
+                  {activeConv?.type !== "DIRECT" && <div className="flex flex-wrap items-center gap-1 px-3 pt-1">
+                    <CreatePollButton key={view.id} conversationId={view.id} onCreated={(message) => {
+                      if (activeIdRef.current === message.conversationId) setMessages((current) => mergeChatMessages(current, [message]));
+                    }} />
+                    {activeConv?.type === "GROUP" && activeConv.createdBy === me.id && <GroupInviteButton key={`invite-${activeConv.id}`} group={activeConv} />}
+                  </div>}
                   <ChatMsgSent
                     key={view.id}
                     selectedChat={view}

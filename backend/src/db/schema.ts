@@ -225,6 +225,7 @@ export const boards = pgTable(
      * from public links (see `BoardsService.findOne`).
      */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -576,7 +577,12 @@ export const conversations = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index('conversations_updated_at_idx').on(table.updatedAt)],
+  (table) => [
+    index('conversations_updated_at_idx').on(table.updatedAt),
+    uniqueIndex('conversations_board_room_idx')
+      .on(table.boardId)
+      .where(sql`${table.type} = 'BOARD'`),
+  ],
 );
 
 // ─────────────────────────────────────────────────────────────
@@ -604,6 +610,46 @@ export const conversationMembers = pgTable(
   ],
 );
 
+export const collaborationInvitations = pgTable(
+  'collaboration_invitations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    boardId: uuid('board_id').references(() => boards.id, {
+      onDelete: 'cascade',
+    }),
+    conversationId: uuid('conversation_id').references(() => conversations.id, {
+      onDelete: 'cascade',
+    }),
+    inviterId: uuid('inviter_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: boardInviteRoleEnum('role'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check(
+      'collaboration_invitation_target',
+      sql`
+      (${table.boardId} is not null and ${table.conversationId} is null and ${table.role} is not null)
+      or (${table.conversationId} is not null and ${table.boardId} is null and ${table.role} is null)
+    `,
+    ),
+    uniqueIndex('collaboration_board_recipient_idx').on(
+      table.boardId,
+      table.recipientId,
+    ),
+    uniqueIndex('collaboration_group_recipient_idx').on(
+      table.conversationId,
+      table.recipientId,
+    ),
+    index('collaboration_recipient_idx').on(table.recipientId, table.expiresAt),
+    index('collaboration_inviter_idx').on(table.inviterId),
+  ],
+);
+
 // ─────────────────────────────────────────────────────────────
 // messages  (chat history — Postgres is the source of truth)
 // ─────────────────────────────────────────────────────────────
@@ -622,6 +668,7 @@ export const messages = pgTable(
       onDelete: 'set null',
     }),
     body: text('body').notNull(),
+    pollOptions: jsonb('poll_options').$type<string[]>(),
     clientId: uuid('client_id'),
     image: jsonb('image').$type<{
       key: string;
@@ -638,6 +685,24 @@ export const messages = pgTable(
       table.senderId,
       table.clientId,
     ),
+  ],
+);
+
+export const chatPollVotes = pgTable(
+  'chat_poll_votes',
+  {
+    messageId: bigint('message_id', { mode: 'number' })
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    optionIndex: integer('option_index').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.messageId, table.userId] }),
+    index('chat_poll_votes_user_idx').on(table.userId),
+    check('chat_poll_option_range', sql`${table.optionIndex} between 0 and 5`),
   ],
 );
 
@@ -1046,6 +1111,38 @@ export const messagesRelations = relations(messages, ({ one }) => ({
   sender: one(users, { fields: [messages.senderId], references: [users.id] }),
 }));
 
+export const chatPollVotesRelations = relations(chatPollVotes, ({ one }) => ({
+  message: one(messages, {
+    fields: [chatPollVotes.messageId],
+    references: [messages.id],
+  }),
+  user: one(users, { fields: [chatPollVotes.userId], references: [users.id] }),
+}));
+
+export const collaborationInvitationsRelations = relations(
+  collaborationInvitations,
+  ({ one }) => ({
+    board: one(boards, {
+      fields: [collaborationInvitations.boardId],
+      references: [boards.id],
+    }),
+    conversation: one(conversations, {
+      fields: [collaborationInvitations.conversationId],
+      references: [conversations.id],
+    }),
+    inviter: one(users, {
+      fields: [collaborationInvitations.inviterId],
+      references: [users.id],
+      relationName: 'sentInvitations',
+    }),
+    recipient: one(users, {
+      fields: [collaborationInvitations.recipientId],
+      references: [users.id],
+      relationName: 'receivedInvitations',
+    }),
+  }),
+);
+
 // ─────────────────────────────────────────────────────────────
 // user_settings
 // ─────────────────────────────────────────────────────────────
@@ -1188,6 +1285,12 @@ export type Conversation = typeof conversations.$inferSelect;
 export type NewConversation = typeof conversations.$inferInsert;
 export type ConversationMember = typeof conversationMembers.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+export type ChatPollVote = typeof chatPollVotes.$inferSelect;
+export type NewChatPollVote = typeof chatPollVotes.$inferInsert;
+export type CollaborationInvitationRow =
+  typeof collaborationInvitations.$inferSelect;
+export type NewCollaborationInvitation =
+  typeof collaborationInvitations.$inferInsert;
 export type NewMessage = typeof messages.$inferInsert;
 export type UserSettingsRow = typeof userSettings.$inferSelect;
 export type NewUserSettings = typeof userSettings.$inferInsert;

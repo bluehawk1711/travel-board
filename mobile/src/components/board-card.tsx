@@ -3,6 +3,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { BOARD_ROLE_LABELS } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
@@ -60,11 +61,10 @@ export function myBoardCardModel(board: MyBoard, index: number): BoardCardModel 
     // Theme first so discovery cards surface taxonomy; private boards still
     // read as private when they have no theme.
     badge:
-      board.category?.name ??
-      (board.visibility === 'PRIVATE' ? 'Private' : null),
+      board.completedAt ? 'Completed' : board.category?.name ?? (board.visibility === 'PRIVATE' ? 'Private' : null),
     owner: null,
     meta: `${board.itemCount} ${board.itemCount === 1 ? 'item' : 'items'} · ${
-      board.role?.toLowerCase() ?? 'member'
+      board.role ? BOARD_ROLE_LABELS[board.role] : 'Member'
     }`,
     aspectRatio: BOARD_ASPECT_RATIOS[index % BOARD_ASPECT_RATIOS.length],
   };

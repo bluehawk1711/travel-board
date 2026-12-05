@@ -21,6 +21,7 @@ import ChatMsgSent from "@/components/shadcn-space/radix/blocks/chat-application
 import type { Chat } from "@/components/shadcn-space/radix/blocks/chat-application-01/types";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { CreatePollButton } from "@/components/chat-poll";
 
 interface BoardChatProps {
   board: BoardDetail;
@@ -254,6 +255,7 @@ export function BoardChat({ board, onClose }: BoardChatProps) {
               <p className="px-5 pb-1 text-xs text-destructive">{error}</p>
             ) : null}
             <Separator />
+            <div className="px-3 pt-1"><CreatePollButton conversationId={view.id} onCreated={(message) => setMessages((previous) => mergeChatMessages(previous, [message]))} /></div>
             <ChatMsgSent
               key={view.id}
               selectedChat={view}

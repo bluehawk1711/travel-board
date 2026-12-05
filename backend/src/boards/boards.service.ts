@@ -16,16 +16,22 @@ import {
   isDestination,
 } from '../../../shared/travel-workspace';
 import { MAX_TRIP_DAYS, tripDateAt, tripDateCount } from '../../../shared/trip';
+import type { BoardRole, InviteRole } from '../../../shared/collaboration';
+import { addBoardChatMembers } from '../chat/board-conversation';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
 import {
   boardCategories,
+  boardInvitations,
   boardItems,
   boardItineraryShares,
   boardMembers,
   boards,
   boardSections,
   boardSaves,
+  collaborationInvitations,
+  conversationMembers,
+  conversations,
   likes,
   users,
 } from '../db/schema';
@@ -48,7 +54,7 @@ import { UpdateCanvasNodesDto } from './dto/canvas.dto';
 import { SectionFrameBodyDto } from './dto/section.dto';
 import { normalizeMetadata } from './item-metadata';
 
-export type BoardRole = 'OWNER' | 'EDITOR' | 'VIEWER';
+export type { BoardRole } from '../../../shared/collaboration';
 export type BoardTransaction = Parameters<
   Parameters<NodePgDatabase<typeof schema>['transaction']>[0]
 >[0];
@@ -108,6 +114,12 @@ export class BoardsService {
     }
   }
 
+  assertBoardEditable(board: Pick<schema.Board, 'completedAt'>): void {
+    if (board.completedAt) {
+      throw new ConflictException(MESSAGES.BOARDS.COMPLETED);
+    }
+  }
+
   async requireWorkspaceMember(
     boardId: string,
     user: AuthUser,
@@ -139,7 +151,10 @@ export class BoardsService {
             })
           )?.role;
     if (!role) throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
-    if (minimum === 'EDITOR') this.assertCanEdit(role);
+    if (minimum === 'EDITOR') {
+      this.assertCanEdit(role);
+      this.assertBoardEditable(board);
+    }
     if (minimum === 'OWNER') this.assertIsOwner(role);
     return { board, role };
   }
@@ -212,6 +227,7 @@ export class BoardsService {
           role: 'EDITOR' as const,
         })),
       ]);
+      await addBoardChatMembers(tx, created, [user.id, ...memberIds]);
       if (
         dayCount &&
         (created.boardType === 'ITINERARY' ||
@@ -375,12 +391,20 @@ export class BoardsService {
     const { archived, dayCount, ...fields } = dto;
     await this.requireCategory(dto.categoryId);
     await this.db.transaction(async (tx) => {
-      const { board: current } = await this.requireWorkspaceMember(
+      const { board: current, role } = await this.requireWorkspaceMember(
         boardId,
         user,
         'EDITOR',
         tx,
       );
+      if (
+        (archived !== undefined && archived !== Boolean(current.archivedAt)) ||
+        (dto.visibility !== undefined &&
+          dto.visibility !== current.visibility) ||
+        (dto.boardType !== undefined && dto.boardType !== current.boardType) ||
+        (dto.currency !== undefined && dto.currency !== current.currency)
+      )
+        this.assertIsOwner(role);
       const startDate =
         dto.startDate === undefined
           ? current.startDate
@@ -514,15 +538,59 @@ export class BoardsService {
     }
   }
 
-  async remove(boardId: string, user: AuthUser): Promise<{ deleted: boolean }> {
-    const role = await this.getRole(boardId, user.id);
-    if (!role) {
-      throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
-    }
-    this.assertIsOwner(role);
-    await this.db.delete(boards).where(eq(boards.id, boardId));
+  async remove(boardId: string, user: AuthUser) {
+    const affected = await this.db.transaction(async (tx) => {
+      const { board } = await this.requireWorkspaceMember(
+        boardId,
+        user,
+        'OWNER',
+        tx,
+      );
+      const members = await tx
+        .select({ userId: boardMembers.userId })
+        .from(boardMembers)
+        .where(eq(boardMembers.boardId, boardId));
+      await tx.delete(boards).where(eq(boards.id, boardId));
+      return [
+        ...new Set([board.ownerId, ...members.map(({ userId }) => userId)]),
+      ];
+    });
     await this.bumpFeedVersion();
-    return { deleted: true };
+    return { deleted: true, affected };
+  }
+
+  async complete(boardId: string, user: AuthUser) {
+    return this.db.transaction(async (tx) => {
+      const { board } = await this.requireWorkspaceMember(
+        boardId,
+        user,
+        'OWNER',
+        tx,
+      );
+      if (board.completedAt)
+        return { completedAt: board.completedAt, recipients: [] };
+      const completedAt = new Date();
+      await tx
+        .update(boards)
+        .set({ completedAt, updatedAt: completedAt })
+        .where(eq(boards.id, boardId));
+      await tx
+        .delete(boardInvitations)
+        .where(
+          and(
+            eq(boardInvitations.boardId, boardId),
+            isNull(boardInvitations.acceptedAt),
+          ),
+        );
+      const cancelled = await tx
+        .delete(collaborationInvitations)
+        .where(eq(collaborationInvitations.boardId, boardId))
+        .returning({ recipientId: collaborationInvitations.recipientId });
+      return {
+        completedAt,
+        recipients: cancelled.map(({ recipientId }) => recipientId),
+      };
+    });
   }
 
   /**
@@ -544,10 +612,8 @@ export class BoardsService {
     if (!source) {
       throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
     }
-    // Members can already edit the original — copying is for everyone else
-    // who can see it, so the source must be public.
     const isMember = await this.getRole(boardId, user.id);
-    if (!isMember && source.visibility !== 'PUBLIC') {
+    if (!isMember && (source.visibility !== 'PUBLIC' || source.archivedAt)) {
       throw new ForbiddenException(MESSAGES.BOARDS.COPY_SOURCE_NOT_PUBLIC);
     }
 
@@ -574,6 +640,7 @@ export class BoardsService {
       await tx
         .insert(boardMembers)
         .values({ boardId: created.id, userId: user.id, role: 'OWNER' });
+      await addBoardChatMembers(tx, created, [user.id]);
 
       for (const section of source.sections) {
         const [copiedSection] = await tx
@@ -660,78 +727,79 @@ export class BoardsService {
       }
     }
 
-    // The destination board must be editable by the viewer.
-    const targetRole = await this.getRole(dto.boardId, user.id);
-    this.assertCanEdit(targetRole);
-
-    // Destination section: the requested one, else the board's first.
-    let sectionId = dto.sectionId;
-    if (sectionId) {
-      const section = await this.db.query.boardSections.findFirst({
-        where: eq(boardSections.id, sectionId),
-      });
-      if (!section || section.boardId !== dto.boardId) {
-        throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
-      }
-    } else {
-      const section = await this.db.query.boardSections.findFirst({
-        where: eq(boardSections.boardId, dto.boardId),
-      });
-      if (!section) {
-        const target = await this.db.query.boards.findFirst({
-          where: eq(boards.id, dto.boardId),
-        });
-        const [created] = await this.db
-          .insert(boardSections)
-          .values({
-            boardId: dto.boardId,
-            title: target?.boardType === 'ITINERARY' ? 'Day 1' : 'Saved',
-            position: 0,
-          })
-          .returning();
-        sectionId = created.id;
-      } else {
-        sectionId = section.id;
-      }
-    }
-
-    // Append after the existing stops of the destination day.
-    const siblings = await this.db
-      .select({ id: boardItems.id })
-      .from(boardItems)
-      .where(
-        and(
-          eq(boardItems.boardId, dto.boardId),
-          eq(boardItems.sectionId, sectionId),
-        ),
+    return this.db.transaction(async (tx) => {
+      const { board: target } = await this.requireWorkspaceMember(
+        dto.boardId,
+        user,
+        'EDITOR',
+        tx,
       );
+      // Destination section: the requested one, else the board's first.
+      let sectionId = dto.sectionId;
+      if (sectionId) {
+        const section = await tx.query.boardSections.findFirst({
+          where: eq(boardSections.id, sectionId),
+        });
+        if (!section || section.boardId !== dto.boardId) {
+          throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+        }
+      } else {
+        const section = await tx.query.boardSections.findFirst({
+          where: eq(boardSections.boardId, dto.boardId),
+        });
+        if (!section) {
+          const [created] = await tx
+            .insert(boardSections)
+            .values({
+              boardId: dto.boardId,
+              title: target?.boardType === 'ITINERARY' ? 'Day 1' : 'Saved',
+              position: 0,
+            })
+            .returning();
+          sectionId = created.id;
+        } else {
+          sectionId = section.id;
+        }
+      }
 
-    const [created] = await this.db
-      .insert(boardItems)
-      .values({
-        boardId: dto.boardId,
-        sectionId,
-        type: source.type,
-        placeId: source.placeId,
-        placeCategory: source.placeCategory,
-        title: source.title,
-        description: source.description,
-        imageUrl: source.imageUrl,
-        url: source.url,
-        position: siblings.length,
-        lat: source.lat,
-        lng: source.lng,
-        date: source.date,
-        startTime: source.startTime,
-        visit:
-          sourceRole || !source.visit
-            ? source.visit
-            : { ...source.visit, notes: null, estimatedCostMinor: null },
-        metadata: source.metadata,
-      })
-      .returning();
+      // Append after the existing stops of the destination day.
+      const siblings = await tx
+        .select({ id: boardItems.id })
+        .from(boardItems)
+        .where(
+          and(
+            eq(boardItems.boardId, dto.boardId),
+            eq(boardItems.sectionId, sectionId),
+          ),
+        );
 
-    return created;
+      const [created] = await tx
+        .insert(boardItems)
+        .values({
+          boardId: dto.boardId,
+          sectionId,
+          type: source.type,
+          placeId: source.placeId,
+          placeCategory: source.placeCategory,
+          title: source.title,
+          description: source.description,
+          imageUrl: source.imageUrl,
+          url: source.url,
+          position: siblings.length,
+          lat: source.lat,
+          lng: source.lng,
+          date: source.date,
+          startTime: source.startTime,
+          visit:
+            sourceRole || !source.visit
+              ? source.visit
+              : { ...source.visit, notes: null, estimatedCostMinor: null },
+          metadata: source.metadata,
+        })
+        .returning();
+
+      return created;
+    });
   }
 
   // ── Sections ──────────────────────────────────────────────
@@ -807,22 +875,21 @@ export class BoardsService {
    * so a duplicated day keeps its layout on the canvas.
    */
   async duplicateSection(boardId: string, sectionId: string, user: AuthUser) {
-    const role = await this.getRole(boardId, user.id);
-    this.assertCanEdit(role);
-    const source = await this.requireSection(sectionId);
-    if (source.boardId !== boardId) {
-      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
-    }
-    if (source.isUnscheduled)
-      throw new BadRequestException(MESSAGES.BOARDS.UNSCHEDULED_SECTION);
-
-    const items = await this.db
-      .select()
-      .from(boardItems)
-      .where(eq(boardItems.sectionId, sectionId))
-      .orderBy(asc(boardItems.position));
-
     return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(boardId, user, 'EDITOR', tx);
+      const source = await this.requireSection(sectionId, tx);
+      if (source.boardId !== boardId) {
+        throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+      }
+      if (source.isUnscheduled)
+        throw new BadRequestException(MESSAGES.BOARDS.UNSCHEDULED_SECTION);
+
+      const items = await tx
+        .select()
+        .from(boardItems)
+        .where(eq(boardItems.sectionId, sectionId))
+        .orderBy(asc(boardItems.position));
+
       // Shift every day after the source one step down.
       await tx
         .update(boardSections)
@@ -915,17 +982,13 @@ export class BoardsService {
       }
     }
 
-    // The destination board must be editable by the viewer.
-    const targetRole = await this.getRole(dto.boardId, user.id);
-    this.assertCanEdit(targetRole);
-
-    const items = await this.db
-      .select()
-      .from(boardItems)
-      .where(eq(boardItems.sectionId, sectionId))
-      .orderBy(asc(boardItems.position));
-
     return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(dto.boardId, user, 'EDITOR', tx);
+      const items = await tx
+        .select()
+        .from(boardItems)
+        .where(eq(boardItems.sectionId, sectionId))
+        .orderBy(asc(boardItems.position));
       const last = await tx
         .select({ position: boardSections.position })
         .from(boardSections)
@@ -992,18 +1055,21 @@ export class BoardsService {
     dto: UpdateSectionDto,
   ) {
     const section = await this.requireSection(sectionId);
-    const role = await this.getRole(section.boardId, user.id);
-    this.assertCanEdit(role);
-    const [updated] = await this.db
-      .update(boardSections)
-      .set({
-        ...dto,
-        // An empty colour string is the client's "no tint" — store null.
-        ...(dto.color !== undefined ? { color: dto.color || null } : {}),
-      })
-      .where(eq(boardSections.id, sectionId))
-      .returning();
-    return updated;
+    return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(section.boardId, user, 'EDITOR', tx);
+      const [updated] = await tx
+        .update(boardSections)
+        .set({
+          ...dto,
+          // An empty colour string is the client's "no tint" — store null.
+          ...(dto.color !== undefined ? { color: dto.color || null } : {}),
+        })
+        .where(eq(boardSections.id, sectionId))
+        .returning();
+      if (!updated)
+        throw new NotFoundException(MESSAGES.BOARDS.SECTION_NOT_FOUND);
+      return updated;
+    });
   }
 
   /**
@@ -1016,26 +1082,27 @@ export class BoardsService {
     user: AuthUser,
     dto: SectionFrameBodyDto,
   ) {
-    const role = await this.getRole(boardId, user.id);
-    this.assertCanEdit(role);
-    const section = await this.requireSection(sectionId);
-    if (section.boardId !== boardId) {
-      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
-    }
-    if (
-      dto.canvasX === undefined &&
-      dto.canvasY === undefined &&
-      dto.canvasW === undefined &&
-      dto.canvasH === undefined
-    ) {
-      throw new BadRequestException(MESSAGES.BOARDS.EMPTY_FRAME);
-    }
-    const [updated] = await this.db
-      .update(boardSections)
-      .set(dto)
-      .where(eq(boardSections.id, sectionId))
-      .returning();
-    return updated;
+    return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(boardId, user, 'EDITOR', tx);
+      const section = await this.requireSection(sectionId, tx);
+      if (section.boardId !== boardId) {
+        throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+      }
+      if (
+        dto.canvasX === undefined &&
+        dto.canvasY === undefined &&
+        dto.canvasW === undefined &&
+        dto.canvasH === undefined
+      ) {
+        throw new BadRequestException(MESSAGES.BOARDS.EMPTY_FRAME);
+      }
+      const [updated] = await tx
+        .update(boardSections)
+        .set(dto)
+        .where(eq(boardSections.id, sectionId))
+        .returning();
+      return updated;
+    });
   }
 
   /**
@@ -1106,12 +1173,13 @@ export class BoardsService {
     user: AuthUser,
   ): Promise<{ deleted: boolean }> {
     const section = await this.requireSection(sectionId);
-    const role = await this.getRole(section.boardId, user.id);
-    this.assertCanEdit(role);
-    if (section.isUnscheduled)
-      throw new BadRequestException(MESSAGES.BOARDS.UNSCHEDULED_SECTION);
-    await this.db.delete(boardSections).where(eq(boardSections.id, sectionId));
-    return { deleted: true };
+    return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(section.boardId, user, 'EDITOR', tx);
+      if (section.isUnscheduled)
+        throw new BadRequestException(MESSAGES.BOARDS.UNSCHEDULED_SECTION);
+      await tx.delete(boardSections).where(eq(boardSections.id, sectionId));
+      return { deleted: true };
+    });
   }
 
   // ── Items ─────────────────────────────────────────────────
@@ -1188,25 +1256,27 @@ export class BoardsService {
 
   async updateItem(itemId: string, user: AuthUser, dto: UpdateItemDto) {
     const item = await this.requireItem(itemId);
-    const role = await this.getRole(item.boardId, user.id);
-    this.assertCanEdit(role);
-    const [updated] = await this.db
-      .update(boardItems)
-      .set({
-        ...dto,
-        ...(dto.visit !== undefined && isDestination(item)
-          ? {
-              visit: sql`coalesce(${boardItems.visit}, '{}'::jsonb) || ${JSON.stringify(dto.visit ?? {})}::jsonb`,
-            }
-          : { visit: undefined }),
-        // Metadata is normalized against the row's own type, never the body.
-        ...(dto.metadata !== undefined
-          ? { metadata: normalizeMetadata(item.type, dto.metadata) }
-          : {}),
-      })
-      .where(eq(boardItems.id, itemId))
-      .returning();
-    return updated;
+    return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(item.boardId, user, 'EDITOR', tx);
+      const [updated] = await tx
+        .update(boardItems)
+        .set({
+          ...dto,
+          ...(dto.visit !== undefined && isDestination(item)
+            ? {
+                visit: sql`coalesce(${boardItems.visit}, '{}'::jsonb) || ${JSON.stringify(dto.visit ?? {})}::jsonb`,
+              }
+            : { visit: undefined }),
+          // Metadata is normalized against the row's own type, never the body.
+          ...(dto.metadata !== undefined
+            ? { metadata: normalizeMetadata(item.type, dto.metadata) }
+            : {}),
+        })
+        .where(eq(boardItems.id, itemId))
+        .returning();
+      if (!updated) throw new NotFoundException(MESSAGES.BOARDS.ITEM_NOT_FOUND);
+      return updated;
+    });
   }
 
   async removeItem(
@@ -1214,21 +1284,24 @@ export class BoardsService {
     user: AuthUser,
   ): Promise<{ deleted: boolean }> {
     const item = await this.requireItem(itemId);
-    const role = await this.getRole(item.boardId, user.id);
-    this.assertCanEdit(role);
-    await this.db.delete(boardItems).where(eq(boardItems.id, itemId));
-    return { deleted: true };
+    return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(item.boardId, user, 'EDITOR', tx);
+      await tx.delete(boardItems).where(eq(boardItems.id, itemId));
+      return { deleted: true };
+    });
   }
 
   async bulkDeleteItems(boardId: string, user: AuthUser, itemIds: string[]) {
-    this.assertCanEdit(await this.getRole(boardId, user.id));
-    const rows = await this.db
-      .delete(boardItems)
-      .where(
-        and(eq(boardItems.boardId, boardId), inArray(boardItems.id, itemIds)),
-      )
-      .returning({ id: boardItems.id });
-    return { deletedIds: rows.map((row) => row.id) };
+    return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(boardId, user, 'EDITOR', tx);
+      const rows = await tx
+        .delete(boardItems)
+        .where(
+          and(eq(boardItems.boardId, boardId), inArray(boardItems.id, itemIds)),
+        )
+        .returning({ id: boardItems.id });
+      return { deletedIds: rows.map((row) => row.id) };
+    });
   }
 
   /**
@@ -1346,42 +1419,40 @@ export class BoardsService {
    * colliding positions — and collaborators get one broadcast instead of N.
    */
   async batchMoveItems(boardId: string, user: AuthUser, dto: BatchItemsDto) {
-    const role = await this.getRole(boardId, user.id);
-    this.assertCanEdit(role);
-
-    const moves = dto.moves ?? [];
-    const copies = dto.copies ?? [];
-    if (moves.length === 0 && copies.length === 0) {
-      throw new BadRequestException(MESSAGES.BOARDS.BATCH_EMPTY);
-    }
-
-    const itemIds = [...moves, ...copies].map((entry) => entry.itemId);
-    const sectionIds = [...moves, ...copies].map((entry) => entry.sectionId);
-
-    // Everything must belong to this board — validated before any write.
-    const rows = await this.db
-      .select({ id: boardItems.id, sectionId: boardItems.sectionId })
-      .from(boardItems)
-      .where(
-        and(eq(boardItems.boardId, boardId), inArray(boardItems.id, itemIds)),
-      );
-    if (rows.length !== new Set(itemIds).size) {
-      throw new BadRequestException(MESSAGES.BOARDS.ITEM_NOT_IN_BOARD);
-    }
-    const sections = await this.db
-      .select({ id: boardSections.id })
-      .from(boardSections)
-      .where(
-        and(
-          eq(boardSections.boardId, boardId),
-          inArray(boardSections.id, sectionIds),
-        ),
-      );
-    if (sections.length !== new Set(sectionIds).size) {
-      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
-    }
-
     return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(boardId, user, 'EDITOR', tx);
+      const moves = dto.moves ?? [];
+      const copies = dto.copies ?? [];
+      if (moves.length === 0 && copies.length === 0) {
+        throw new BadRequestException(MESSAGES.BOARDS.BATCH_EMPTY);
+      }
+
+      const itemIds = [...moves, ...copies].map((entry) => entry.itemId);
+      const sectionIds = [...moves, ...copies].map((entry) => entry.sectionId);
+
+      // Everything must belong to this board — validated before any write.
+      const rows = await tx
+        .select({ id: boardItems.id, sectionId: boardItems.sectionId })
+        .from(boardItems)
+        .where(
+          and(eq(boardItems.boardId, boardId), inArray(boardItems.id, itemIds)),
+        );
+      if (rows.length !== new Set(itemIds).size) {
+        throw new BadRequestException(MESSAGES.BOARDS.ITEM_NOT_IN_BOARD);
+      }
+      const sections = await tx
+        .select({ id: boardSections.id })
+        .from(boardSections)
+        .where(
+          and(
+            eq(boardSections.boardId, boardId),
+            inArray(boardSections.id, sectionIds),
+          ),
+        );
+      if (sections.length !== new Set(sectionIds).size) {
+        throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+      }
+
       // Current order of every day on the board.
       const current = await tx
         .select({ id: boardItems.id, sectionId: boardItems.sectionId })
@@ -1499,42 +1570,40 @@ export class BoardsService {
 
   /** Reorders items within one section by replacing their position values. */
   async reorderItems(boardId: string, user: AuthUser, dto: ReorderItemsDto) {
-    const role = await this.getRole(boardId, user.id);
-    this.assertCanEdit(role);
+    return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(boardId, user, 'EDITOR', tx);
+      const section = await tx.query.boardSections.findFirst({
+        where: eq(boardSections.id, dto.sectionId),
+      });
+      if (!section || section.boardId !== boardId) {
+        throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+      }
 
-    const section = await this.db.query.boardSections.findFirst({
-      where: eq(boardSections.id, dto.sectionId),
-    });
-    if (!section || section.boardId !== boardId) {
-      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
-    }
+      const existing = await tx
+        .select({ id: boardItems.id })
+        .from(boardItems)
+        .where(
+          and(
+            eq(boardItems.boardId, boardId),
+            eq(boardItems.sectionId, dto.sectionId),
+          ),
+        );
+      const validIds = new Set(existing.map((i) => i.id));
+      if (
+        dto.orderedItemIds.length !== existing.length ||
+        dto.orderedItemIds.some((id) => !validIds.has(id))
+      ) {
+        throw new BadRequestException(MESSAGES.BOARDS.INVALID_REORDER);
+      }
 
-    const existing = await this.db
-      .select({ id: boardItems.id })
-      .from(boardItems)
-      .where(
-        and(
-          eq(boardItems.boardId, boardId),
-          eq(boardItems.sectionId, dto.sectionId),
-        ),
-      );
-    const validIds = new Set(existing.map((i) => i.id));
-    if (
-      dto.orderedItemIds.length !== existing.length ||
-      dto.orderedItemIds.some((id) => !validIds.has(id))
-    ) {
-      throw new BadRequestException(MESSAGES.BOARDS.INVALID_REORDER);
-    }
-
-    await this.db.transaction(async (tx) => {
       for (const [index, id] of dto.orderedItemIds.entries()) {
         await tx
           .update(boardItems)
           .set({ position: index })
           .where(eq(boardItems.id, id));
       }
+      return { reordered: true };
     });
-    return { reordered: true };
   }
 
   /** Reorders sections by replacing their position values (drags across days). */
@@ -1543,30 +1612,28 @@ export class BoardsService {
     user: AuthUser,
     dto: ReorderSectionsDto,
   ) {
-    const role = await this.getRole(boardId, user.id);
-    this.assertCanEdit(role);
+    return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(boardId, user, 'EDITOR', tx);
+      const existing = await tx
+        .select({ id: boardSections.id })
+        .from(boardSections)
+        .where(eq(boardSections.boardId, boardId));
+      const validIds = new Set(existing.map((s) => s.id));
+      if (
+        dto.orderedSectionIds.length !== existing.length ||
+        dto.orderedSectionIds.some((id) => !validIds.has(id))
+      ) {
+        throw new BadRequestException(MESSAGES.BOARDS.INVALID_REORDER);
+      }
 
-    const existing = await this.db
-      .select({ id: boardSections.id })
-      .from(boardSections)
-      .where(eq(boardSections.boardId, boardId));
-    const validIds = new Set(existing.map((s) => s.id));
-    if (
-      dto.orderedSectionIds.length !== existing.length ||
-      dto.orderedSectionIds.some((id) => !validIds.has(id))
-    ) {
-      throw new BadRequestException(MESSAGES.BOARDS.INVALID_REORDER);
-    }
-
-    await this.db.transaction(async (tx) => {
       for (const [index, id] of dto.orderedSectionIds.entries()) {
         await tx
           .update(boardSections)
           .set({ position: index })
           .where(eq(boardSections.id, id));
       }
+      return { reordered: true };
     });
-    return { reordered: true };
   }
 
   // ── Members ───────────────────────────────────────────────
@@ -1603,39 +1670,55 @@ export class BoardsService {
   }
 
   async addMember(boardId: string, user: AuthUser, dto: AddMemberDto) {
-    const role = await this.getRole(boardId, user.id);
-    if (!role) {
-      throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
-    }
-    this.assertIsOwner(role);
-
-    const target = await this.db.query.users.findFirst({
-      columns: { id: true, email: true, name: true, avatarUrl: true },
-      where: eq(users.email, dto.email.toLowerCase()),
-    });
-    if (!target) {
-      throw new NotFoundException(MESSAGES.BOARDS.USER_EMAIL_NOT_FOUND);
-    }
-    if (target.id === user.id) {
-      throw new BadRequestException(MESSAGES.BOARDS.ALREADY_OWNER);
-    }
-
-    try {
-      await this.db.insert(boardMembers).values({
+    return this.db.transaction(async (tx) => {
+      const { board } = await this.requireWorkspaceMember(
         boardId,
-        userId: target.id,
-        role: dto.role ?? 'VIEWER',
+        user,
+        'OWNER',
+        tx,
+      );
+      this.assertBoardEditable(board);
+      const target = await tx.query.users.findFirst({
+        columns: { id: true, email: true, name: true, avatarUrl: true },
+        where: and(
+          eq(users.email, dto.email.trim().toLowerCase()),
+          isNull(users.suspendedAt),
+        ),
       });
-    } catch (error) {
-      // 23505 = unique_violation in PostgreSQL (duplicate PK).
-      if ((error as { code?: string }).code === '23505') {
+      if (!target)
+        throw new NotFoundException(MESSAGES.BOARDS.USER_EMAIL_NOT_FOUND);
+      if (target.id === board.ownerId)
+        throw new BadRequestException(MESSAGES.BOARDS.ALREADY_OWNER);
+      const role = dto.role ?? 'VIEWER';
+      if (!(await this.joinBoard(tx, board, target.id, role))) {
         throw new ConflictException(MESSAGES.BOARDS.ALREADY_MEMBER);
       }
-      throw error;
-    }
-    return {
-      member: { userId: target.id, role: dto.role ?? 'VIEWER', user: target },
-    };
+      return { member: { userId: target.id, role, user: target } };
+    });
+  }
+
+  async joinBoard(
+    tx: BoardTransaction,
+    board: schema.Board,
+    userId: string,
+    role: InviteRole,
+  ) {
+    this.assertBoardEditable(board);
+    const [membership] = await tx
+      .insert(boardMembers)
+      .values({ boardId: board.id, userId, role })
+      .onConflictDoNothing()
+      .returning({ userId: boardMembers.userId });
+    await addBoardChatMembers(tx, board, [userId]);
+    await tx
+      .delete(collaborationInvitations)
+      .where(
+        and(
+          eq(collaborationInvitations.boardId, board.id),
+          eq(collaborationInvitations.recipientId, userId),
+        ),
+      );
+    return Boolean(membership);
   }
 
   async updateMemberRole(
@@ -1644,45 +1727,94 @@ export class BoardsService {
     user: AuthUser,
     dto: UpdateMemberRoleDto,
   ) {
-    const role = await this.getRole(boardId, user.id);
-    if (!role) {
-      throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
-    }
-    this.assertIsOwner(role);
-
-    if (dto.role !== 'OWNER' && (await this.isOwnerOf(boardId, targetUserId))) {
-      throw new BadRequestException(MESSAGES.BOARDS.CANNOT_CHANGE_OWNER_ROLE);
-    }
-    await this.db
-      .update(boardMembers)
-      .set({ role: dto.role })
-      .where(
-        and(
-          eq(boardMembers.boardId, boardId),
-          eq(boardMembers.userId, targetUserId),
-        ),
+    return this.db.transaction(async (tx) => {
+      const { board } = await this.requireWorkspaceMember(
+        boardId,
+        user,
+        'OWNER',
+        tx,
       );
-    return { updated: true };
+      this.assertBoardEditable(board);
+      if (targetUserId === board.ownerId) {
+        throw new BadRequestException(MESSAGES.BOARDS.CANNOT_CHANGE_OWNER_ROLE);
+      }
+      const where = and(
+        eq(boardMembers.boardId, boardId),
+        eq(boardMembers.userId, targetUserId),
+      );
+      const member = await tx.query.boardMembers.findFirst({ where });
+      if (
+        user.id !== board.ownerId &&
+        (member?.role === 'OWNER' || dto.role === 'OWNER')
+      ) {
+        throw new ForbiddenException(MESSAGES.BOARDS.MANAGE_ADMINS);
+      }
+      await tx.update(boardMembers).set({ role: dto.role }).where(where);
+      return { updated: Boolean(member) };
+    });
   }
 
   async removeMember(boardId: string, targetUserId: string, user: AuthUser) {
-    const role = await this.getRole(boardId, user.id);
-    if (!role) {
-      throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
-    }
-    this.assertIsOwner(role);
-    if (await this.isOwnerOf(boardId, targetUserId)) {
-      throw new BadRequestException(MESSAGES.BOARDS.CANNOT_REMOVE_OWNER);
-    }
-    await this.db
-      .delete(boardMembers)
-      .where(
+    return this.db.transaction(async (tx) => {
+      const { board } = await this.requireWorkspaceMember(
+        boardId,
+        user,
+        'OWNER',
+        tx,
+      );
+      this.assertBoardEditable(board);
+      if (targetUserId === board.ownerId)
+        throw new BadRequestException(MESSAGES.BOARDS.CANNOT_REMOVE_OWNER);
+      const where = and(
+        eq(boardMembers.boardId, boardId),
+        eq(boardMembers.userId, targetUserId),
+      );
+      const member = await tx.query.boardMembers.findFirst({ where });
+      if (user.id !== board.ownerId && member?.role === 'OWNER') {
+        throw new ForbiddenException(MESSAGES.BOARDS.MANAGE_ADMINS);
+      }
+      await tx.delete(boardMembers).where(where);
+      await tx.delete(conversationMembers).where(
         and(
-          eq(boardMembers.boardId, boardId),
-          eq(boardMembers.userId, targetUserId),
+          eq(conversationMembers.userId, targetUserId),
+          inArray(
+            conversationMembers.conversationId,
+            tx
+              .select({ id: conversations.id })
+              .from(conversations)
+              .where(
+                and(
+                  eq(conversations.boardId, boardId),
+                  eq(conversations.type, 'BOARD'),
+                ),
+              ),
+          ),
         ),
       );
-    return { removed: true };
+      await tx
+        .delete(collaborationInvitations)
+        .where(
+          and(
+            eq(collaborationInvitations.boardId, boardId),
+            eq(collaborationInvitations.recipientId, targetUserId),
+          ),
+        );
+      const target = await tx.query.users.findFirst({
+        columns: { email: true },
+        where: eq(users.id, targetUserId),
+      });
+      if (target)
+        await tx
+          .delete(boardInvitations)
+          .where(
+            and(
+              eq(boardInvitations.boardId, boardId),
+              eq(boardInvitations.email, target.email.toLowerCase()),
+              isNull(boardInvitations.acceptedAt),
+            ),
+          );
+      return { removed: Boolean(member) };
+    });
   }
 
   // ── Likes & saves (delegate to counters, verify access first) ──
@@ -1848,8 +1980,8 @@ export class BoardsService {
   }
 
   /** Throws SECTION_NOT_FOUND when missing — used by controller broadcasts too. */
-  async requireSection(sectionId: string) {
-    const section = await this.db.query.boardSections.findFirst({
+  async requireSection(sectionId: string, tx?: BoardTransaction) {
+    const section = await (tx ?? this.db).query.boardSections.findFirst({
       where: eq(boardSections.id, sectionId),
     });
     if (!section) {
@@ -1888,13 +2020,5 @@ export class BoardsService {
     if (!(await this.canView(boardId, user?.id))) {
       throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
     }
-  }
-
-  private async isOwnerOf(boardId: string, userId: string): Promise<boolean> {
-    const board = await this.db.query.boards.findFirst({
-      columns: { ownerId: true },
-      where: eq(boards.id, boardId),
-    });
-    return board?.ownerId === userId;
   }
 }

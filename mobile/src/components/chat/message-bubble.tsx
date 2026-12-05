@@ -2,6 +2,7 @@ import { Ionicons } from '@/components/ui/brand-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ChatPhoto } from '@/components/chat/chat-photo';
+import { ChatPollCard } from '@/components/chat/chat-poll';
 import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -47,6 +48,7 @@ export function MessageBubble({
       ]}
     >
       <Pressable
+        accessible={message.poll ? false : undefined}
         onLongPress={onToggleReactions}
         onPress={reacting ? onCloseReactions : undefined}
         delayLongPress={300}
@@ -74,7 +76,7 @@ export function MessageBubble({
         ) : null}
         <View style={styles.body}>
           {message.hasImage ? <ChatPhoto conversationId={conversationId} messageId={message.id} /> : null}
-          {splitBoardMentions(message.body).map((part, index) =>
+          {message.poll ? <ChatPollCard conversationId={conversationId} message={message} initialPoll={message.poll} /> : splitBoardMentions(message.body).map((part, index) =>
             part.kind === 'text' ? (
               <ThemedText key={index} style={styles.messageText}>
                 {part.text}

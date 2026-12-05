@@ -57,6 +57,7 @@ export interface MyBoard {
   startDate: string | null;
   endDate: string | null;
   archivedAt: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
   role: 'OWNER' | 'EDITOR' | 'VIEWER' | null;
@@ -229,6 +230,7 @@ export interface ConversationMember {
 }
 
 export interface ChatMessage {
+  poll?: import('@travel-board/shared').ChatPoll;
   id: number | string;
   conversationId?: string;
   senderId: string;

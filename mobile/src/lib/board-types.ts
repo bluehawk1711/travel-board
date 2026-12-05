@@ -201,6 +201,7 @@ export interface BoardDetail {
   endDate: string | null;
   /** Set when the owner archived the trip. */
   archivedAt: string | null;
+  completedAt: string | null;
   createdAt: string;
   updatedAt: string;
   owner: BoardOwner;

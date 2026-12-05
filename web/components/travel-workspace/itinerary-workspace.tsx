@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, FileText, Link2, Route, Sparkles } from "lucide-react";
 import { Plus } from "@/components/ui/brand-icons";
 import {
-  clockMinutes, clockTime, DEFAULT_ITINERARY_SETTINGS, formatMinor, ITINERARY_ENTRY_TYPES, ITINERARY_WARNINGS,
+  canEditBoard, clockMinutes, clockTime, DEFAULT_ITINERARY_SETTINGS, formatMinor, ITINERARY_ENTRY_TYPES, ITINERARY_WARNINGS,
   orderedTripDays, TRAVEL_MODES, tripDateAt, visitingOrder, type ItineraryDocument, type ItineraryEntry, type ItineraryEntryEdit,
   type ItineraryGeneration, type ItineraryPlan, type ItinerarySettings, type ItineraryShareOptions,
 } from "@travel-board/shared";
@@ -267,7 +267,7 @@ export function ItineraryPublicationSheet({ board, onClose }: { board: BoardDeta
 }
 
 export default function ItineraryWorkspace({ board, onVisit, legacy }: { board: BoardDetail; onVisit: (id: string) => void; legacy?: React.ReactNode }) {
-  const editable = board.role === "OWNER" || board.role === "EDITOR";
+  const editable = canEditBoard(board);
   const [generator, setGenerator] = useState<{ dayId?: string }>();
   const [entry, setEntry] = useState<{ dayId: string; entry?: ItineraryEntry }>();
   const [dayEditor, setDayEditor] = useState<string>();

@@ -8,6 +8,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
+import { canEditBoard } from "@travel-board/shared";
 import { Bookmark } from "@/components/ui/brand-icons";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { Button } from "@/components/ui/button";
@@ -119,11 +120,8 @@ export function SaveToBoardButton({
     queryFn: () => fetchBoard(boardId),
     enabled: open && signedIn && !!boardId && boardId !== "new",
   });
-  const editableBoards = (boardList.data ?? []).filter(
-    (value) => value.role === "OWNER" || value.role === "EDITOR",
-  );
-  const editable =
-    board.data?.role === "OWNER" || board.data?.role === "EDITOR";
+  const editableBoards = (boardList.data ?? []).filter(canEditBoard);
+  const editable = canEditBoard(board.data);
   const selectedSection = board.data?.sections.find(
     (section) => section.id === sectionId,
   );

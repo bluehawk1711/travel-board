@@ -13,7 +13,13 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import type { SearchUser } from '@/lib/types';
 
-export function TripMemberPicker({ selected, onChange }: { selected: SearchUser[]; onChange: (users: SearchUser[]) => void }) {
+export function TripMemberPicker({ selected, onChange, exclude, label = 'Travel buddies', limit = MAX_TRIP_MEMBERS }: {
+  selected: SearchUser[];
+  onChange: (users: SearchUser[]) => void;
+  exclude?: ReadonlySet<string>;
+  label?: string;
+  limit?: number;
+}) {
   const me = useAuthStore((state) => state.user?.id);
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
@@ -22,10 +28,10 @@ export function TripMemberPicker({ selected, onChange }: { selected: SearchUser[
     return () => clearTimeout(timer);
   }, [input]);
   const people = useQuery({ queryKey: ['trip-member-picker', query], queryFn: () => api.searchUsers(query), enabled: query.length >= 2 });
-  const results = people.data?.users.filter((user) => user.id !== me) ?? [];
+  const results = people.data?.users.filter((user) => user.id !== me && !exclude?.has(user.id)) ?? [];
   return (
     <View style={styles.group}>
-      <ThemedText type="smallBold">Travel buddies</ThemedText>
+      <ThemedText type="smallBold">{label}</ThemedText>
       <SearchField placeholder="Search travelers by name or email" value={input} onChangeText={setInput} />
       <View style={styles.wrap}>
         {selected.map((user) => <Chip key={user.id} label={`${user.name} ×`} active onPress={() => onChange(selected.filter((person) => person.id !== user.id))} />)}
@@ -37,7 +43,7 @@ export function TripMemberPicker({ selected, onChange }: { selected: SearchUser[
           {people.isSuccess && !results.length ? <ThemedText type="small" themeColor="textSecondary">No matching travelers.</ThemedText> : null}
           {results.map((user) => {
             const added = selected.some((person) => person.id === user.id);
-            return <Chip key={user.id} label={user.name} active={added} disabled={!added && selected.length >= MAX_TRIP_MEMBERS} onPress={() => onChange(added ? selected.filter((person) => person.id !== user.id) : [...selected, user])} />;
+            return <Chip key={user.id} label={user.name} active={added} disabled={!added && selected.length >= limit} onPress={() => onChange(added ? selected.filter((person) => person.id !== user.id) : [...selected, user])} />;
           })}
         </ScrollView>
       ) : null}

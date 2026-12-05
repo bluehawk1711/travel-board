@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, CircleDollarSign, WalletCards } from "lucide-react";
 import { ArrowUpRight, Plus } from "@/components/ui/brand-icons";
 import {
-  convertExpense, EXPENSE_CATEGORIES, formatMinor, isDestination, minorInput, parseMinor,
+  canEditBoard, convertExpense, EXPENSE_CATEGORIES, formatMinor, isDestination, minorInput, parseMinor,
   TRIP_CURRENCIES, type ExpenseInput, type TripBudget, type TripBudgetDetail, type TripExpense,
 } from "@travel-board/shared";
 import { Button } from "@/components/ui/button";
@@ -202,7 +202,7 @@ function ExpenseSheet({ board, data, expense, editable, onClose, onSave, onDelet
 }
 
 export default function BudgetWorkspace({ board }: { board: BoardDetail }) {
-  const editable = board.role === "OWNER" || board.role === "EDITOR";
+  const editable = canEditBoard(board);
   const client = useQueryClient();
   const key = queryKeys.boardBudget(board.id);
   const query = useQuery({ queryKey: key, queryFn: () => workspaceApi.budget(board.id), enabled: Boolean(board.role) });

@@ -49,6 +49,9 @@ export const queryKeys = {
   /** Chat. */
   conversations: () => ['conversations'] as const,
   conversation: (id: string) => ['conversation', id] as const,
+  invitations: () => ['chat-invitations'] as const,
+  polls: (id: string) => ['chat-polls', id] as const,
+  poll: (id: string, messageId: number) => ['chat-polls', id, messageId] as const,
   messages: (id: string) => ['messages', id] as const,
   presence: (ids: string) => ['presence', ids] as const,
 

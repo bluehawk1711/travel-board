@@ -19,6 +19,7 @@ export class BoardRemindersService {
       WITH eligible AS (
         SELECT id FROM boards
         WHERE archived_at IS NULL
+          AND completed_at IS NULL
           AND reminder_days IS NOT NULL
           AND start_date >= (now() AT TIME ZONE 'UTC')::date
           AND start_date - reminder_days <= (now() AT TIME ZONE 'UTC')::date

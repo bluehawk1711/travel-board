@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { boardPlaceMetadata, DRIVE_RADII, driveDistance, driveRevision, driveStatus, driveTime, type DrivePlace } from "@travel-board/shared";
+import { boardPlaceMetadata, canEditBoard, DRIVE_RADII, driveDistance, driveRevision, driveStatus, driveTime, type DrivePlace } from "@travel-board/shared";
 import { CarFront, MapPin, Route } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,7 @@ export function TripDrive({ board }: { board: BoardDetail }) {
             </Button>
           ))}
         </div>
-        <DayDrive key={day.id} boardId={board.id} day={day} canEdit={board.role === "OWNER" || board.role === "EDITOR"} />
+        <DayDrive key={day.id} boardId={board.id} day={day} canEdit={canEditBoard(board)} />
       </SheetContent>
     </Sheet>
   );

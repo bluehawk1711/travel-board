@@ -14,6 +14,7 @@ import ChatInsideSidebar from "@/components/shadcn-space/radix/blocks/chat-appli
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { fetchChatImage } from "@/lib/api";
+import { ChatPollCard, useChatPollUpdates } from "@/components/chat-poll";
 
 type Props = {
   selectedChat: Chat | null;
@@ -95,6 +96,7 @@ function ChatPhoto({
 }
 
 const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
+  useChatPollUpdates(selectedChat?.id);
   const [isRightSide, setIsRightSide] = useState(true);
   const [isOpenMedia, setIsOpenMedia] = useState(false);
 
@@ -229,7 +231,7 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
                                   messageId={msg.id}
                                 />
                               )}
-                              {msg.body}
+                              {msg.poll ? <ChatPollCard conversationId={selectedChat.id} message={msg} initialPoll={msg.poll} /> : msg.body}
                             </div>
                           </div>
                         </div>
@@ -269,7 +271,7 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
                                   messageId={msg.id}
                                 />
                               )}
-                              {msg.body}
+                              {msg.poll ? <ChatPollCard conversationId={selectedChat.id} message={msg} initialPoll={msg.poll} /> : msg.body}
                             </div>
                           </div>
                         </div>

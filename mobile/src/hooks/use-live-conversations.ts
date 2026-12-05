@@ -100,12 +100,19 @@ export function useLiveConversations(myId: string | undefined): void {
       }
     };
 
+    const onConversationsChanged = () => void queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
+    const onInvitationsChanged = () => void queryClient.invalidateQueries({ queryKey: queryKeys.invitations() });
+    const reconnect = () => { onConversationsChanged(); onInvitationsChanged(); };
+
     getBoardSocket()
       .then((connected) => {
         if (cancelled) return;
         socket = connected;
         connected.on('message:new', onMessage);
         connected.on('conversation:read', onRead);
+        connected.on('conversation:changed', onConversationsChanged);
+        connected.on('invitation:changed', onInvitationsChanged);
+        connected.on('connect', reconnect);
       })
       .catch(() => {
         // Not signed in / offline: the list still works with its fetch.
@@ -115,6 +122,9 @@ export function useLiveConversations(myId: string | undefined): void {
       cancelled = true;
       socket?.off('message:new', onMessage);
       socket?.off('conversation:read', onRead);
+      socket?.off('conversation:changed', onConversationsChanged);
+      socket?.off('invitation:changed', onInvitationsChanged);
+      socket?.off('connect', reconnect);
     };
   }, [queryClient, myId]);
 }

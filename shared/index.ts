@@ -580,6 +580,8 @@ export const UI_MESSAGES = {
     },
   },
 } as const;
+export * from './collaboration';
+
 export interface PlaceForecast {
   date: string;
   highC: number;

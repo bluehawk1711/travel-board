@@ -10,17 +10,21 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { MAX_GROUP_MEMBERS, UI_MESSAGES } from '@travel-board/shared';
 
 import { ChatAvatar } from '@/components/chat/chat-avatar';
 import { ChatState } from '@/components/chat/chat-state';
+import { TripMemberPicker } from '@/components/board/trip-pickers';
+import { TripError, TripField, tripStyles } from '@/components/board/workspace-controls';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
+import { Chip, PillButton } from '@/components/ui/pill-button';
 import { SearchField } from '@/components/ui/search-field';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -43,6 +47,9 @@ export function NewChatModal({
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [term, setTerm] = useState('');
+  const [mode, setMode] = useState<'direct' | 'group'>('direct');
+  const [groupName, setGroupName] = useState('');
+  const [selected, setSelected] = useState<SearchUser[]>([]);
   useEffect(() => {
     const timeout = setTimeout(() => setTerm(search.trim()), 300);
     return () => clearTimeout(timeout);
@@ -51,7 +58,7 @@ export function NewChatModal({
   const query = useQuery({
     queryKey: queryKeys.userSearch(term),
     queryFn: () => api.searchUsers(term),
-    enabled: term.length >= 2,
+    enabled: mode === 'direct' && term.length >= 2,
   });
   const recent = useMemo(() => {
     const people = new Map<string, SearchUser>();
@@ -69,16 +76,16 @@ export function NewChatModal({
     return [...people.values()];
   }, [conversations, myId]);
 
-  const create = useMutation({
-    mutationFn: api.createDirectConversation,
-    onSuccess: (conversation) => {
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.conversations(),
-      });
-      Keyboard.dismiss();
-      onClose();
-      router.push(`/chat/${conversation.id}`);
-    },
+  const open = (conversation: { id: string }) => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
+    Keyboard.dismiss();
+    onClose();
+    router.push(`/chat/${conversation.id}`);
+  };
+  const create = useMutation({ mutationFn: api.createDirectConversation, onSuccess: open });
+  const group = useMutation({
+    mutationFn: () => api.createGroupConversation(groupName.trim(), selected.map((person) => person.id)),
+    onSuccess: open,
   });
   const searching = search.trim().length > 0;
   const people = searching
@@ -109,6 +116,16 @@ export function NewChatModal({
               />
             }
           />
+          <View style={[styles.search, tripStyles.wrap]}>
+            <Chip label="Direct message" active={mode === 'direct'} disabled={group.isPending || create.isPending} onPress={() => setMode('direct')} />
+            <Chip label="Group chat" active={mode === 'group'} disabled={group.isPending || create.isPending} onPress={() => setMode('group')} />
+          </View>
+          {mode === 'group' ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.list, tripStyles.stack]}>
+            <TripField label="Group name (optional)" value={groupName} maxLength={100} onChangeText={setGroupName} />
+            <TripMemberPicker label="Find members" selected={selected} onChange={setSelected} limit={MAX_GROUP_MEMBERS - 1} />
+            <PillButton label="Create group" loading={group.isPending} disabled={!selected.length} onPress={() => group.mutate()} />
+            <TripError>{group.error?.message}</TripError>
+          </ScrollView> : <>
           <View style={styles.search}>
             <SearchField
               value={search}
@@ -202,6 +219,7 @@ export function NewChatModal({
               )
             }
           />
+          </>}
         </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>

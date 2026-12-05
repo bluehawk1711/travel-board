@@ -5,6 +5,7 @@ import type { App } from 'supertest/types';
 import { BoardsController } from '../src/boards/boards.controller';
 import { BoardsGateway } from '../src/boards/boards.gateway';
 import { BoardsService } from '../src/boards/boards.service';
+import { ChatGateway } from '../src/chat/chat.gateway';
 import type { AuthUser } from '../src/auth/auth.service';
 import type { BatchItemsDto } from '../src/boards/dto/batch-items.dto';
 import type { CreateBoardDto } from '../src/boards/dto/create-board.dto';
@@ -44,6 +45,7 @@ const mockBoardsService = {
 
 const mockBoardsGateway = {
   broadcastBoardChange: jest.fn(),
+  restrictBoardRoom: jest.fn(),
 };
 
 describe('Boards HTTP surface', () => {
@@ -56,6 +58,13 @@ describe('Boards HTTP surface', () => {
       providers: [
         { provide: BoardsService, useValue: mockBoardsService },
         { provide: BoardsGateway, useValue: mockBoardsGateway },
+        {
+          provide: ChatGateway,
+          useValue: {
+            broadcastConversationsChanged: jest.fn(),
+            broadcastInvitationsChanged: jest.fn(),
+          },
+        },
       ],
     })) as INestApplication<App>;
 

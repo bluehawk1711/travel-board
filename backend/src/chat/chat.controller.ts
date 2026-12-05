@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   ParseIntPipe,
   Post,
+  Put,
   Query,
   StreamableFile,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ import { CreateConversationDto } from './dto/create-conversation.dto';
 import { SendMessageDto } from './dto/send-message.dto';
 import { MarkReadDto } from './dto/mark-read.dto';
 import { ListMessagesQueryDto } from './dto/list-messages-query.dto';
+import { CreateChatPollDto, VoteChatPollDto } from './dto/chat-poll.dto';
 
 @ApiTags('chat')
 @ApiBearerAuth('bearer')
@@ -40,7 +42,7 @@ export class ChatController {
 
   /** Create a DIRECT or GROUP conversation. */
   @Post('conversations')
-  createConversation(
+  async createConversation(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateConversationDto,
   ) {
@@ -50,7 +52,12 @@ export class ChatController {
       }
       return this.chatService.getOrCreateDirect(user.id, dto.userId);
     }
-    return this.chatService.createGroup(user.id, dto);
+    const group = await this.chatService.createGroup(user.id, dto);
+    this.chatGateway.broadcastConversationsChanged(
+      group.members.map((member) => member.userId),
+      group.id,
+    );
+    return group;
   }
 
   @Get('conversations/:conversationId')
@@ -91,6 +98,47 @@ export class ChatController {
     );
     this.chatGateway.broadcastMessage(message, recipients);
     return message;
+  }
+
+  @Post('conversations/:conversationId/polls')
+  async createPoll(
+    @CurrentUser() user: AuthUser,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+    @Body() dto: CreateChatPollDto,
+  ) {
+    const { message, recipients } = await this.chatService.createPoll(
+      user.id,
+      conversationId,
+      dto,
+    );
+    this.chatGateway.broadcastMessage(message, recipients);
+    return message;
+  }
+
+  @Get('conversations/:conversationId/polls/:messageId')
+  getPoll(
+    @CurrentUser() user: AuthUser,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+    @Param('messageId', ParseIntPipe) messageId: number,
+  ) {
+    return this.chatService.getPoll(user.id, conversationId, messageId);
+  }
+
+  @Put('conversations/:conversationId/polls/:messageId/vote')
+  async vote(
+    @CurrentUser() user: AuthUser,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+    @Param('messageId', ParseIntPipe) messageId: number,
+    @Body() dto: VoteChatPollDto,
+  ) {
+    const poll = await this.chatService.vote(
+      user.id,
+      conversationId,
+      messageId,
+      dto.option,
+    );
+    await this.chatGateway.broadcastPollChanged(conversationId, messageId);
+    return poll;
   }
 
   @Post('conversations/:conversationId/images')

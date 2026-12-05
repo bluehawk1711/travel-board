@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Check, UserPlus, X } from "lucide-react";
 import { MAX_TRIP_MEMBERS } from "@travel-board/shared";
 import { Button } from "@/components/ui/button";
@@ -9,12 +9,19 @@ import { Label } from "@/components/ui/label";
 import { useMe, useUserSearch } from "@/lib/queries";
 import type { SearchUser } from "@/lib/types";
 
-export function TripMemberPicker({ selected, onChange }: { selected: SearchUser[]; onChange: (users: SearchUser[]) => void }) {
+export function TripMemberPicker({ selected, onChange, exclude, label = "Travel buddies", limit = MAX_TRIP_MEMBERS }: {
+  selected: SearchUser[];
+  onChange: (users: SearchUser[]) => void;
+  exclude?: ReadonlySet<string>;
+  label?: string;
+  limit?: number;
+}) {
+  const id = useId();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const me = useMe();
   const results = useUserSearch(query);
-  const people = results.data?.users.filter((user) => user.id !== me.data?.id) ?? [];
+  const people = results.data?.users.filter((user) => user.id !== me.data?.id && !exclude?.has(user.id)) ?? [];
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(search.trim()), 250);
     return () => window.clearTimeout(timer);
@@ -22,8 +29,8 @@ export function TripMemberPicker({ selected, onChange }: { selected: SearchUser[
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="trip-member-search"><UserPlus className="size-4" aria-hidden /> Travel buddies</Label>
-      <Input id="trip-member-search" type="search" placeholder="Search travelers by name or email" value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} />
+      <Label htmlFor={id}><UserPlus className="size-4" aria-hidden /> {label}</Label>
+      <Input id={id} type="search" placeholder="Search travelers by name or email" value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} />
       {selected.length ? (
         <div className="flex flex-wrap gap-1.5" aria-label="Selected travelers">
           {selected.map((user) => (
@@ -41,7 +48,7 @@ export function TripMemberPicker({ selected, onChange }: { selected: SearchUser[
           {people.map((person) => {
             const added = selected.some((user) => user.id === person.id);
             return (
-              <Button type="button" variant="ghost" size="sm" key={person.id} className="w-full justify-start" aria-pressed={added} disabled={!added && selected.length >= MAX_TRIP_MEMBERS} onClick={() => onChange(added ? selected.filter((user) => user.id !== person.id) : [...selected, person])}>
+              <Button type="button" variant="ghost" size="sm" key={person.id} className="w-full justify-start" aria-pressed={added} disabled={!added && selected.length >= limit} onClick={() => onChange(added ? selected.filter((user) => user.id !== person.id) : [...selected, person])}>
                 {added ? <Check aria-hidden /> : <UserPlus aria-hidden />}
                 {person.name}
               </Button>

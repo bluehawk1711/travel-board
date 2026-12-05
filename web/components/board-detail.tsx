@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, Copy, ListOrdered, Lock, Map, MoreHorizontal, Pencil, Trash2, Users, WalletCards } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, Copy, ListOrdered, Lock, Map, MoreHorizontal, Pencil, Trash2, Users, WalletCards } from "lucide-react";
 import { Bookmark, Heart, LayoutGrid, MapPin, MessageSquare as MessagesSquare, Plus, Share2 } from "@/components/ui/brand-icons";
-import { insertVisit, isDestination, tripStatus, visitingOrder, type VisitPlacement } from "@travel-board/shared";
+import { BOARD_READ_ONLY, canEditBoard, insertVisit, isDestination, tripStatus, visitingOrder, type VisitPlacement } from "@travel-board/shared";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { useWorkspaceTheme } from "@/hooks/use-workspace-theme";
-import { ApiError, copyBoard, deleteBoard, fetchBoard, fetchBoardMembers, toggleBoardLike, toggleBoardSave } from "@/lib/api";
+import { ApiError, collaborationApi, copyBoard, deleteBoard, fetchBoard, fetchBoardMembers, toggleBoardLike, toggleBoardSave } from "@/lib/api";
 import { applyBoardChange, itemMetadata, type BoardChangeEvent, type BoardDetail, type BoardItem, type BoardSection } from "@/lib/board-types";
 import { moveBoardItem, updateBoard, updateCanvasPositions, type CanvasPositionPatch, type CreateBoardPayload } from "@/lib/boards";
 import type { CatalogPlace } from "@/lib/catalog";
@@ -50,7 +50,7 @@ type Workspace = (typeof workspaces)[number]["id"];
 type Panel =
   | { name: "add"; dayId: string | null; place?: CatalogPlace }
   | { name: "visit"; itemId: string }
-  | { name: "day" | "share" | "details" | "chat" | "members" };
+  | { name: "day" | "share" | "details" | "chat" | "members" | "complete" };
 
 function previewMove(board: BoardDetail, item: BoardItem, placement: VisitPlacement): BoardDetail {
   const initial = board.sections;
@@ -94,7 +94,8 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
   const key = useMemo(() => queryKeys.board(initialBoard.id), [initialBoard.id]);
   const { data: board, error: boardError } = useQuery({ queryKey: key, queryFn: () => fetchBoard(initialBoard.id), initialData: initialBoard, retry: false });
   const tab = workspaces.find((workspace) => workspace.id === params.get("tab"))?.id ?? "board";
-  const editable = board.role === "OWNER" || board.role === "EDITOR";
+  const editable = canEditBoard(board);
+  const admin = board.role === "OWNER";
   const [panel, setPanel] = useState<Panel>();
   const [selectedVisitId, setSelectedVisitId] = useState<string>();
   const [heroPassed, setHeroPassed] = useState(false);
@@ -229,9 +230,15 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
     setDeleted(true);
     void client.invalidateQueries({ queryKey: queryKeys.myBoards });
   } });
+  const completion = useMutation({ mutationFn: () => collaborationApi.completeBoard(board.id), onSuccess: ({ completedAt }) => {
+    client.setQueryData<BoardDetail>(key, (current) => current && { ...current, completedAt });
+    setPanel(undefined);
+    void refresh();
+    void client.invalidateQueries({ queryKey: queryKeys.myBoards });
+  } });
   const signIn = () => router.push("/login?next=" + encodeURIComponent("/boards/" + board.id));
   const protectedAction = (action: () => void) => { if (signedIn) action(); else signIn(); };
-  const status = board.archivedAt ? "Archived" : tripStatus(board.startDate, board.endDate);
+  const status = board.completedAt ? "Completed" : board.archivedAt ? "Archived" : tripStatus(board.startDate, board.endDate);
   const dateLabel = [formatWorkspaceDate(board.startDate, { month: "short", day: "numeric" }),
     board.endDate !== board.startDate ? formatWorkspaceDate(board.endDate, { month: "short", day: "numeric", year: "numeric" }) : null].filter(Boolean).join(" – ");
   const urlPath = "/boards/" + board.id;
@@ -257,13 +264,18 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
               {editable && <DropdownMenuItem onSelect={() => { details.reset(); setPanel({ name: "details" }); }}><Pencil /> Edit trip</DropdownMenuItem>}
               {board.role && <DropdownMenuItem onSelect={() => setPanel({ name: "members" })}><Users /> Travelers</DropdownMenuItem>}
               <DropdownMenuItem onSelect={() => protectedAction(() => duplicate.mutate())}><Copy /> Duplicate trip</DropdownMenuItem>
-              {board.role === "OWNER" && <DropdownMenuItem onSelect={() => {
+              {admin && !board.completedAt && <DropdownMenuItem onSelect={() => { completion.reset(); setPanel({ name: "complete" }); }}><CheckCircle2 /> Complete trip</DropdownMenuItem>}
+              {admin && <DropdownMenuItem onSelect={() => {
                 if (window.confirm("Delete this trip and its contents?")) removal.mutate();
               }}><Trash2 /> Delete trip</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
+      {board.completedAt && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/50 px-4 py-2.5">
+        <p className="flex items-center gap-2 text-sm"><Lock aria-hidden className="size-4 shrink-0" />{BOARD_READ_ONLY}</p>
+        <Button size="sm" variant="outline" disabled={duplicate.isPending} onClick={() => protectedAction(() => duplicate.mutate())}><Copy /> Duplicate trip</Button>
+      </div>}
       {(social.error || duplicate.error || removal.error || boardError) && <p role="alert" className="mb-3 text-sm text-destructive">{(social.error || duplicate.error || removal.error || boardError)?.message}</p>}
       <header ref={hero} className="relative isolate flex min-h-[242px] items-end overflow-hidden rounded-3xl bg-[#1a3a2c] p-4 text-white sm:min-h-[320px] sm:p-7 xl:min-h-[356px]">
         <WorkspacePhoto src={board.coverImageUrl ?? "/board-cover.webp"} sizes="(max-width: 768px) 100vw, 96vw" eager />
@@ -337,9 +349,21 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
         onClose={() => setPanel(undefined)} onSaved={onSaved} onMap={() => { setFocused(currentItem.id); setMapOrigin(currentItem.id); chooseTab("map"); setPanel(undefined); }} />}
       {panel?.name === "details" && editable && <Sheet open onOpenChange={(open) => { if (!open && !details.isPending) setPanel(undefined); }}>
         <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-5xl">
-          <SheetHeader><SheetTitle>Edit trip</SheetTitle><SheetDescription>Update dates, cover, and visibility.</SheetDescription></SheetHeader>
+          <SheetHeader><SheetTitle>Edit trip</SheetTitle><SheetDescription>Update the trip details and dates.</SheetDescription></SheetHeader>
           <div className="px-4 pb-5"><BoardDetailsForm initial={board} pending={details.isPending} error={details.error?.message}
             onSubmit={(values) => details.mutate(values)} onCancel={() => setPanel(undefined)} /></div>
+        </SheetContent>
+      </Sheet>}
+      {panel?.name === "complete" && admin && !board.completedAt && <Sheet open onOpenChange={(open) => { if (!open && !completion.isPending) setPanel(undefined); }}>
+        <SheetContent className="w-full sm:max-w-md">
+          <SheetHeader><SheetTitle>Complete this trip?</SheetTitle><SheetDescription>The board, itinerary and budget will become read-only. Travelers can keep chatting or duplicate the board to continue planning.</SheetDescription></SheetHeader>
+          <div className="space-y-3 px-4">
+            {completion.error && <p role="alert" className="text-sm text-destructive">{completion.error.message}</p>}
+            <div className="flex gap-2">
+              <Button variant="outline" disabled={completion.isPending} onClick={() => setPanel(undefined)}>Cancel</Button>
+              <Button disabled={completion.isPending} onClick={() => completion.mutate()}>{completion.isPending ? "Completing…" : "Complete trip"}</Button>
+            </div>
+          </div>
         </SheetContent>
       </Sheet>}
       {panel?.name === "share" && <Sheet open onOpenChange={(open) => { if (!open) setPanel(undefined); }}>
@@ -360,7 +384,7 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
           <BoardChat board={board} onClose={() => setPanel(undefined)} />
         </SheetContent>
       </Sheet>}
-      {board.role && <BoardMembers boardId={board.id} isOwner={board.role === "OWNER"} open={panel?.name === "members"} onOpenChange={(open) => setPanel(open ? { name: "members" } : undefined)} />}
+      {board.role && <BoardMembers boardId={board.id} creatorId={board.owner.id} viewerId={profile?.id} canManage={admin && editable} open={panel?.name === "members"} onOpenChange={(open) => setPanel(open ? { name: "members" } : undefined)} />}
     </main>
   );
 }

@@ -44,8 +44,34 @@ describe('BoardsService', () => {
     toggleSave: jest.fn(),
   };
 
+  function withinBoardTransaction(
+    board: { id: string; ownerId: string; completedAt?: Date } | null,
+    overrides: Partial<typeof mockDb> = {},
+  ) {
+    const tx = {
+      ...mockDb,
+      ...overrides,
+      select: jest
+        .fn()
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              for: jest.fn().mockResolvedValue(board ? [board] : []),
+            }),
+          }),
+        })
+        .mockImplementation(overrides.select ?? mockDb.select),
+    };
+    mockDb.transaction.mockImplementation(
+      (callback: (tx: typeof mockDb) => Promise<unknown>) => callback(tx),
+    );
+    return tx;
+  }
+
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockDb.select.mockReset();
+    mockDb.transaction.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -141,7 +167,7 @@ describe('BoardsService', () => {
 
   describe('remove', () => {
     it('should throw NotFoundException for non-existent board', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue(null);
+      withinBoardTransaction(null);
 
       await expect(
         service.remove('nonexistent', {
@@ -155,7 +181,7 @@ describe('BoardsService', () => {
     });
 
     it('should throw ForbiddenException for non-owner member', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'owner-1',
       });
@@ -176,7 +202,7 @@ describe('BoardsService', () => {
     });
 
     it('should throw NotFoundException for non-member (board stays hidden)', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'owner-1',
       });
@@ -448,7 +474,7 @@ describe('BoardsService', () => {
     };
 
     it('rejects a section from another board', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'owner-1',
       });
@@ -463,7 +489,7 @@ describe('BoardsService', () => {
     });
 
     it('rejects an empty frame body', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'owner-1',
       });
@@ -478,7 +504,7 @@ describe('BoardsService', () => {
     });
 
     it('stores the frame geometry', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'owner-1',
       });
@@ -544,43 +570,29 @@ describe('BoardsService', () => {
       }),
     });
 
-    /** Transaction stub: current rows + a chainable update. */
-    const makeBatchTx = (current: { id: string; sectionId: string }[]) => {
-      const update = jest.fn().mockImplementation(() => ({
-        set: jest.fn().mockReturnValue({
-          where: jest.fn().mockResolvedValue(undefined),
-        }),
-      }));
-      const txSelect = jest.fn().mockReturnValue({
-        from: jest.fn().mockReturnValue({
-          where: jest.fn().mockReturnValue({
-            orderBy: jest.fn().mockResolvedValue(current),
-          }),
-        }),
-      });
-      return { update, select: txSelect };
-    };
-
     it('moves several stops into one day in a single transaction', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
-        id: 'board-1',
-        ownerId: 'owner-1',
-      });
-      mockDb.select
-        .mockReturnValueOnce(
-          mockSelectRows([
-            { id: 'item-1', sectionId: 'sec-1' },
-            { id: 'item-2', sectionId: 'sec-1' },
-          ]),
-        )
-        .mockReturnValueOnce(mockSelectRows([{ id: 'sec-2' }]));
-
-      const tx = makeBatchTx([
+      const items = [
         { id: 'item-1', sectionId: 'sec-1' },
         { id: 'item-2', sectionId: 'sec-1' },
-      ]);
-      mockDb.transaction.mockImplementation(
-        (cb: (t: typeof tx) => Promise<unknown>) => cb(tx),
+      ];
+      mockDb.select
+        .mockReturnValueOnce(mockSelectRows(items))
+        .mockReturnValueOnce(mockSelectRows([{ id: 'sec-2' }]))
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              orderBy: jest.fn().mockResolvedValue(items),
+            }),
+          }),
+        });
+      const update = jest.fn().mockReturnValue({
+        set: jest
+          .fn()
+          .mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+      });
+      const tx = withinBoardTransaction(
+        { id: 'board-1', ownerId: owner.id },
+        { update },
       );
 
       const result = await service.batchMoveItems('board-1', owner, {
@@ -597,7 +609,7 @@ describe('BoardsService', () => {
     });
 
     it('rejects a viewer (permissions live in the service layer)', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'owner-1',
       });
@@ -611,11 +623,11 @@ describe('BoardsService', () => {
           moves: [{ itemId: 'item-1', sectionId: 'sec-2' }],
         }),
       ).rejects.toThrow(ForbiddenException);
-      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(mockDb.update).not.toHaveBeenCalled();
     });
 
     it('rejects a stop that belongs to another board', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'owner-1',
       });
@@ -632,11 +644,11 @@ describe('BoardsService', () => {
           ],
         }),
       ).rejects.toThrow(BadRequestException);
-      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(mockDb.update).not.toHaveBeenCalled();
     });
 
     it('rejects a batch without any move or copy', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'owner-1',
       });
@@ -674,15 +686,15 @@ describe('BoardsService', () => {
         startTime: null,
         metadata: null,
       });
-      // Calls: source board (role), source board (visibility), target board (role).
+      // Resolve the source before locking the destination.
       mockDb.query.boards.findFirst
         .mockResolvedValueOnce({ id: 'source-board', ownerId: 'someone-else' })
         .mockResolvedValueOnce({
           id: 'source-board',
           ownerId: 'someone-else',
           visibility: 'PUBLIC',
-        })
-        .mockResolvedValueOnce({ id: 'board-1', ownerId: 'owner-1' });
+        });
+      withinBoardTransaction({ id: 'board-1', ownerId: owner.id });
       mockDb.query.boardMembers.findFirst.mockResolvedValue(null);
       mockDb.query.boardSections.findFirst.mockResolvedValue({
         id: 'sec-1',
@@ -722,8 +734,8 @@ describe('BoardsService', () => {
           id: 'source-board',
           ownerId: 'someone-else',
           visibility: 'PUBLIC',
-        })
-        .mockResolvedValueOnce({ id: 'board-1', ownerId: 'someone-else' });
+        });
+      withinBoardTransaction({ id: 'board-1', ownerId: 'someone-else' });
       // Source: not a member. Destination: viewer.
       mockDb.query.boardMembers.findFirst
         .mockResolvedValueOnce(null)
@@ -753,10 +765,6 @@ describe('BoardsService', () => {
     };
 
     it('copies the day and its stops right after the source', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
-        id: 'board-1',
-        ownerId: 'owner-1',
-      });
       mockDb.query.boardSections.findFirst.mockResolvedValue({
         id: 'sec-1',
         boardId: 'board-1',
@@ -790,15 +798,15 @@ describe('BoardsService', () => {
           ]),
       });
       const insertItems = jest.fn().mockReturnValue(undefined);
-      const tx = {
-        update,
-        insert: jest
-          .fn()
-          .mockReturnValueOnce({ values: insertSection })
-          .mockReturnValueOnce({ values: insertItems }),
-      };
-      mockDb.transaction.mockImplementation(
-        (cb: (t: typeof tx) => Promise<unknown>) => cb(tx),
+      const tx = withinBoardTransaction(
+        { id: 'board-1', ownerId: owner.id },
+        {
+          update,
+          insert: jest
+            .fn()
+            .mockReturnValueOnce({ values: insertSection })
+            .mockReturnValueOnce({ values: insertItems }),
+        },
       );
 
       const result = await service.duplicateSection('board-1', 'sec-1', owner);
@@ -815,7 +823,7 @@ describe('BoardsService', () => {
     });
 
     it('rejects a viewer (permissions live in the service layer)', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'someone-else',
       });
@@ -827,11 +835,11 @@ describe('BoardsService', () => {
       await expect(
         service.duplicateSection('board-1', 'sec-1', viewer),
       ).rejects.toThrow(ForbiddenException);
-      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(mockDb.insert).not.toHaveBeenCalled();
     });
 
     it('rejects a day from another board', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
+      withinBoardTransaction({
         id: 'board-1',
         ownerId: 'owner-1',
       });
@@ -845,7 +853,7 @@ describe('BoardsService', () => {
       await expect(
         service.duplicateSection('board-1', 'sec-1', owner),
       ).rejects.toThrow(BadRequestException);
-      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(mockDb.insert).not.toHaveBeenCalled();
     });
   });
 
@@ -908,23 +916,14 @@ describe('BoardsService', () => {
           ]),
       });
       const insertItems = jest.fn().mockReturnValue(undefined);
-      const tx = {
-        select: jest.fn().mockReturnValue({
-          from: jest.fn().mockReturnValue({
-            where: jest.fn().mockReturnValue({
-              orderBy: jest.fn().mockReturnValue({
-                limit: jest.fn().mockResolvedValue([{ position: 2 }]),
-              }),
-            }),
-          }),
-        }),
-        insert: jest
-          .fn()
-          .mockReturnValueOnce({ values: insertSection })
-          .mockReturnValueOnce({ values: insertItems }),
-      };
-      mockDb.transaction.mockImplementation(
-        (cb: (t: typeof tx) => Promise<unknown>) => cb(tx),
+      withinBoardTransaction(
+        { id: 'board-2', ownerId: owner.id },
+        {
+          insert: jest
+            .fn()
+            .mockReturnValueOnce({ values: insertSection })
+            .mockReturnValueOnce({ values: insertItems }),
+        },
       );
 
       const result = await service.copySectionToBoard(
@@ -961,8 +960,8 @@ describe('BoardsService', () => {
           id: 'board-1',
           ownerId: 'someone-else',
           visibility: 'PUBLIC',
-        })
-        .mockResolvedValueOnce({ id: 'board-2', ownerId: 'someone-else' });
+        });
+      withinBoardTransaction({ id: 'board-2', ownerId: 'someone-else' });
       mockDb.query.boardMembers.findFirst
         .mockResolvedValueOnce(null)
         .mockResolvedValue({ userId: 'viewer', role: 'VIEWER' });
@@ -972,7 +971,7 @@ describe('BoardsService', () => {
           boardId: 'board-2',
         }),
       ).rejects.toThrow(ForbiddenException);
-      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(mockDb.insert).not.toHaveBeenCalled();
     });
 
     it('rejects a day from another board', async () => {

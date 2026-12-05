@@ -14,6 +14,7 @@
 - [ ] Authorized OSRM profiles verified for measured routes. Schematic map fallback verified separately.
 - [ ] Discovery, search, likes, saving, save-to-day, public sharing and private data authorization verified.
 - [ ] Invitations, roles, two browsers, realtime edits and reconnect verified.
+- [ ] Migration 0022, automatic trip rooms, recipient-confirmed invitations, Admin completion, private duplication and group polls verified in staging.
 - [ ] Direct, group and board messaging with persistent storage, receipts and membership checks.
 - [ ] Essential admin CRUD, cache invalidation, moderation, media and audit logging verified.
 - [ ] Browser, accessibility, responsiveness, deployment and privacy/terms review complete.
