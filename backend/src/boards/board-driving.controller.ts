@@ -9,6 +9,8 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { TRAVEL_MODES } from '../../../shared/trip-itinerary';
+import type { TravelMode } from '../../../shared/trip-itinerary';
 import type { AuthUser } from '../auth/auth.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
@@ -26,6 +28,12 @@ class DrivePlacesQuery {
   q?: string;
 }
 
+class DriveQuery {
+  @IsOptional()
+  @IsIn(TRAVEL_MODES)
+  mode?: TravelMode;
+}
+
 @Controller('boards/:id/sections/:dayId/drive')
 export class BoardDrivingController {
   constructor(
@@ -40,9 +48,10 @@ export class BoardDrivingController {
   drive(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('dayId', ParseUUIDPipe) dayId: string,
+    @Query() query: DriveQuery,
     @CurrentUser() viewer?: AuthUser,
   ) {
-    return this.driving.forDay(id, dayId, viewer);
+    return this.driving.forDay(id, dayId, viewer, query.mode);
   }
 
   @Get('places')

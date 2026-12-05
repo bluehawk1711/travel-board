@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { isLocalCatalogPhoto } from "@/lib/catalog";
 import type { FeedItem } from "@/lib/types";
 
 /** Varied cover heights give the masonry grid its Pinterest-style rhythm. */
@@ -27,6 +28,7 @@ export function BoardCard({ board, index }: { board: FeedItem; index: number }) 
     <Image
       src={board.coverImageUrl ?? "/board-cover.webp"}
       alt={board.coverImageUrl ? board.title : ""}
+      unoptimized={Boolean(board.coverImageUrl && isLocalCatalogPhoto(board.coverImageUrl))}
       fill
       sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
       className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"

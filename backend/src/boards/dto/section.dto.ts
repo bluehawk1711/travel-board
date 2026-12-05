@@ -74,6 +74,16 @@ export class UpdateSectionDto extends SectionFrameDto {
   @IsString()
   @Matches(/^#[0-9a-fA-F]{6}$|^$/)
   color?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(3000)
+  notes?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  accommodation?: string | null;
 }
 
 /**

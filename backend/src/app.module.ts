@@ -28,6 +28,7 @@ import { RedisModule } from './common/redis/redis.module';
 import { REDIS_CLIENT } from './common/redis/redis.constants';
 import { UpstashKeyvStore } from './common/cache/upstash-keyv.store';
 import { ThrottlerStorageUpstash } from './common/cache/redis.throttler-storage';
+import { logRequestPath } from './common/log-request-path';
 
 /** L1 in-memory tier: short TTL + LRU bound so memory stays small. */
 const CACHE_L1_TTL_MS = 60_000;
@@ -47,10 +48,17 @@ const CACHE_L1_LRU_SIZE = 5_000;
       useFactory: (config: ConfigService) => ({
         pinoHttp: {
           level: config.get<string>('LOG_LEVEL', 'info'),
+          serializers: {
+            req: (request: { url?: string }) => ({
+              ...request,
+              url: request.url ? logRequestPath(request.url) : request.url,
+            }),
+          },
           redact: {
             paths: [
               'req.headers.authorization',
               'req.headers.cookie',
+              'req.params.token',
               'res.headers["set-cookie"]',
             ],
             remove: true,

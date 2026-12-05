@@ -14,6 +14,10 @@ Wikimedia image rights are recorded per file. The importer retains source URLs, 
 
 The web map uses MapLibre GL JS under BSD-3-Clause. Keep its package notices and display the tile attribution for OpenFreeMap, OpenMapTiles and OpenStreetMap contributors. [MapLibre](https://maplibre.org/maplibre-gl-js/docs/), [OpenFreeMap quick start](https://openfreemap.org/quick_start/).
 
+The spatial web canvas uses `@xyflow/react` 13.0.3 under the MIT license, copyright 2019–2025 webkid GmbH. Keep the license shipped with the library. [React Flow license](https://github.com/xyflow/xyflow/blob/main/LICENSE)
+
+The native itinerary PDF uses `expo-print` 57.0.2 under the MIT license, copyright 2015–present 650 Industries, Inc. (aka Expo). Keep the license shipped with the Expo package. [Expo Print source and license](https://github.com/expo/expo/tree/9e5319c0f821a27b7924841903abae50e2b41790/packages/expo-print)
+
 ## TravelPlanner
 
 The following notice accompanies the adapted save-to-board flow.

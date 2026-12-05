@@ -1,5 +1,5 @@
 /** Mirrors backend `BoardsService.findOne` response + gateway event shapes. */
-import type { BoardPlaceMetadata, JournalMetadata, TripCoverCredit } from '@travel-board/shared';
+import type { BoardPlaceMetadata, JournalMetadata, TripCoverCredit, VisitDetails } from '@travel-board/shared';
 
 export interface BoardOwner {
   id: string;
@@ -95,6 +95,7 @@ export interface BoardItem {
   date: string | null;
   /** Trip-local 'HH:MM' start time shown on the timeline. */
   startTime: string | null;
+  visit?: VisitDetails | null;
   /** Structured payload for RESERVATION / EXPENSE / CHECKLIST blocks. */
   metadata: ItemMetadata | null;
   /** Canvas (FREEFORM) world position — null until the stop is placed. */
@@ -120,7 +121,8 @@ export interface ItemWritePayload {
   placeId?: string;
   placeCategory?: string;
   date?: string;
-  startTime?: string;
+  startTime?: string | null;
+  visit?: VisitDetails | null;
   position?: number;
   lat?: number;
   lng?: number;
@@ -136,8 +138,10 @@ export interface ItemWritePayload {
 /** One node in a `PATCH /boards/:id/canvas/nodes` batch. */
 export interface CanvasNodePatch {
   id: string;
-  x?: number;
-  y?: number;
+  x?: number | null;
+  y?: number | null;
+  expectedX?: number | null;
+  expectedY?: number | null;
   w?: number;
   h?: number;
   rotation?: number;
@@ -160,6 +164,9 @@ export interface BoardSection {
   boardId: string;
   title: string;
   position: number;
+  isUnscheduled?: boolean;
+  notes?: string | null;
+  accommodation?: string | null;
   /** Optional `#RRGGBB` day tint. */
   color: string | null;
   /** Day frame on the canvas — null until the frame is placed. */
@@ -217,6 +224,8 @@ export type BoardChangeType =
   | 'item:updated'
   | 'item:moved'
   | 'items:moved'
+  | 'itinerary:changed'
+  | 'budget:changed'
   | 'item:removed'
   | 'items:removed'
   | 'items:reordered'
@@ -233,7 +242,7 @@ export interface BoardChangeEvent {
   sectionId?: string;
   item?: BoardItem;
   /** Every row a `canvas:nodes` batch touched. */
-  items?: BoardItem[];
+  items?: Pick<BoardItem, 'id' | 'canvasX' | 'canvasY' | 'canvasW' | 'canvasH' | 'rotation' | 'zIndex'>[];
   /** Destination section for `item:moved`. */
   toSectionId?: string;
   itemId?: string;
@@ -328,7 +337,10 @@ export function applyBoardChange(
         ...board,
         sections: board.sections.map((s) => ({
           ...s,
-          items: s.items.map((i) => byId.get(i.id) ?? i),
+          items: s.items.map((i) => {
+            const geometry = byId.get(i.id);
+            return geometry ? { ...i, ...geometry } : i;
+          }),
         })),
       };
     }

@@ -36,6 +36,29 @@ export const MESSAGES = {
     PASSWORD_RESET_SUCCESS: 'Password has been reset successfully',
   },
   BOARDS: {
+    WORKSPACE_CONFLICT:
+      'This trip changed while you were editing. Reload the latest version and try again.',
+    CANVAS_CONFLICT:
+      'A collaborator moved a card. The latest layout has been restored.',
+    EMPTY_CANVAS_PATCH:
+      'Provide at least one position or size change per card.',
+    UNSCHEDULED_SECTION:
+      'Move the items into a trip day to clear this section.',
+    UNSCHEDULED_TITLE: 'Unscheduled',
+    TOO_MANY_TRIP_DAYS: 'A trip can contain up to 60 days.',
+    INVALID_DAILY_HOURS: 'The daily end time must be after the start time.',
+    ITINERARY_ENTRY_NOT_FOUND: 'This itinerary entry no longer exists.',
+    ITINERARY_SHARE_PRIVATE:
+      'Make the trip public before publishing an itinerary link.',
+    ITINERARY_SHARE_NOT_FOUND: 'This itinerary link is unavailable.',
+    INVALID_EXPENSE_RATE:
+      'Provide a positive exchange rate or use the budget currency.',
+    INVALID_EXPENSE_SPLIT:
+      'The split amounts must add up to the expense and include only travelers on this board.',
+    EXPENSE_NOT_FOUND: 'This expense no longer exists.',
+    BUDGET_CURRENCY_LOCKED:
+      'Choose the base currency before recording expenses.',
+    TOO_MANY_EXPENSES: 'This trip has reached its expense limit.',
     NOT_FOUND: 'Board not found',
     SECTION_NOT_FOUND: 'Section not found',
     ITEM_NOT_FOUND: 'Item not found',

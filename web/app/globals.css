@@ -1,11 +1,5 @@
 @import "tailwindcss";
 
-/*
- * Light-only for now (per product decision): dark: utilities are pinned to a
- * `.dark` ancestor class that is never rendered, so they stay inert until a
- * theme toggle ships. This also stops the OS-level `prefers-color-scheme`
- * from flipping tokens and mixing dark backgrounds with light cards.
- */
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
@@ -15,6 +9,10 @@
   --popover: var(--surface);
   --popover-foreground: var(--foreground);
   --brand-deep: #8c4a32;
+}
+
+:root.dark {
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -73,10 +71,6 @@
   --color-zinc-950: var(--foreground);
 }
 
-/* Dark token block removed on purpose — the app is light-only until a theme
- * toggle ships (see the @custom-variant note above). Reintroduce it together
- * with a `.dark` class toggle on <html>, not a media query. */
-
 body {
   background: var(--background);
   color: var(--foreground);
@@ -98,4 +92,13 @@ body {
     var(--primary-dark) 55%,
     var(--brand-deep) 100%
   );
+}
+body:has([data-canvas-expanded="true"]) [data-site-header] {
+  visibility: hidden;
+}
+
+@layer base {
+  [data-travel-workspace] * {
+    border-color: var(--border);
+  }
 }

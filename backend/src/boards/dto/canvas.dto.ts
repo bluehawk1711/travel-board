@@ -2,9 +2,11 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsUUID,
   Max,
@@ -24,13 +26,21 @@ export class CanvasNodePatchDto {
   @IsNumber()
   @Min(-50_000)
   @Max(50_000)
-  x?: number;
+  x?: number | null;
 
   @IsOptional()
   @IsNumber()
   @Min(-50_000)
   @Max(50_000)
-  y?: number;
+  y?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  expectedX?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  expectedY?: number | null;
 
   @IsOptional()
   @IsNumber()
@@ -58,7 +68,7 @@ export class CanvasNodePatchDto {
 }
 
 /**
- * Batch geometry write for one canvas gesture (EDITOR_V2_PLAN.md §3.2).
+ * Batch geometry write for one canvas gesture.
  *
  * A gesture end commits every node it touched in a single request so a
  * multi-select drag (or an undo of one) costs one round-trip and broadcasts one
@@ -68,6 +78,8 @@ export class UpdateCanvasNodesDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
+  @ArrayUnique((node: CanvasNodePatchDto | null) => node?.id)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => CanvasNodePatchDto)
   nodes!: CanvasNodePatchDto[];

@@ -1,5 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   OnGatewayDisconnect,
@@ -7,15 +6,11 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import type { Redis } from '@upstash/redis';
 import type { Server, Socket } from 'socket.io';
-import { REDIS_CLIENT } from '../common/redis/redis.constants';
 import { createJwtSocketAuth, SocketData } from '../common/ws/jwt-socket-auth';
 import type { BoardItem, BoardSection } from '../db/schema';
 import { BoardsService } from './boards.service';
 import { AuthService } from '../auth/auth.service';
-
-const activeKey = (boardId: string): string => `board:${boardId}:active`;
 
 /** Minimum gap between two cursor broadcasts from the same user (ms). */
 const CURSOR_THROTTLE_MS = 50;
@@ -34,6 +29,8 @@ export type BoardChangeType =
   | 'items:removed'
   | 'items:reordered'
   | 'sections:reordered'
+  | 'itinerary:changed'
+  | 'budget:changed'
   | 'canvas:nodes';
 
 /**
@@ -77,8 +74,7 @@ export interface ReactionChangedPayload {
  * Realtime co-editing gateway (plan.md §4.5). Shares the Socket.IO server with
  * ChatGateway; both run the same JWT handshake middleware. Rooms:
  *   board:{boardId} — receives `board:change` broadcasts + presence updates.
- * Presence: `board:{id}:active` Redis set (SADD on join, SREM on leave /
- * disconnect), broadcast as `board:presence` so collaborators see who's there.
+ * Presence reflects current Socket.IO room membership and never delays joining.
  *
  * Writes happen through the REST endpoints (validated DTOs, permission checks
  * in the service layer) — the gateway is the notification layer, mirroring the
@@ -100,8 +96,6 @@ export class BoardsGateway implements OnGatewayDisconnect {
   constructor(
     private readonly boardsService: BoardsService,
     private readonly jwtService: JwtService,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    private readonly configService: ConfigService,
     private readonly authService: AuthService,
   ) {}
 
@@ -128,7 +122,7 @@ export class BoardsGateway implements OnGatewayDisconnect {
       return;
     }
     for (const boardId of boards) {
-      await this.redis.srem(activeKey(boardId), userId).catch(() => undefined);
+      this.cursorTimes.delete(`${boardId}:${userId}`);
       await this.broadcastPresence(boardId).catch(() => undefined);
     }
   }
@@ -152,13 +146,10 @@ export class BoardsGateway implements OnGatewayDisconnect {
         await socket.leave(BoardsGateway.room(payload.boardId));
         return { ok: false };
       }
-      await this.redis
-        .sadd(activeKey(payload.boardId), userId)
-        .catch(() => undefined);
       const data = socket.data as SocketData;
       data.boards ??= new Set<string>();
       data.boards.add(payload.boardId);
-      await this.broadcastPresence(payload.boardId);
+      void this.broadcastPresence(payload.boardId).catch(() => undefined);
       return { ok: true };
     } catch (err) {
       this.logger.warn(
@@ -176,11 +167,9 @@ export class BoardsGateway implements OnGatewayDisconnect {
     const userId = this.userId(socket);
     try {
       await socket.leave(BoardsGateway.room(payload.boardId));
-      await this.redis
-        .srem(activeKey(payload.boardId), userId)
-        .catch(() => undefined);
       (socket.data as SocketData).boards?.delete(payload.boardId);
-      await this.broadcastPresence(payload.boardId);
+      this.cursorTimes.delete(`${payload.boardId}:${userId}`);
+      void this.broadcastPresence(payload.boardId).catch(() => undefined);
       return { ok: true };
     } catch {
       return { ok: false };
@@ -253,7 +242,7 @@ export class BoardsGateway implements OnGatewayDisconnect {
     const boardRoom = rooms.find((room) => room.startsWith('board:'));
     if (boardRoom) {
       const boardId = boardRoom.slice('board:'.length);
-      await this.redis.srem(activeKey(boardId), userId).catch(() => undefined);
+      this.cursorTimes.delete(`${boardId}:${userId}`);
       await this.broadcastPresence(boardId);
     }
   }
@@ -270,10 +259,7 @@ export class BoardsGateway implements OnGatewayDisconnect {
           : false;
         if (allowed) return;
         socket.leave(room);
-        if (userId)
-          await this.redis
-            .srem(activeKey(boardId), userId)
-            .catch(() => undefined);
+        if (userId) this.cursorTimes.delete(`${boardId}:${userId}`);
       }),
     );
     await this.broadcastPresence(boardId);
@@ -281,9 +267,39 @@ export class BoardsGateway implements OnGatewayDisconnect {
 
   /** Server → room broadcast after any board mutation (incl. REST writes). */
   broadcastBoardChange(event: BoardChangeEvent): void {
-    this.server
-      .to(BoardsGateway.room(event.boardId))
-      .emit('board:change', event);
+    const carriesPrivateDetails =
+      event.item?.visit?.notes != null ||
+      event.item?.visit?.estimatedCostMinor != null ||
+      event.section?.notes != null ||
+      event.section?.accommodation != null;
+    const { boardId, actorId, at } = event;
+    const payload = carriesPrivateDetails
+      ? { type: 'board:updated', boardId, actorId, at }
+      : event.type === 'canvas:nodes'
+        ? {
+            ...event,
+            items: event.items?.map(
+              ({
+                id,
+                canvasX,
+                canvasY,
+                canvasW,
+                canvasH,
+                rotation,
+                zIndex,
+              }) => ({
+                id,
+                canvasX,
+                canvasY,
+                canvasW,
+                canvasH,
+                rotation,
+                zIndex,
+              }),
+            ),
+          }
+        : event;
+    this.server.to(BoardsGateway.room(boardId)).emit('board:change', payload);
   }
 
   /** Relay fresh reaction counts for a board, stop or comment. */
@@ -294,9 +310,12 @@ export class BoardsGateway implements OnGatewayDisconnect {
   }
 
   private async broadcastPresence(boardId: string): Promise<void> {
-    const activeUserIds = (await this.redis
-      .smembers(activeKey(boardId))
-      .catch(() => [])) as string[];
+    const sockets = await this.server
+      .in(BoardsGateway.room(boardId))
+      .fetchSockets();
+    const activeUserIds = [
+      ...new Set(sockets.map((socket) => (socket.data as SocketData).userId)),
+    ];
     this.server
       .to(BoardsGateway.room(boardId))
       .emit('board:presence', { boardId, activeUserIds });

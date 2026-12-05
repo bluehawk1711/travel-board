@@ -1,5 +1,5 @@
 /** Mirrors backend `BoardsService.findOne` response + gateway event shapes. */
-import type { BoardPlaceMetadata, JournalMetadata, TripCoverCredit } from "@travel-board/shared";
+import type { BoardPlaceMetadata, JournalMetadata, TripCoverCredit, VisitDetails } from "@travel-board/shared";
 
 export interface BoardOwner {
   id: string;
@@ -88,6 +88,7 @@ export interface BoardItem {
   date: string | null;
   /** Wall-clock time of a stop ("HH:MM"). */
   startTime: string | null;
+  visit?: VisitDetails | null;
   /** Typed-block payload (reservation / expense / checklist). */
   metadata: ItemMetadata | null;
   lat: number | null;
@@ -107,6 +108,9 @@ export interface BoardSection {
   boardId: string;
   title: string;
   position: number;
+  isUnscheduled?: boolean;
+  notes?: string | null;
+  accommodation?: string | null;
   /** Day tint (hex). */
   color: string | null;
   /** Canvas frame geometry (world units). */
@@ -168,6 +172,8 @@ export type BoardChangeType =
   | 'items:removed'
   | 'items:reordered'
   | 'items:moved'
+  | 'itinerary:changed'
+  | 'budget:changed'
   | 'canvas:nodes';
 
 /** Server → client `board:change` payload (see backend BoardsGateway). */
@@ -179,7 +185,7 @@ export interface BoardChangeEvent {
   section?: BoardSection;
   sectionId?: string;
   item?: BoardItem;
-  items?: BoardItem[];
+  items?: Pick<BoardItem, "id" | "canvasX" | "canvasY" | "canvasW" | "canvasH" | "rotation" | "zIndex">[];
   itemId?: string;
   /** Destination section of `item:moved`. */
   toSectionId?: string;

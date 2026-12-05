@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CacheableMemory } from 'cacheable';
+import type { TravelMode } from '../../../shared/trip-itinerary';
+import { isDestination } from '../../../shared/travel-workspace';
 import type { AuthUser } from '../auth/auth.service';
 import { MESSAGES } from '../common/messages';
 import { BoardsService } from './boards.service';
@@ -35,7 +37,12 @@ export type BoardDrive =
 
 const MAX_STOPS = 25;
 const MAX_VERTICES = 12_000;
-const STOP_TYPES = new Set(['PLACE', 'RESTAURANT', 'HOTEL', 'ACTIVITY']);
+const ROUTING_URLS: Record<TravelMode, string | undefined> = {
+  driving: 'ROUTING_API_URL',
+  walking: 'ROUTING_WALKING_API_URL',
+  cycling: 'ROUTING_CYCLING_API_URL',
+  transit: undefined,
+};
 
 function coordinate(value: unknown): value is Coordinate {
   if (!Array.isArray(value) || value.length !== 2) return false;
@@ -78,14 +85,27 @@ export class BoardDrivingService {
     boardId: string,
     dayId: string,
     viewer?: AuthUser,
+    mode: TravelMode = 'driving',
   ): Promise<BoardDrive> {
     const board = await this.boards.findOne(boardId, viewer);
     const day = board.sections.find((section) => section.id === dayId);
-    if (!day) throw new NotFoundException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+    if (!day || day.isUnscheduled)
+      throw new NotFoundException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+    return this.forStops(day.items, mode);
+  }
 
-    const stops = day.items.flatMap((item) => {
+  async forStops(
+    items: {
+      id: string;
+      type: string;
+      lat: number | null;
+      lng: number | null;
+    }[],
+    mode: TravelMode,
+  ): Promise<BoardDrive> {
+    const stops = items.flatMap((item) => {
       const pair: unknown = [item.lng, item.lat];
-      return STOP_TYPES.has(item.type) && coordinate(pair)
+      return isDestination(item) && coordinate(pair)
         ? [{ id: item.id, pair }]
         : [];
     });
@@ -95,7 +115,7 @@ export class BoardDrivingService {
     const path = stops
       .map(({ pair }) => pair.map((degree) => degree.toFixed(6)).join(','))
       .join(';');
-    const route = await this.route(path, stopCount);
+    const route = await this.route(path, stopCount, mode);
     if (!route) return { status: 'no-route', stopCount };
 
     return {
@@ -113,8 +133,13 @@ export class BoardDrivingService {
     };
   }
 
-  private async route(path: string, stopCount: number): Promise<Route | null> {
-    const base = this.config.get<string>('ROUTING_API_URL')?.trim();
+  private async route(
+    path: string,
+    stopCount: number,
+    mode: TravelMode,
+  ): Promise<Route | null> {
+    const env = ROUTING_URLS[mode];
+    const base = env && this.config.get<string>(env)?.trim();
     if (!base) {
       throw new ServiceUnavailableException(
         MESSAGES.BOARDS.ROUTING_NOT_CONFIGURED,
@@ -122,6 +147,8 @@ export class BoardDrivingService {
     }
     const key = createHash('sha256')
       .update(base)
+      .update('\0')
+      .update(mode)
       .update('\0')
       .update(path)
       .digest('hex');
@@ -134,7 +161,7 @@ export class BoardDrivingService {
         MESSAGES.BOARDS.ROUTING_UNAVAILABLE,
       );
     }
-    const fetchRoute = this.request(base, path, stopCount)
+    const fetchRoute = this.request(base, path, stopCount, mode)
       .then((route) => {
         this.cache.set(key, { route });
         return route;
@@ -150,6 +177,7 @@ export class BoardDrivingService {
     base: string,
     path: string,
     stopCount: number,
+    mode: TravelMode,
   ): Promise<Route | null> {
     try {
       const url = new URL(base);
@@ -160,7 +188,7 @@ export class BoardDrivingService {
       ) {
         throw new Error();
       }
-      url.pathname = `${url.pathname.replace(/\/$/, '')}/route/v1/driving/${path}`;
+      url.pathname = `${url.pathname.replace(/\/$/, '')}/route/v1/${mode}/${path}`;
       url.search = '';
       url.searchParams.set('geometries', 'geojson');
       url.searchParams.set('overview', 'simplified');

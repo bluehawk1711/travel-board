@@ -225,7 +225,7 @@ export class BoardsController {
   ) {
     const item = await this.boardsService.createItem(id, user, dto);
     this.broadcast({
-      type: 'item:created',
+      type: dto.sectionId === null ? 'board:updated' : 'item:created',
       boardId: id,
       actorId: user.id,
       item,
@@ -283,7 +283,7 @@ export class BoardsController {
       boardId: item.boardId,
       actorId: user.id,
       item,
-      toSectionId: dto.sectionId,
+      toSectionId: item.sectionId,
     });
     return item;
   }

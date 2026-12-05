@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { orderedTripDays, UI_MESSAGES } from '@travel-board/shared';
 
 import { ThemedText } from '@/components/themed-text';
 import { AppSheet } from '@/components/ui/app-sheet';
@@ -94,10 +94,10 @@ export function BoardPlaceDaySheet({ board, place, currentDayId, pendingDayId, e
   board: BoardDetail;
   place: CatalogPlace;
   currentDayId?: string;
-  pendingDayId?: string;
+  pendingDayId?: string | null;
   error?: string;
   onClose: () => void;
-  onAdd: (day: BoardSection) => void;
+  onAdd: (day: BoardSection | null) => void;
 }) {
   const theme = useTheme();
   return (
@@ -110,11 +110,11 @@ export function BoardPlaceDaySheet({ board, place, currentDayId, pendingDayId, e
         </View>
       </View>
       {error ? <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{error}</ThemedText> : null}
-      {board.sections.map((day, index) => {
+      {orderedTripDays(board.sections).map((day, index) => {
         const date = sectionDate(board.startDate, index);
         const alreadyAdded = day.items.some((item) => item.placeId === place.id);
         const busy = pendingDayId === day.id;
-        const disabled = alreadyAdded || Boolean(pendingDayId);
+        const disabled = alreadyAdded || pendingDayId !== undefined;
         return (
           <Pressable
             key={day.id}
@@ -141,6 +141,7 @@ export function BoardPlaceDaySheet({ board, place, currentDayId, pendingDayId, e
           </Pressable>
         );
       })}
+      <PillButton label={pendingDayId === null ? 'Adding…' : 'Add to Unscheduled'} variant="secondary" disabled={pendingDayId !== undefined} onPress={() => onAdd(null)} />
     </AppSheet>
   );
 }

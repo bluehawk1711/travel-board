@@ -13,6 +13,8 @@ export const queryKeys = {
 
   /** One board (detail, sections and items). */
   board: (id: string) => ['board', id] as const,
+  boardBudget: (id: string) => ['board', id, 'budget'] as const,
+  boardItinerary: (id: string) => ['board', id, 'itinerary'] as const,
   /** Members of one board — child of `board`. */
   boardMembers: (id: string) => ['board', id, 'members'] as const,
 

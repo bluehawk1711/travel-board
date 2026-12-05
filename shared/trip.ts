@@ -8,6 +8,15 @@ export interface TripCoverCredit {
   licenseUrl: string;
 }
 
+/** Add calendar days to a trip-local ISO date without depending on the viewer's time zone. */
+export function tripDateAt(start: string | null | undefined, offset: number): string | null {
+  if (!start || offset < 0) return null;
+  const time = Date.parse(start.slice(0, 10));
+  return Number.isFinite(time)
+    ? new Date(time + offset * 86_400_000).toISOString().slice(0, 10)
+    : null;
+}
+
 export function tripDateCount(start?: string | null, end?: string | null) {
   if (!start || !end) return null;
   const first = Date.parse(start.slice(0, 10));

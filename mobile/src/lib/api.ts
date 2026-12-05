@@ -36,7 +36,8 @@ import type {
   TokensResponse,
   UserBoardsResult,
 } from './types';
-import type { BoardDrive, DiscoveryBanner, DrivePlaces, PlaceForecast, PlaceReviews, ReportReason, TripCoverCredit, UserSettings } from '@travel-board/shared';
+import { createTravelWorkspaceClient } from '@travel-board/shared';
+import type { BoardDrive, DiscoveryBanner, DrivePlaces, PlaceForecast, PlaceReviews, ReportReason, TravelMode, TripCoverCredit, UserSettings, VisitPlacement } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
 import { resolveDevelopmentPhoto } from './development-photo';
@@ -234,6 +235,8 @@ async function extractErrorMessage(response: Response): Promise<string> {
 
 // ── Auth ────────────────────────────────────────────────────
 
+export const workspaceApi = createTravelWorkspaceClient(apiFetch);
+
 export const api = {
   register(
     name: string,
@@ -410,8 +413,8 @@ export const api = {
     return apiFetch<BoardDetail>(`/boards/${id}`);
   },
 
-  getBoardDrive(id: string, dayId: string, signal?: AbortSignal) {
-    return apiFetch<BoardDrive>(`/boards/${id}/sections/${dayId}/drive`, { signal });
+  getBoardDrive(id: string, dayId: string, signal?: AbortSignal, mode: TravelMode = 'driving') {
+    return apiFetch<BoardDrive>(`/boards/${id}/sections/${dayId}/drive?mode=${mode}`, { signal });
   },
 
   getDrivePlaces(id: string, dayId: string, radiusKm: number, q: string, signal?: AbortSignal) {
@@ -530,6 +533,8 @@ export const api = {
       title?: string;
       position?: number;
       color?: string;
+      notes?: string | null;
+      accommodation?: string | null;
       canvasX?: number;
       canvasY?: number;
       canvasW?: number;
@@ -589,7 +594,7 @@ export const api = {
 
   createItem(
     boardId: string,
-    sectionId: string,
+    sectionId: string | null,
     payload: ItemWritePayload,
   ): Promise<BoardItem> {
     return apiFetch(`/boards/${boardId}/items`, {
@@ -617,12 +622,12 @@ export const api = {
   moveItem(
     _boardId: string,
     itemId: string,
-    sectionId: string,
+    sectionId: string | VisitPlacement,
     position?: number,
   ): Promise<BoardItem> {
     return apiFetch(`/boards/items/${itemId}/move`, {
       method: 'PATCH',
-      body: JSON.stringify({ sectionId, position }),
+      body: JSON.stringify(typeof sectionId === 'string' ? { sectionId, position } : sectionId),
     });
   },
 

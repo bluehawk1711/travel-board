@@ -139,6 +139,8 @@ export interface CatalogPlace {
   formattedAddress: string | null;
   primaryImageUrl: string | null;
   city: { name: string; slug: string };
+  region?: { name: string; slug: string };
+  country?: { name: string; slug: string; isoCode: string };
   category: { name: string; slug: string };
 }
 

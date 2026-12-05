@@ -145,7 +145,7 @@ export function ItemFormModal({
   /** Receives the created/updated row so the caller can patch its cache. */
   onSaved: (saved: BoardItem) => void;
   boardId: string;
-  sectionId: string;
+  sectionId: string | null;
   /** Present → edit mode. */
   item?: BoardItem | null;
   /** Show the per-item date field (ITINERARY boards only). */
@@ -286,12 +286,12 @@ export function ItemFormModal({
   const saveMutation = useMutation({
     mutationFn: (args: {
       itemId: string | null;
-      sectionId: string;
+      sectionId: string | null;
       body: Parameters<typeof api.createItem>[2];
       addAnother?: boolean;
     }) =>
       args.itemId
-        ? api.updateItem(boardId, args.sectionId, args.itemId, args.body)
+        ? api.updateItem(boardId, args.sectionId ?? '', args.itemId, args.body)
         : api.createItem(boardId, args.sectionId, args.body),
     onSuccess: (saved, variables) => {
       onSaved(saved);

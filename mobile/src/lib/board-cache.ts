@@ -1,3 +1,4 @@
+import { comparePosition } from '@travel-board/shared';
 import type {
   BoardChangeEvent,
   BoardDetail,
@@ -16,11 +17,11 @@ import type {
  */
 
 function sortItems(items: BoardItem[]): BoardItem[] {
-  return [...items].sort((a, b) => a.position - b.position);
+  return [...items].sort(comparePosition);
 }
 
 function sortSections(sections: BoardSection[]): BoardSection[] {
-  return [...sections].sort((a, b) => a.position - b.position);
+  return [...sections].sort((a, b) => Number(Boolean(a.isUnscheduled)) - Number(Boolean(b.isUnscheduled)) || comparePosition(a, b));
 }
 
 /** Sort everything and recompute the derived item count used by the header. */
@@ -97,8 +98,8 @@ export function setItemGeometry(
   board: BoardDetail,
   itemId: string,
   patch: {
-    canvasX?: number;
-    canvasY?: number;
+    canvasX?: number | null;
+    canvasY?: number | null;
     canvasW?: number;
     canvasH?: number;
     rotation?: number;

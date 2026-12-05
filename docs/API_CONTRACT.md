@@ -27,11 +27,31 @@ New uploads to `POST /chat/conversations/:conversationId/images` return 410. His
 
 ## Trip setup and driving
 
-Board create and update accept `startDate`, `endDate`, `currency`, `reminderDays` (0–90 or null), `coverImageUrl` and `coverCredit` (`attribution`, `sourceUrl`, `licenseUrl`). Creation can select up to 12 existing users in `memberIds` and set `dayCount` from 1 to 60 for itinerary boards. Selected users become Editors. Updating `dayCount` can append days. Due trips create a `TRIP_REMINDER` in-app notification once per departure for members with notifications enabled.
+Board create and update accept `startDate`, `endDate`, `currency`, `reminderDays` (0–90 or null), `coverImageUrl` and `coverCredit` (`attribution`, `sourceUrl`, `licenseUrl`). Creation can select up to 12 existing users in `memberIds` and set `dayCount` from 1 to 60 for itinerary boards. Selected users become Editors. Shortening a trip moves affected stops and day notes to its reserved Unscheduled section. Due trips create a `TRIP_REMINDER` in-app notification once per departure for members with notifications enabled.
 
-`GET /boards/:id/sections/:dayId/drive` returns a route status and, when ready, distance in meters, duration in seconds, coordinates and ordered legs. Responses require normal board access and are private and non-cacheable. `GET /boards/:id/sections/:dayId/drive/places?radiusKm=5&q=` searches published catalog places within 2, 5 or 10 km of the road geometry.
+`GET /boards/:id/sections/:dayId/drive?mode=driving` returns a route status and, when ready, distance in meters, duration in seconds, coordinates and ordered legs. `walking` and `cycling` use their configured providers. Unconfigured modes return an unavailable status. Responses require normal board access and are private and non-cacheable. `GET /boards/:id/sections/:dayId/drive/places?radiusKm=5&q=` searches published catalog places within 2, 5 or 10 km of the road geometry.
 
 Journal entries are board notes with `metadata.kind = JOURNAL`. The metadata supports photos, tags, mood, observed weather and optional `stopId`. Place address and tags use `metadata.kind = PLACE_DETAILS`. Existing item mutations and permissions apply.
+
+## Travel workspace
+
+The existing app API is the entry point for web, Expo and Capacitor. Board membership grants read access to schedules and budgets. Editor or Owner role is required for writes. Only the Owner manages public itinerary publication. Calendar dates use `YYYY-MM-DD` and scheduled clock times use local `HH:MM`.
+
+| Endpoint | Request and behavior |
+|---|---|
+| `POST /boards/:id/items`, `PATCH /boards/items/:itemId` | Use the existing item payload with optional `visit` fields for city/country, duration, estimated cost in board-currency minor units, status, notes, opening hours, arrival lock and photo credit. Explicit `sectionId: null` on create saves to Unscheduled. Each visit gets a new item ID. |
+| `PATCH /boards/items/:itemId/move` | `sectionId` (nullable), optional `beforeId`, and optional `expectedSectionId` and `expectedPosition` for revision checking. The server moves and renumbers affected sections atomically. Geometry is kept. |
+| `PATCH /boards/:id/canvas/nodes` | Up to 100 geometry patches with item ID, world-space position and optional `expectedX` and `expectedY`. Each patch supplies a geometry change. The transaction rejects stale writes with 409 and applies the batch together. |
+| `GET /boards/:id/itinerary` | Returns `{ plan, settings, revision, sourceRevision, outdated }` for trip members. |
+| `POST /boards/:id/itinerary/preview`, `PUT /boards/:id/itinerary` | Send `{ settings, revision, sourceRevision, dayId?, replaceManual? }`. Preview returns the plan and scheduling warnings. Apply persists the new revision and any selected visit assignments. |
+| `PATCH /boards/:id/itinerary` | Send `{ revision, entry }` or `{ revision, removeId }` to edit the saved plan. Stale revisions return 409. |
+| `GET /boards/:id/presentation` | Member-only read-only presentation document for print, PDF or sharing a local copy. |
+| `GET`, `POST`, `DELETE /boards/:id/itinerary/share` | Owner reads publication time, creates or replaces the token, or revokes it. The publish body selects `{ notes, travelers, budget, map }`. Publishing requires a public, active board. |
+| `GET /itineraries/:token` | Public, non-cacheable read-only projection. Unknown and revoked tokens return 404. |
+| `GET`, `PUT /boards/:id/budget` | Read settings, travelers, expenses and summaries. Configure base currency, total, daily and category limits and traveler count. Amounts use integer minor units. |
+| `POST /boards/:id/budget/expenses`, `PATCH` and `DELETE /boards/:id/budget/expenses/:expenseId` | Manage one planned or actual expense. Use an explicit positive exchange rate for foreign currency. Send `participantIds` for an equal split or `shares` for custom minor-unit amounts. Updates accept `expectedUpdatedAt` for conflict detection. |
+
+`board:change` carries `itinerary:changed` and `budget:changed` invalidations. `canvas:nodes` carries item IDs and geometry. Clients refetch protected REST data after invalidation or reconnect. Board presence uses active Socket.IO room membership.
 
 ## Catalog contract
 

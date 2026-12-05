@@ -14,6 +14,12 @@ import { BoardDrivingService } from './board-driving.service';
 import { BoardDrivePlacesService } from './board-drive-places.service';
 import { BoardRemindersService } from './board-reminders.service';
 import { PlacesModule } from '../places/places.module';
+import {
+  ItineraryPresentationController,
+  TravelWorkspaceController,
+} from './travel-workspace.controller';
+import { TripBudgetService } from './trip-budget.service';
+import { TripItineraryService } from './trip-itinerary.service';
 
 @Module({
   imports: [
@@ -34,6 +40,8 @@ import { PlacesModule } from '../places/places.module';
     BoardsController,
     BoardInvitationsController,
     BoardDrivingController,
+    TravelWorkspaceController,
+    ItineraryPresentationController,
   ],
   providers: [
     BoardsService,
@@ -42,6 +50,8 @@ import { PlacesModule } from '../places/places.module';
     BoardDrivingService,
     BoardDrivePlacesService,
     BoardRemindersService,
+    TripBudgetService,
+    TripItineraryService,
   ],
   exports: [BoardsService, BoardsGateway],
 })

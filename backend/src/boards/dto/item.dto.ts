@@ -1,4 +1,7 @@
+import { Type } from 'class-transformer';
 import {
+  IsBoolean,
+  IsIn,
   IsDateString,
   IsEnum,
   IsInt,
@@ -15,7 +18,11 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { MAX_EXPENSE_MINOR } from '../../../../shared/trip-budget';
+import { CoverCreditDto } from './cover-credit.dto';
 
 export const BOARD_ITEM_TYPES = [
   'PLACE',
@@ -33,12 +40,60 @@ export const BOARD_ITEM_TYPES = [
 /** 'HH:MM' — trip-local, no zone (an itinerary time is wall-clock). */
 export const CLOCK_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+export class VisitDetailsDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  city?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  country?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  openingHours?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(5)
+  @Max(1440)
+  durationMinutes?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_EXPENSE_MINOR)
+  estimatedCostMinor?: number | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string | null;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(['planned', 'visited'])
+  status?: 'planned' | 'visited';
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  arrivalLocked?: boolean;
+
+  @IsOptional()
+  @Type(() => CoverCreditDto)
+  @ValidateNested()
+  photoCredit?: CoverCreditDto | null;
+}
+
 export class CreateItemDto {
   @IsEnum(BOARD_ITEM_TYPES)
   type!: (typeof BOARD_ITEM_TYPES)[number];
 
+  @ValidateIf((_, value) => value !== null)
   @IsUUID()
-  sectionId!: string;
+  sectionId!: string | null;
 
   @IsString()
   @IsNotEmpty()
@@ -137,6 +192,11 @@ export class CreateItemDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, unknown>;
+
+  @IsOptional()
+  @Type(() => VisitDetailsDto)
+  @ValidateNested()
+  visit?: VisitDetailsDto;
 }
 
 export class UpdateItemDto {
@@ -232,10 +292,15 @@ export class UpdateItemDto {
   /** 'HH:MM' start time shown on the timeline. */
   @IsOptional()
   @Matches(CLOCK_PATTERN)
-  startTime?: string;
+  startTime?: string | null;
 
   /** Raw block payload — `normalizeMetadata` keeps only the fields of `type`. */
   @IsOptional()
   @IsObject()
   metadata?: Record<string, unknown>;
+
+  @IsOptional()
+  @Type(() => VisitDetailsDto)
+  @ValidateNested()
+  visit?: VisitDetailsDto;
 }

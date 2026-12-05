@@ -1,6 +1,8 @@
 import { Ionicons } from '@/components/ui/brand-icons';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   Pressable,
@@ -12,11 +14,14 @@ import Animated, {
   interpolate,
   runOnJS,
   useAnimatedStyle,
+  useAnimatedProps,
+  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import Svg, { Circle, Defs, Marker, Path, Pattern, Rect } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
@@ -46,7 +51,45 @@ import {
   nodeGeometry,
   snap,
 } from '@/lib/canvas-geometry';
-import { UI_MESSAGES } from '@travel-board/shared';
+import {
+  arrangeTravelBoard, defaultTravelPosition, TRAVEL_CARD, TRAVEL_WORKSPACE_COLORS, UI_MESSAGES, visitConnections, visitingOrder,
+  type TravelLayout,
+} from '@travel-board/shared';
+import { AppSheet } from '@/components/ui/app-sheet';
+import { PillButton } from '@/components/ui/pill-button';
+
+type DragPosition = { id: string; x: number; y: number };
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const MIN_TRAVEL_SCALE = 0.16;
+const WORLD_LIMIT = 50_000;
+
+function travelGeometry(item: BoardItem, index: number) {
+  const slot = defaultTravelPosition(index);
+  return { ...nodeGeometry(item, index), x: item.canvasX ?? slot.x, y: item.canvasY ?? slot.y,
+    w: item.canvasW ?? TRAVEL_CARD.width, h: item.canvasH ?? TRAVEL_CARD.height };
+}
+
+function CanvasConnection({ source, target, active, crossDay, fromId, toId, viewport }: {
+  source: ReturnType<typeof travelGeometry>; target: ReturnType<typeof travelGeometry>;
+  active: SharedValue<DragPosition | null>; crossDay: boolean; fromId: string; toId: string;
+  viewport: { x: SharedValue<number>; y: SharedValue<number>; scale: SharedValue<number> };
+}) {
+  const props = useAnimatedProps(() => {
+    const drag = active.get();
+    const zoom = viewport.scale.get();
+    const left = viewport.x.get();
+    const top = viewport.y.get();
+    const x = ((drag?.id === fromId ? drag.x : source.x) + source.w) * zoom + left;
+    const y = ((drag?.id === fromId ? drag.y : source.y) + source.h / 2) * zoom + top;
+    const endX = (drag?.id === toId ? drag.x : target.x) * zoom + left;
+    const endY = ((drag?.id === toId ? drag.y : target.y) + target.h / 2) * zoom + top;
+    const bend = Math.min(105, Math.max(36, Math.abs(endX - x) / 2));
+    return { d: 'M' + x + ',' + y + ' C' + (x + bend) + ',' + y + ' ' + (endX - bend) + ',' + endY + ' ' + endX + ',' + endY };
+  });
+  return <AnimatedPath animatedProps={props} fill="none" strokeWidth={2}
+    stroke={crossDay ? TRAVEL_WORKSPACE_COLORS.crossDay : TRAVEL_WORKSPACE_COLORS.route}
+    strokeDasharray={crossDay ? [7, 5] : undefined} markerEnd={crossDay ? 'url(#day-arrow)' : 'url(#visit-arrow)'} />;
+}
 
 /**
  * Stable colour per collaborator, picked from the theme's accent tokens so
@@ -66,7 +109,7 @@ function cursorColor(
 
 /** One undoable gesture: node geometry and/or one day frame. */
 type HistoryEntry =
-  | { kind: 'nodes'; before: CanvasNodePatch[] }
+  | { kind: 'nodes'; before: CanvasNodePatch[]; after?: CanvasNodePatch[] }
   | {
       kind: 'frame';
       sectionId: string;
@@ -93,6 +136,11 @@ function CanvasNode({
   onCommit,
   onOpen,
   onCursor,
+  travel,
+  dragPreview,
+  number,
+  day,
+  viewportOffset,
 }: {
   item: BoardItem;
   index: number;
@@ -110,10 +158,15 @@ function CanvasNode({
   onOpen: (item: BoardItem) => void;
   /** Publishes the collaborator's pointer while a card is dragged. */
   onCursor?: (item: BoardItem, x: number, y: number) => void;
+  travel: boolean;
+  dragPreview: SharedValue<DragPosition | null>;
+  number?: number;
+  day?: string;
+  viewportOffset: { x: SharedValue<number>; y: SharedValue<number> };
 }) {
   const theme = useTheme();
   const meta = TYPE_META[item.type] ?? TYPE_META.PLACE;
-  const geo = nodeGeometry(item, index);
+  const geo = travel ? travelGeometry(item, index) : nodeGeometry(item, index);
 
   const baseX = useSharedValue(geo.x);
   const baseY = useSharedValue(geo.y);
@@ -142,6 +195,7 @@ function CanvasNode({
 
   const drag = Gesture.Pan()
     .enabled(canEdit)
+    .activateAfterLongPress(travel ? 140 : 0)
     .activeOffsetX([-6, 6])
     .activeOffsetY([-6, 6])
     .onStart(() => {
@@ -154,14 +208,15 @@ function CanvasNode({
       // Screen pixels → world units, so a drag tracks the finger at any zoom.
       baseX.value = clamp(
         startX.value + event.translationX / scale.value,
-        0,
-        CANVAS_WORLD - width.value,
+        travel ? -WORLD_LIMIT : 0,
+        (travel ? WORLD_LIMIT : CANVAS_WORLD) - width.value,
       );
       baseY.value = clamp(
         startY.value + event.translationY / scale.value,
-        0,
-        CANVAS_WORLD - height.value,
+        travel ? -WORLD_LIMIT : 0,
+        (travel ? WORLD_LIMIT : CANVAS_WORLD) - height.value,
       );
+      if (travel) dragPreview.set({ id: item.id, x: baseX.value, y: baseY.value });
       // Publish the pointer so collaborators see where this card is moved.
       // Every third frame keeps the relay at ~20 Hz without reading a clock.
       cursorTick.value += 1;
@@ -172,6 +227,7 @@ function CanvasNode({
     .onFinalize(() => {
       const wasActive = active.value === 1;
       active.value = 0;
+      if (travel) dragPreview.set(null);
       if (wasActive) {
         runOnJS(commitGeometry)(
           baseX.value,
@@ -184,7 +240,7 @@ function CanvasNode({
     });
 
   const resize = Gesture.Pan()
-    .enabled(canEdit && selected)
+    .enabled(canEdit && selected && !travel)
     .onStart(() => {
       startW.value = width.value;
       startH.value = height.value;
@@ -217,7 +273,7 @@ function CanvasNode({
     });
 
   const rotate = Gesture.Rotation()
-    .enabled(canEdit && selected)
+    .enabled(canEdit && selected && !travel)
     .onStart(() => {
       startRotation.value = rotation.value;
       active.value = 1;
@@ -252,6 +308,7 @@ function CanvasNode({
 
   const animatedStyle = useAnimatedStyle(() => {
     const followsFrame = frameDrag.sectionId.value === item.sectionId;
+    const zoom = travel ? scale.get() : 1;
     return {
       zIndex: active.value ? 50 : 1,
       width: width.value,
@@ -259,20 +316,20 @@ function CanvasNode({
       transform: [
         {
           translateX:
-            baseX.value + (followsFrame ? frameDrag.dx.value : 0),
+            baseX.value * zoom + (travel ? viewportOffset.x.get() : followsFrame ? frameDrag.dx.value : 0),
         },
         {
           translateY:
-            baseY.value + (followsFrame ? frameDrag.dy.value : 0),
+            baseY.value * zoom + (travel ? viewportOffset.y.get() : followsFrame ? frameDrag.dy.value : 0),
         },
         { rotate: `${rotation.value}deg` },
-        { scale: withTiming(active.value ? 1.02 : 1, { duration: 100 }) },
+        { scale: travel ? zoom : withTiming(active.value ? 1.02 : 1, { duration: 100 }) },
       ],
     };
   });
 
   return (
-    <Animated.View style={[styles.node, animatedStyle]}>
+    <Animated.View style={[styles.node, travel && styles.travelOrigin, animatedStyle]}>
       <GestureDetector gesture={Gesture.Exclusive(drag, rotate, tap)}>
         <View
           style={[
@@ -287,7 +344,7 @@ function CanvasNode({
           {item.imageUrl ? (
             <Image
               source={{ uri: item.imageUrl }}
-              style={styles.nodeImage}
+              style={[styles.nodeImage, travel && styles.travelImage]}
               contentFit="cover"
               transition={120}
             />
@@ -296,6 +353,7 @@ function CanvasNode({
               style={[
                 styles.nodeImage,
                 styles.nodeImageEmpty,
+                travel && styles.travelImage,
                 { backgroundColor: theme.backgroundElement },
               ]}
             >
@@ -303,6 +361,7 @@ function CanvasNode({
             </View>
           )}
           <View style={styles.nodeBody}>
+            {travel && <ThemedText type="smallBold" numberOfLines={1} themeColor="textSecondary">{number ? `Visit ${number} · ${day}` : 'Unscheduled'}</ThemedText>}
             <ThemedText type="smallBold" numberOfLines={2} style={styles.nodeTitle}>
               {item.title}
             </ThemedText>
@@ -312,16 +371,19 @@ function CanvasNode({
                 style={[styles.nodeMetaText, { color: theme.textSecondary }]}
                 numberOfLines={1}
               >
-                {meta.label}
+                {travel ? [item.visit?.city, item.visit?.country, item.placeCategory ?? meta.label].filter(Boolean).join(' · ') : meta.label}
               </ThemedText>
             </View>
+            {travel && <ThemedText type="small" numberOfLines={1} themeColor="textSecondary">
+              {[item.startTime, item.visit?.durationMinutes ? item.visit.durationMinutes + ' min' : null, item.visit?.status === 'visited' ? 'Visited' : null].filter(Boolean).join(' · ')}
+            </ThemedText>}
           </View>
         </View>
 
       </GestureDetector>
 
       {/* Sibling of the card so its pan never competes with the card's drag. */}
-      {canEdit && selected ? (
+      {canEdit && selected && !travel ? (
         <GestureDetector gesture={resize}>
           <Animated.View
             style={[
@@ -604,13 +666,15 @@ export function BoardCanvas({
   onAddDay,
   cursors = [],
   onCursorMove,
+  travelBoardId,
+  travelerId,
 }: {
   items: BoardItem[];
   sections: BoardSection[];
   canEdit: boolean;
   onOpenItem: (item: BoardItem) => void;
   onOpenSection: (sectionId: string) => void;
-  onCommitNodes: (patches: CanvasNodePatch[]) => void;
+  onCommitNodes: (patches: CanvasNodePatch[]) => void | Promise<boolean>;
   onCommitFrame: (sectionId: string, frame: BoardSectionFrame) => void;
   onMoveToSection: (item: BoardItem, sectionId: string) => void;
   onDuplicateItem: (item: BoardItem) => void;
@@ -627,14 +691,22 @@ export function BoardCanvas({
    * panning the canvas (EDITOR_V2_PLAN.md Phase 3.4).
    */
   onCursorMove?: (cursor: { x: number; y: number; nodeId: string | null }) => void;
+  travelBoardId?: string;
+  travelerId?: string;
 }) {
   const theme = useTheme();
+  const travel = Boolean(travelBoardId);
+  const minScale = travel ? MIN_TRAVEL_SCALE : MIN_SCALE;
+  const reduced = useReducedMotion();
+  const dragPreview = useSharedValue<DragPosition | null>(null);
   const scale = useSharedValue(1);
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
   const startTx = useSharedValue(0);
   const startTy = useSharedValue(0);
   const startScale = useSharedValue(1);
+  const pinchX = useSharedValue(0);
+  const pinchY = useSharedValue(0);
   const frameDrag = {
     sectionId: useSharedValue(''),
     dx: useSharedValue(0),
@@ -647,19 +719,54 @@ export function BoardCanvas({
   const [undoStack, setUndoStack] = useState<HistoryEntry[]>([]);
   const [redoStack, setRedoStack] = useState<HistoryEntry[]>([]);
   const [addOpen, setAddOpen] = useState(false);
+  const [layoutsOpen, setLayoutsOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const restored = useRef(false);
+  const key = travelBoardId ? 'trip-canvas:' + (travelerId ?? 'public') + ':' + travelBoardId : null;
+  const voyage = useMemo(() => visitConnections(sections), [sections]);
+  const numbers = useMemo(() => new Map(visitingOrder(sections).map(({ item, number }) => [item.id, number])), [sections]);
+  const labels = useMemo(() => new Map(sections.map((section) => [section.id, section.title])), [sections]);
+  const geometry = useMemo(() => new Map(items.map((item, index) => [item.id, travelGeometry(item, index)])), [items]);
+
+  function remember(x: number, y: number, zoom: number) {
+    if (key) void AsyncStorage.setItem(key, JSON.stringify({ x, y, zoom })).catch(() => {});
+  }
+
+  useEffect(() => {
+    if (!key || !viewport.width || restored.current) return;
+    let cancelled = false;
+    void AsyncStorage.getItem(key).then((value) => {
+      if (cancelled) return;
+      restored.current = true;
+      const cache = JSON.parse(value ?? 'null') as { x: number; y: number; zoom: number } | null;
+      if (cache && [cache.x, cache.y, cache.zoom].every(Number.isFinite)) {
+        scale.set(clamp(cache.zoom, MIN_TRAVEL_SCALE, MAX_SCALE));
+        tx.set(cache.x); ty.set(cache.y);
+        return;
+      }
+      const boxes = [...geometry.values()];
+      if (!boxes.length) return;
+      const bounds = contentBounds(boxes, []);
+      const fit = fitTransform(bounds, viewport, 24, MIN_TRAVEL_SCALE);
+      scale.set(fit.scale); tx.set(fit.tx); ty.set(fit.ty);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [geometry, key, scale, tx, ty, viewport]);
 
   // Pointer broadcast while panning — every third frame keeps the relay at
   // ~20 Hz without reading a clock (the relay itself throttles to 20 Hz).
   const panCursorTick = useSharedValue(0);
 
   const pan = Gesture.Pan()
+    .maxPointers(1)
     .onStart(() => {
       startTx.value = tx.value;
       startTy.value = ty.value;
     })
     .onUpdate((event) => {
-      tx.value = startTx.value + event.translationX;
-      ty.value = startTy.value + event.translationY;
+      tx.set(startTx.value + event.translationX);
+      ty.set(startTy.value + event.translationY);
 
       // Publish the pointer even when the user only pans the canvas, so
       // collaborators see where they are looking. The world layer scales
@@ -667,21 +774,32 @@ export function BoardCanvas({
       if (onCursorMove) {
         panCursorTick.value += 1;
         if (panCursorTick.value % 3 === 0) {
-          const center = CANVAS_WORLD / 2;
+          const center = travel ? 0 : CANVAS_WORLD / 2;
           const worldX = (event.x - center - tx.value) / scale.value + center;
           const worldY = (event.y - center - ty.value) / scale.value + center;
           runOnJS(onCursorMove)({ x: worldX, y: worldY, nodeId: null });
         }
       }
-    });
+    })
+    .onEnd(() => { if (travel) runOnJS(remember)(tx.value, ty.value, scale.value); });
 
   const pinch = Gesture.Pinch()
-    .onStart(() => {
+    .onStart((event) => {
       startScale.value = scale.value;
+      if (travel) {
+        pinchX.set((event.focalX - tx.value) / scale.value);
+        pinchY.set((event.focalY - ty.value) / scale.value);
+      }
     })
     .onUpdate((event) => {
-      scale.value = clamp(startScale.value * event.scale, MIN_SCALE, MAX_SCALE);
-    });
+      const next = clamp(startScale.get() * event.scale, minScale, MAX_SCALE);
+      scale.set(next);
+      if (travel) {
+        tx.set(event.focalX - pinchX.get() * next);
+        ty.set(event.focalY - pinchY.get() * next);
+      }
+    })
+    .onEnd(() => { if (travel) runOnJS(remember)(tx.value, ty.value, scale.value); });
 
   const worldStyle = useAnimatedStyle(() => ({
     transform: [
@@ -697,35 +815,71 @@ export function BoardCanvas({
   };
 
   const zoomBy = (factor: number) => {
-    scale.set(
-      withTiming(clamp(scale.get() * factor, MIN_SCALE, MAX_SCALE), {
-        duration: 160,
-      }),
-    );
+    const previous = scale.get();
+    const next = clamp(previous * factor, minScale, MAX_SCALE);
+    const x = travel ? viewport.width / 2 - (viewport.width / 2 - tx.get()) * next / previous : tx.get();
+    const y = travel ? viewport.height / 2 - (viewport.height / 2 - ty.get()) * next / previous : ty.get();
+    if (travel) { tx.set(withTiming(x, { duration: reduced ? 0 : 160 })); ty.set(withTiming(y, { duration: reduced ? 0 : 160 })); }
+    scale.set(withTiming(next, { duration: reduced ? 0 : 160 }));
+    remember(x, y, next);
   };
 
   const zoomToFit = () => {
     if (viewport.width === 0) return;
     const bounds = contentBounds(
       items.map((item, index) => {
-        const geo = nodeGeometry(item, index);
+        const geo = travel ? travelGeometry(item, index) : nodeGeometry(item, index);
         return { x: geo.x, y: geo.y, w: geo.w, h: geo.h };
       }),
-      sections.map((section, index) => frameGeometry(section, index)),
+      travel ? [] : sections.map((section, index) => frameGeometry(section, index)),
     );
-    const fit = fitTransform(bounds, viewport);
-    scale.set(withTiming(fit.scale, { duration: 220 }));
-    tx.set(withTiming(fit.tx, { duration: 220 }));
-    ty.set(withTiming(fit.ty, { duration: 220 }));
+    const fit = fitTransform(bounds, viewport, travel ? 24 : 48, minScale);
+    const duration = reduced ? 0 : 220;
+    scale.set(withTiming(fit.scale, { duration }));
+    tx.set(withTiming(fit.tx, { duration }));
+    ty.set(withTiming(fit.ty, { duration }));
+    remember(fit.tx, fit.ty, fit.scale);
   };
 
   const resetView = () => {
     scale.set(withTiming(1, { duration: 180 }));
     tx.set(withTiming(0, { duration: 180 }));
     ty.set(withTiming(0, { duration: 180 }));
+    remember(0, 0, 1);
   };
 
   const selectedItem = items.find((item) => item.id === selectedItemId) ?? null;
+
+  async function saveTravelLayout(after: CanvasNodePatch[], before: CanvasNodePatch[]) {
+    if (savingRef.current || after.length === 0 || after.length > 100) return false;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const expected = new Map(before.map((node) => [node.id, node]));
+      const result = await onCommitNodes(after.map((node) => ({
+        ...node, expectedX: expected.get(node.id)?.x ?? null, expectedY: expected.get(node.id)?.y ?? null,
+      })));
+      return result !== false;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function recordTravelLayout(after: CanvasNodePatch[], before: CanvasNodePatch[]) {
+    if (await saveTravelLayout(after, before)) {
+      setUndoStack((stack) => [...stack.slice(-19), { kind: 'nodes', before, after }]);
+      setRedoStack([]);
+      void Haptics.selectionAsync().catch(() => {});
+    }
+  }
+
+  function arrange(layout: TravelLayout | 'reset') {
+    const after = layout === 'reset' ? items.map(({ id }, index) => ({ id, ...defaultTravelPosition(index) })) : arrangeTravelBoard(sections, layout);
+    const before = items.map((item) => ({ id: item.id, x: item.canvasX, y: item.canvasY }));
+    setLayoutsOpen(false);
+    void recordTravelLayout(after, before);
+  }
 
   /**
    * Persist a node's new geometry. The previous value is pushed to the local
@@ -733,6 +887,11 @@ export function BoardCanvas({
    * round-trip for the history itself.
    */
   const commitNode = (item: BoardItem, patch: CanvasNodePatch) => {
+    if (travel) {
+      if (patch.x === item.canvasX && patch.y === item.canvasY) return;
+      void recordTravelLayout([{ id: item.id, x: patch.x, y: patch.y }], [{ id: item.id, x: item.canvasX, y: item.canvasY }]);
+      return;
+    }
     const before: CanvasNodePatch = {
       id: item.id,
       x: item.canvasX ?? undefined,
@@ -795,6 +954,15 @@ export function BoardCanvas({
 
   const applyHistory = (entry: HistoryEntry, direction: 'undo' | 'redo') => {
     if (entry.kind === 'nodes') {
+      if (travel && entry.after) {
+        const undo = direction === 'undo';
+        void saveTravelLayout(undo ? entry.before : entry.after, undo ? entry.after : entry.before).then((success) => {
+          if (!success) return;
+          if (undo) { setUndoStack((stack) => stack.slice(0, -1)); setRedoStack((stack) => [...stack, entry]); }
+          else { setRedoStack((stack) => stack.slice(0, -1)); setUndoStack((stack) => [...stack, entry]); }
+        });
+        return;
+      }
       // Undo restores the recorded values; redo is the current geometry of the
       // same ids, captured before applying the undo.
       const current = entry.before
@@ -957,8 +1125,24 @@ export function BoardCanvas({
         />
       </GestureDetector>
 
-      <Animated.View pointerEvents="box-none" style={[styles.world, worldStyle]}>
-        {sections.map((section, index) => (
+      {travel && viewport.width > 0 ? (
+          <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={viewport.width} height={viewport.height}>
+            <Defs>
+              <Pattern id="travel-dots" width={20} height={20} patternUnits="userSpaceOnUse"><Circle cx={4} cy={4} r={0.85} fill={theme.textSecondary} opacity={0.28} /></Pattern>
+              <Marker id="visit-arrow" markerWidth={8} markerHeight={8} refX={7} refY={4} orient="auto" viewBox="0 0 8 8"><Path d="M0 0 L8 4 L0 8 z" fill={TRAVEL_WORKSPACE_COLORS.route} /></Marker>
+              <Marker id="day-arrow" markerWidth={8} markerHeight={8} refX={7} refY={4} orient="auto" viewBox="0 0 8 8"><Path d="M0 0 L8 4 L0 8 z" fill={TRAVEL_WORKSPACE_COLORS.crossDay} /></Marker>
+            </Defs>
+            <Rect x={0} y={0} width="100%" height="100%" fill="url(#travel-dots)" />
+            {voyage.map((edge) => {
+              const source = geometry.get(edge.source);
+              const target = geometry.get(edge.target);
+              return source && target ? <CanvasConnection key={edge.id} fromId={edge.source} toId={edge.target}
+                source={source} target={target} crossDay={edge.crossDay} active={dragPreview} viewport={{ x: tx, y: ty, scale }} /> : null;
+            })}
+          </Svg>
+        ) : null}
+      <Animated.View pointerEvents="box-none" style={travel ? StyleSheet.absoluteFill : [styles.world, worldStyle]}>
+        {!travel && sections.map((section, index) => (
           <DayFrame
             key={`${section.id}:${section.canvasX ?? 'd'}:${section.canvasY ?? 'd'}:${section.canvasW ?? 'd'}:${section.canvasH ?? 'd'}`}
             section={section}
@@ -992,7 +1176,7 @@ export function BoardCanvas({
             // not the z-sorted paint order.
             index={items.indexOf(item)}
             selected={selectedItemId === item.id}
-            canEdit={canEdit}
+            canEdit={canEdit && !saving}
             scale={scale}
             frameDrag={frameDrag}
             onSelect={(selected) => {
@@ -1001,6 +1185,11 @@ export function BoardCanvas({
             }}
             onCommit={commitNode}
             onOpen={onOpenItem}
+            travel={travel}
+            dragPreview={dragPreview}
+            number={numbers.get(item.id)}
+            day={labels.get(item.sectionId)}
+            viewportOffset={{ x: tx, y: ty }}
             onCursor={
               onCursorMove
                 ? (dragged, x, y) =>
@@ -1012,7 +1201,7 @@ export function BoardCanvas({
 
         {/* Collaborators' pointers — drawn in world space so they follow the
             same pan/zoom as the cards. */}
-        {cursors.map((cursor) => (
+        {!travel && cursors.map((cursor) => (
           <View
             key={cursor.userId}
             pointerEvents="none"
@@ -1039,7 +1228,7 @@ export function BoardCanvas({
         ))}
       </Animated.View>
 
-      {items.length === 0 && sections.length === 0 ? (
+      {items.length === 0 && (travel || sections.length === 0) ? (
         <View pointerEvents="none" style={styles.empty}>
           <View
             style={[
@@ -1078,16 +1267,16 @@ export function BoardCanvas({
               label="Duplicate stop"
               onPress={() => onDuplicateItem(selectedItem)}
             />
-            <ToolButton
+            {!travel && <ToolButton
               icon="arrow-up-outline"
               label="Bring to front"
               onPress={bringToFront}
-            />
-            <ToolButton
+            />}
+            {!travel && <ToolButton
               icon="arrow-down-outline"
               label="Send to back"
               onPress={sendToBack}
-            />
+            />}
             <ToolButton
               icon="trash-outline"
               label="Delete stop"
@@ -1159,18 +1348,26 @@ export function BoardCanvas({
           icon="arrow-undo-outline"
           label="Undo"
           onPress={undo}
-          disabled={undoStack.length === 0 || !canEdit}
+          disabled={undoStack.length === 0 || !canEdit || saving}
         />        <ToolButton
           icon="arrow-redo-outline"
           label="Redo"
           onPress={redo}
-          disabled={redoStack.length === 0 || !canEdit}
+          disabled={redoStack.length === 0 || !canEdit || saving}
         />
         <ToolButton icon="remove" label="Zoom out" onPress={() => zoomBy(1 / 1.25)} />
         <ToolButton icon="add" label="Zoom in" onPress={() => zoomBy(1.25)} />
         <ToolButton icon="scan-outline" label="Zoom to fit" onPress={zoomToFit} />
         <ToolButton icon="contract-outline" label="Reset view" onPress={resetView} />
+        {travel && canEdit && <ToolButton icon="grid-outline" label="Arrange destinations" onPress={() => setLayoutsOpen(true)} disabled={saving || !items.length || items.length > 100} />}
       </View>
+      {layoutsOpen && <AppSheet title="Arrange destinations" onClose={() => setLayoutsOpen(false)}>
+        <PillButton label="Horizontal journey" variant="secondary" onPress={() => arrange('horizontal')} />
+        <PillButton label="Vertical journey" variant="secondary" onPress={() => arrange('vertical')} />
+        <PillButton label="Group by day" variant="secondary" onPress={() => arrange('day-grouped')} />
+        <PillButton label="Compact layout" variant="secondary" onPress={() => arrange('compact')} />
+        <PillButton label="Reset layout" variant="ghost" onPress={() => arrange('reset')} />
+      </AppSheet>}
 
       <View pointerEvents="none" style={styles.hintWrap}>
         <View
@@ -1181,7 +1378,7 @@ export function BoardCanvas({
         >
           <Ionicons name="hand-left-outline" size={12} color={theme.textSecondary} />
           <ThemedText style={[styles.hintText, { color: theme.textSecondary }]}>
-            {addOpen
+            {travel && canEdit && !addOpen ? (saving ? UI_MESSAGES.BOARDS.CANVAS_SAVING : UI_MESSAGES.BOARDS.CANVAS_SYNCED) : addOpen
               ? UI_MESSAGES.BOARDS.CANVAS_ADD_HINT
               : canEdit
                 ? UI_MESSAGES.BOARDS.CANVAS_HINT_EDIT
@@ -1210,6 +1407,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   nodeImage: { width: '100%', height: '56%' },
+  travelImage: { height: '46%' },
+  travelOrigin: { transformOrigin: 'top left' },
   nodeImageEmpty: { alignItems: 'center', justifyContent: 'center' },
   nodeBody: { padding: Spacing.two, gap: 3 },
   nodeTitle: { fontSize: 13, lineHeight: 17, fontWeight: '700' },

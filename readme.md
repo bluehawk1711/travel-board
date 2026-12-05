@@ -13,6 +13,8 @@ Discover travel boards, build a trip itinerary or canvas, and plan together. The
 
 `backend/` is the main authenticated API. `web/` and `mobile/` consume its REST and Socket.IO endpoints. `capacitor/` packages the deployed web app as an Android demo (`app.outcasts.demo`) — see [its README](capacitor/README.md). `places-api/` is the independent Places catalog, `packages/board-schema/` defines board geometry and operations, `shared/` holds cross-client values and `stitch_travel_board_ui/` preserves design references.
 
+Trips open in the Board workspace with a freeform canvas, chronological visiting order, an editable itinerary, shared budget and map. The web and Expo clients use the same persisted trip records and can produce a read-only itinerary. [Travel workspace plan](docs/MASTER_PLAN.md#travel-workspace-delivery)
+
 ## Release documentation
 
 | Document | Coverage |

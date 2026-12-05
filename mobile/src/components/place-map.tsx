@@ -16,6 +16,7 @@ export interface MapPlace {
   lng: number;
   rating: number | null;
   description?: string | null;
+  sequence?: number;
 }
 
 export interface PlaceMapProps {
@@ -24,11 +25,13 @@ export interface PlaceMapProps {
   region: MapRegion | null;
   fitPlaces?: boolean;
   driveLine?: [number, number][];
+  schematic?: boolean;
+  fitToken?: number;
   onSelect: (placeId: string) => void;
   onRegionChangeComplete?: (region: MapRegion) => void;
 }
 
-export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, onSelect, onRegionChangeComplete }: PlaceMapProps) {
+export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, schematic, fitToken, onSelect, onRegionChangeComplete }: PlaceMapProps) {
   const theme = useTheme();
   const scheme = useResolvedScheme();
   const camera = useRef<CameraRef>(null);
@@ -58,7 +61,7 @@ export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, onS
       zoom: Math.max(1, Math.min(17, Math.log2(360 / Math.max(target.longitudeDelta, 0.001)) - 0.5)),
       duration: 350,
     });
-  }, [ready, target, fitPlaces, region, places, selectedId]);
+  }, [ready, target, fitPlaces, region, places, selectedId, fitToken]);
 
   if (failed) {
     return (
@@ -96,8 +99,8 @@ export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, onS
       <Camera ref={camera} initialViewState={{ center: [target.longitude, target.latitude], zoom: 11 }} />
       {driveLine ? (
         <GeoJSONSource id="board-drive" data={{ type: 'Feature', geometry: { type: 'LineString', coordinates: driveLine }, properties: {} }}>
-          <Layer id="board-drive-edge" type="line" paint={{ 'line-width': 8, 'line-color': scheme === 'dark' ? '#111B24' : '#FFFFFF' }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
-          <Layer id="board-drive-line" type="line" paint={{ 'line-width': 5, 'line-color': scheme === 'dark' ? '#82C8F4' : '#27739F' }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
+          {!schematic && <Layer id="board-drive-edge" type="line" paint={{ 'line-width': 8, 'line-color': scheme === 'dark' ? '#111B24' : '#FFFFFF' }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />}
+          <Layer id="board-drive-line" type="line" paint={{ 'line-width': 5, 'line-color': scheme === 'dark' ? '#82C8F4' : '#27739F', ...(schematic ? { 'line-dasharray': [2, 2] } : {}) }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
         </GeoJSONSource>
       ) : null}
       {places.map((place) => {
@@ -108,7 +111,8 @@ export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, onS
               accessibilityLabel={place.name}
               style={[styles.pin, { backgroundColor: selected ? theme.primary : theme.surfaceCard, borderColor: theme.borderSubtle }]}
             >
-              <Ionicons name="location-outline" size={17} color={selected ? theme.onPrimary : theme.text} />
+              {place.sequence ? <ThemedText type="smallBold" themeColor={selected ? 'onPrimary' : 'text'}>{place.sequence}</ThemedText>
+                : <Ionicons name="location-outline" size={17} color={selected ? theme.onPrimary : theme.text} />}
               {place.rating != null ? (
                 <ThemedText type="smallBold" themeColor={selected ? 'onPrimary' : 'text'}>{place.rating.toFixed(1)}</ThemedText>
               ) : null}

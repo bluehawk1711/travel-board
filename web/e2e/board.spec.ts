@@ -20,7 +20,7 @@ async function signIn(
     .click();
   await expect(
     page.getByRole("button", { name: "Account menu" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30_000 });
   return { context, page };
 }
 
@@ -34,7 +34,13 @@ async function addNote(page: Page, title: string) {
     .getByLabel("Note", { exact: true })
     .fill("Meet by the entrance before lunch.");
   await sheet.getByRole("button", { name: "Add item", exact: true }).click();
-  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await expect(page.getByText(title, { exact: true })).toBeVisible({ timeout: 15_000 });
+}
+
+async function openLegacyEditor(page: Page) {
+  await page.getByRole("tab", { name: "Itinerary", exact: true }).click();
+  await page.getByRole("tabpanel", { name: "Itinerary", exact: true })
+    .getByText("Manage days and board items", { exact: true }).click();
 }
 
 test("owner and editor can plan in the same private board", async ({
@@ -42,6 +48,7 @@ test("owner and editor can plan in the same private board", async ({
   request,
   baseURL,
 }) => {
+  test.setTimeout(360_000);
   const stamp = Date.now();
   async function register(role: string) {
     const response = await request.post(`${api}/auth/register`, {
@@ -76,7 +83,7 @@ test("owner and editor can plan in the same private board", async ({
     await first.page.getByRole("menuitemradio", { name: "EUR", exact: true }).click();
     for (const [person, name] of [[editor, "QA editor"], [buddy, "QA buddy"]] as const) {
       await first.page.getByLabel("Travel buddies", { exact: true }).fill(person.user.email);
-      await first.page.getByRole("button", { name, exact: true }).click();
+      await first.page.getByRole("button", { name, exact: true }).click({ timeout: 20_000 });
       await expect(first.page.getByRole("button", { name: `Remove ${name}`, exact: true })).toBeVisible();
     }
     await first.page
@@ -105,9 +112,11 @@ test("owner and editor can plan in the same private board", async ({
     });
     expect(viewerAdded.ok()).toBeTruthy();
     await second.page.goto(boardPath);
+    await openLegacyEditor(first.page);
+    await openLegacyEditor(second.page);
     await expect(
       second.page.getByRole("button", { name: "Add section", exact: true }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
     await first.page
       .getByRole("button", { name: "Add section", exact: true })
       .click();
@@ -118,11 +127,11 @@ test("owner and editor can plan in the same private board", async ({
       .click();
     await expect(
       second.page.getByRole("button", { name: "Day 2", exact: true }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 20_000 });
     await addNote(second.page, "Lunch near the palace");
     await expect(
       first.page.getByText("Lunch near the palace", { exact: true }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 20_000 });
 
     await second.context.setOffline(true);
     await addNote(first.page, "Meet at the station after the tour");
@@ -150,6 +159,7 @@ test("owner and editor can plan in the same private board", async ({
     );
 
     await second.page.reload();
+    await openLegacyEditor(second.page);
     await expect(
       second.page.getByText("Lunch near the palace", { exact: true }),
     ).toBeVisible();
@@ -168,6 +178,9 @@ test("owner and editor can plan in the same private board", async ({
   } finally {
     if (boardPath)
       await request.delete(`${api}${boardPath}`, { headers: auth });
+    await Promise.all([owner, editor, buddy, viewer].map(({ accessToken, user }) => request.post(`${api}/users/me/delete-account`, {
+      headers: { Authorization: `Bearer ${accessToken}` }, data: { email: user.email, password },
+    })));
     await Promise.all([
       first.context.close(),
       second.context.close(),

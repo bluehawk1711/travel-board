@@ -25,7 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { Socket } from 'socket.io-client';
-import { boardPlaceMetadata, UI_MESSAGES } from '@travel-board/shared';
+import { boardPlaceMetadata, isDestination, orderedTripDays, UI_MESSAGES, type VisitPlacement } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
 import { BoardComments } from '@/components/board-comments';
@@ -37,6 +37,7 @@ import { BoardReportSheet } from '@/components/board/board-report-sheet';
 import { BoardPlaceDaySheet, BoardPlaceSheet } from '@/components/board/board-place-sheet';
 import { BoardShareSheet } from '@/components/board/board-share-sheet';
 import { ItineraryWorkspace } from '@/components/board/itinerary-workspace';
+import { NativeTravelWorkspace, TravelVisitDetails, type TravelTab } from '@/components/board/native-travel-workspace';
 import { StopSelectionBar } from '@/components/board/stop-selection-bar';
 import { StopActionSheet } from '@/components/board/stop-action-sheet';
 import { BudgetSheet } from '@/components/board/budget-sheet';
@@ -458,6 +459,10 @@ export default function BoardDetailScreen() {
   );
   const [colorSection, setColorSection] = useState<BoardSection | null>(null);
   const [tab, setTab] = useState<TabKey>('itinerary');
+  const [travelTab, setTravelTab] = useState<TravelTab>('board');
+  const [visitId, setVisitId] = useState<string | null>(null);
+  const [mapFocus, setMapFocus] = useState<string | null>(null);
+  const movingVisit = useRef(false);
   // Day selector (image-3 style): null = all days, otherwise a single day.
   // `?day=N` (from the board map) opens the board on that day.
   const [dayFilter, setDayFilter] = useState<number | string | null>(() => parseDayParam(dayParam));
@@ -475,7 +480,7 @@ export default function BoardDetailScreen() {
   const [itemModal, setItemModal] = useState<
     | {
         mode: 'create';
-        sectionId: string;
+        sectionId: string | null;
         /** Preselected type when opened from the canvas radial menu. */
         type?: BoardItemType;
         /** Canvas spot for a create (FREEFORM boards). */
@@ -485,9 +490,9 @@ export default function BoardDetailScreen() {
     | null
   >(null);
   const [placePicker, setPlacePicker] = useState<
-    { kind: 'catalog'; dayId: string } | { kind: 'recommended'; place: CatalogPlace } | null
+    { kind: 'catalog'; dayId: string | null } | { kind: 'recommended'; place: CatalogPlace } | null
   >(null);
-  const [placeSave, setPlaceSave] = useState<{ dayId: string; placeId: string } | null>(null);
+  const [placeSave, setPlaceSave] = useState<{ dayId: string | null; placeId: string } | null>(null);
   const [placeAddError, setPlaceAddError] = useState<string>();
   const addingPlace = useRef(false);
   const [showMembers, setShowMembers] = useState(false);
@@ -512,6 +517,7 @@ export default function BoardDetailScreen() {
 
   const canEdit = board?.role === 'OWNER' || board?.role === 'EDITOR';
   const editingItinerary = workspaceOpen && canEdit && !deleted;
+  const showTravel = Boolean(board && !deleted && !showOverview && !workspaceOpen && dayParam === undefined);
   const showBoardGrid = canEdit && !showOverview && !workspaceOpen && !deleted && tab === 'itinerary';
   if (board && dayParam === lastDayParam && typeof dayFilter === 'number') {
     setDayFilter(board.sections[dayFilter]?.id ?? null);
@@ -519,6 +525,7 @@ export default function BoardDetailScreen() {
   const activeDay = board?.sections.find((section) => section.id === dayFilter);
   const gridDay = activeDay ?? board?.sections[0];
   const placeDay = placePicker?.kind === 'catalog' ? board?.sections.find((section) => section.id === placePicker.dayId) : undefined;
+  const visit = board?.sections.flatMap((section) => section.items).find((item) => item.id === visitId);
   const destination = board?.destination?.trim().slice(0, 120);
   const recommendations = useQuery({
     queryKey: ['catalog', 'board-recommendations', destination],
@@ -969,7 +976,26 @@ export default function BoardDetailScreen() {
   /** Apply the row the item modal just created/updated (no refetch). */
   const handleSavedItem = (saved: BoardItem) => {
     patchBoard((current) => upsertItem(current, saved));
+    if (!board?.sections.some((section) => section.id === saved.sectionId)) void queryClient.invalidateQueries({ queryKey: boardKey });
     track('clickSaveStopChanges', { itemId: saved.id, type: saved.type });
+  };
+
+  const handleVisitPlacement = async (item: BoardItem, placement: VisitPlacement) => {
+    if (!board || movingVisit.current) return false;
+    movingVisit.current = true;
+    const target = board.sections.find((section) => placement.sectionId ? section.id === placement.sectionId : section.isUnscheduled);
+    if (target) {
+      const index = target.items.filter((stop) => stop.id !== item.id).findIndex((stop) => stop.id === placement.beforeId);
+      patchBoard((current) => moveItemToSection(current, item.id, target.id, index < 0 ? target.items.length : index));
+    }
+    try {
+      await api.moveItem(board.id, item.id, { ...placement, expectedSectionId: item.sectionId, expectedPosition: item.position });
+      await queryClient.invalidateQueries({ queryKey: boardKey });
+      return true;
+    } catch (error) {
+      rollback(error instanceof ApiError ? error.message : UI_MESSAGES.BOARDS.SAVE_FAILED);
+      return false;
+    } finally { movingVisit.current = false; }
   };
 
   /**
@@ -1092,7 +1118,7 @@ export default function BoardDetailScreen() {
    * the server emits one `canvas:nodes` broadcast.
    */
   const handleCanvasNodes = async (patches: CanvasNodePatch[]) => {
-    if (!board || patches.length === 0) return;
+    if (!board || patches.length === 0) return false;
     const bodies = patches.map((patch) => ({
       id: patch.id,
       ...(patch.x !== undefined ? { canvasX: patch.x } : {}),
@@ -1111,10 +1137,12 @@ export default function BoardDetailScreen() {
     try {
       await api.updateCanvasNodes(board.id, patches);
       track('clickCanvasMoveNode', { count: patches.length });
+      return true;
     } catch (err) {
       rollback(
         err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.SAVE_FAILED,
       );
+      return false;
     }
   };
 
@@ -1222,28 +1250,32 @@ export default function BoardDetailScreen() {
   };
   const handleQuickAddItem = () => openPlaceSheet(gridDay?.id);
 
-  const addCatalogPlace = async (section: BoardSection, place: CatalogPlace) => {
+  const addCatalogPlace = async (section: BoardSection | null, place: CatalogPlace) => {
     if (!board || !canEdit || addingPlace.current) return;
     addingPlace.current = true;
-    setPlaceSave({ dayId: section.id, placeId: place.id });
+    setPlaceSave({ dayId: section?.id ?? null, placeId: place.id });
     setPlaceAddError(undefined);
     try {
-      const nextPosition = Math.max(-1, ...section.items.map((item) => item.position)) + 1;
-      const saved = await api.createItem(board.id, section.id, {
+      const [detail, photos] = await Promise.allSettled([api.getCatalogPlace(place.id), api.getCatalogPhotos(place.id)]);
+      const photo = photos.status === 'fulfilled' ? photos.value.find((entry) => entry.primary || entry.publicUrl === place.primaryImageUrl) : undefined;
+      const saved = await api.createItem(board.id, section?.id ?? null, {
         type: 'PLACE',
         title: place.name,
         description: place.shortDescription ?? place.formattedAddress ?? undefined,
-        imageUrl: place.primaryImageUrl ?? undefined,
+        imageUrl: photo?.publicUrl ?? undefined,
         placeId: place.id,
         placeCategory: place.category.name,
         lat: place.latitude,
         lng: place.longitude,
-        position: nextPosition,
-        date: sectionDateValue(board.startDate, board.sections.findIndex((day) => day.id === section.id)) ?? undefined,
-        metadata: boardPlaceMetadata(place.formattedAddress ?? '', ''),
+        metadata: boardPlaceMetadata(place.formattedAddress ?? '', detail.status === 'fulfilled' ? (detail.value.tags ?? []).join(', ') : ''),
+        visit: {
+          city: place.city.name, country: place.country?.name ?? null,
+          openingHours: detail.status === 'fulfilled' ? detail.value.openingHours ?? null : null,
+          photoCredit: photo ? { attribution: photo.attribution, sourceUrl: photo.sourceUrl, licenseUrl: photo.licenseUrl } : null,
+        },
       });
       handleSavedItem(saved);
-      setDayFilter(section.id);
+      setDayFilter(section?.id ?? null);
       setPlacePicker(null);
       showToast(UI_MESSAGES.BOARDS.MAP_PLACE_ADDED, 'success');
     } catch (error) {
@@ -1370,11 +1402,23 @@ export default function BoardDetailScreen() {
     getBoardSocket()
       .then((socket) => {
         if (cancelled) return;
-        socket.emit('board:join', { boardId: id }, (res: { ok: boolean }) => {
-          if (!cancelled && res?.ok) setJoined(true);
-        });
+        const join = () => {
+          socket.timeout(5000).emit('board:join', { boardId: id }, (error: Error | null, res?: { ok: boolean }) => {
+            if (cancelled) return;
+            const connected = !error && Boolean(res?.ok);
+            setJoined(connected);
+            if (connected) void queryClient.invalidateQueries({ queryKey: queryKeys.board(id) });
+          });
+        };
+        const disconnect = () => setJoined(false);
 
         const onChange = (event: BoardChangeEvent) => {
+          if (event.boardId !== id) return;
+          if (event.type === 'budget:changed' || event.type === 'itinerary:changed') {
+            if (event.type === 'budget:changed') void queryClient.invalidateQueries({ queryKey: queryKeys.boardBudget(event.boardId) });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.boardItinerary(event.boardId) });
+            return;
+          }
           if (event.type === 'board:removed') {
             setDeleted(true);
             return;
@@ -1383,7 +1427,7 @@ export default function BoardDetailScreen() {
             void queryClient.invalidateQueries({ queryKey: queryKeys.board(event.boardId) });
             return;
           }
-          if (event.type === 'items:moved' || event.type === 'items:removed') {
+          if (event.type === 'items:moved' || event.type === 'items:removed' || event.type === 'item:moved') {
             // A bulk operation touches many rows at once — one refetch keeps
             // every day gapless instead of patching rows one by one.
             void queryClient.invalidateQueries({ queryKey: queryKeys.board(event.boardId) });
@@ -1393,6 +1437,7 @@ export default function BoardDetailScreen() {
             queryKeys.board(event.boardId),
             (current) => (current ? applyBoardChange(current, event) : current),
           );
+          if (event.type !== 'canvas:nodes') void queryClient.invalidateQueries({ queryKey: queryKeys.boardItinerary(event.boardId) });
         };
         const onPresence = (payload: BoardPresenceEvent) => {
           setEditors(payload.activeUserIds);
@@ -1445,6 +1490,8 @@ export default function BoardDetailScreen() {
           );
         };
 
+        socket.on('connect', join);
+        socket.on('disconnect', disconnect);
         socket.on('board:change', onChange);
         socket.on('board:presence', onPresence);
         socket.on('board:cursor', onCursor);
@@ -1452,12 +1499,15 @@ export default function BoardDetailScreen() {
         liveRef.current = {
           socket,
           handlers: [
+            { event: 'connect', remove: () => socket.off('connect', join) },
+            { event: 'disconnect', remove: () => socket.off('disconnect', disconnect) },
             { event: 'board:change', remove: () => socket.off('board:change', onChange) },
             { event: 'board:presence', remove: () => socket.off('board:presence', onPresence) },
             { event: 'board:cursor', remove: () => socket.off('board:cursor', onCursor) },
             { event: 'reaction:changed', remove: () => socket.off('reaction:changed', onReaction) },
           ],
         };
+        if (socket.connected) join();
       })
       .catch(() => {});
 
@@ -1466,7 +1516,7 @@ export default function BoardDetailScreen() {
       const live2 = liveRef.current;
       liveRef.current = null;
       if (!live2) return;
-      live2.socket.emit('board:leave', { boardId: id });
+      if (live2.socket.connected) live2.socket.emit('board:leave', { boardId: id });
       for (const h of live2.handlers) h.remove();
     };
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1926,7 +1976,30 @@ export default function BoardDetailScreen() {
             </Pressable>
           </View>
         ) : board ? (
-          showBoardGrid ? (
+          showTravel ? (
+            <NativeTravelWorkspace board={board} editable={!!canEdit} tab={travelTab} setTab={setTravelTab}
+              focusedId={mapFocus} travelers={members.length ? members.map(({ user }) => user) : [board.owner]}
+              onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/boards')}
+              onDetails={() => router.push({ pathname: '/board/edit', params: { id: board.id } })}
+              onMembers={() => setShowMembers(true)} onShare={() => setSharing(true)} onChat={() => void handleOpenChat()}
+              onAdd={(sectionId) => {
+                setPlaceAddError(undefined);
+                setPlacePicker({ kind: 'catalog', dayId: sectionId ?? null });
+              }}
+              onRecommend={(place) => { setPlaceAddError(undefined); setPlacePicker({ kind: 'recommended', place }); }}
+              onAddDay={() => setShowAddSection(true)} onLegacy={() => { setTab('itinerary'); setWorkspaceOpen(true); }}
+              onOpen={(item) => setVisitId(item.id)}
+              onOverview={() => setShowOverview(true)}
+              onFullMap={() => router.push({ pathname: '/board/[id]/map', params: { id: board.id, ...(mapFocus ? { focus: mapFocus } : {}) } })}
+              renderCanvas={() => <BoardCanvas items={allItems.filter(isDestination)} sections={board.sections}
+                travelBoardId={board.id} travelerId={viewer?.id} canEdit={!!canEdit} onOpenItem={(item) => setVisitId(item.id)}
+                onOpenSection={(sectionId) => { setDayFilter(sectionId); setTravelTab('itinerary'); }}
+                onCommitNodes={handleCanvasNodes} onCommitFrame={(sectionId, frame) => void handleCanvasFrame(sectionId, frame)}
+                onMoveToSection={(item, sectionId) => void handleMoveItemToDay(item, sectionId)}
+                onDuplicateItem={(item) => void handleDuplicateItem(item)} onDeleteItem={handleDeleteItem}
+                onAddPlace={() => { setPlaceAddError(undefined); setPlacePicker({ kind: 'catalog', dayId: null }); }} />}
+            />
+          ) : showBoardGrid ? (
             <ItineraryWorkspace
               board={board}
               dateRange={dateRange}
@@ -2315,7 +2388,7 @@ export default function BoardDetailScreen() {
       </SafeAreaView>
 
       {/* Floating action menu */}
-      {board && !deleted && !selectMode && !editingItinerary && !showBoardGrid ? (
+      {board && !deleted && !selectMode && !editingItinerary && !showBoardGrid && !showTravel ? (
         <FloatingActionMenu actions={floatActions} trigger={canEdit ? 'add' : 'ellipsis-horizontal'} />
       ) : null}
 
@@ -2335,7 +2408,7 @@ export default function BoardDetailScreen() {
       {showAddSection ? (
         <AddSectionModal
           visible
-          initialTitle={`Day ${(board?.sections.length ?? 0) + 1}`}
+          initialTitle={`Day ${(board ? orderedTripDays(board.sections).length : 0) + 1}`}
           heading={
             insertAfter === null
               ? 'New day'
@@ -2394,21 +2467,25 @@ export default function BoardDetailScreen() {
           } : undefined}
         />
       ) : null}
-      {canEdit && placeDay && !deleted ? (
+      {board && canEdit && placePicker?.kind === 'catalog' && (placeDay || placePicker.dayId === null) && !deleted ? (
         <BoardPlaceSheet
-          key={placeDay.id}
-          day={placeDay.title}
+          key={placeDay?.id ?? 'unscheduled'}
+          day={placeDay?.title ?? 'Unscheduled'}
           destination={destination}
           pendingPlaceId={placeSave?.placeId}
           error={placeAddError}
           onClose={() => setPlacePicker(null)}
-          onAdd={(place) => void addCatalogPlace(placeDay, place)}
+          onAdd={(place) => void addCatalogPlace(placeDay ?? null, place)}
           onNewItem={() => {
             setPlacePicker(null);
-            setItemModal({ mode: 'create', sectionId: placeDay.id });
+            setItemModal({ mode: 'create', sectionId: placeDay?.id ?? null, type: placeDay ? undefined : 'PLACE' });
           }}
         />
       ) : null}
+      {board && visit && !deleted && <TravelVisitDetails key={visit.id} board={board} item={visit} editable={!!canEdit}
+        close={() => setVisitId(null)} saved={() => setVisitId(null)}
+        showMap={() => { setMapFocus(visit.id); setTravelTab('map'); setVisitId(null); }}
+        remove={() => { setVisitId(null); handleDeleteItem(visit); }} move={handleVisitPlacement} />}
       {board && canEdit && placePicker?.kind === 'recommended' && !deleted ? (
         <BoardPlaceDaySheet
           board={board}

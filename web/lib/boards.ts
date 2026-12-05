@@ -1,9 +1,11 @@
 import { authFetch } from "./api";
 import type { BoardDetail, BoardItem, BoardSection } from "./board-types";
-import type { BoardDrive, DrivePlaces, TripCoverCredit } from "@travel-board/shared";
+import { createTravelWorkspaceClient, type BoardDrive, type DrivePlaces, type TravelMode, type TripCoverCredit, type VisitPlacement } from "@travel-board/shared";
 
-export function fetchBoardDrive(boardId: string, dayId: string, signal?: AbortSignal) {
-  return authFetch<BoardDrive>(`/boards/${boardId}/sections/${dayId}/drive`, { signal });
+export const workspaceApi = createTravelWorkspaceClient(authFetch);
+
+export function fetchBoardDrive(boardId: string, dayId: string, signal?: AbortSignal, mode: TravelMode = "driving") {
+  return authFetch<BoardDrive>(`/boards/${boardId}/sections/${dayId}/drive?mode=${mode}`, { signal });
 }
 
 export function fetchDrivePlaces(boardId: string, dayId: string, radiusKm: number, q: string, signal?: AbortSignal) {
@@ -103,7 +105,7 @@ export function updateBoard(
 
 type ItemFields = Partial<Pick<BoardItem,
   "description" | "imageUrl" | "url" | "placeId" | "placeCategory" |
-  "lat" | "lng" | "date" | "startTime" | "position" | "canvasX" | "canvasY" | "metadata"
+  "lat" | "lng" | "date" | "startTime" | "position" | "canvasX" | "canvasY" | "metadata" | "visit"
 >> & { title: string };
 
 function write<T>(path: string, method: "POST" | "PATCH" | "DELETE", data?: object) {
@@ -114,8 +116,8 @@ export function createBoardSection(boardId: string, data: { title: string; posit
   return write<Omit<BoardSection, "items">>(`/boards/${boardId}/sections`, "POST", data);
 }
 
-export function updateBoardSection(sectionId: string, title: string) {
-  return write<Omit<BoardSection, "items">>(`/boards/sections/${sectionId}`, "PATCH", { title });
+export function updateBoardSection(sectionId: string, details: string | Pick<BoardSection, "title" | "notes" | "accommodation">) {
+  return write<Omit<BoardSection, "items">>(`/boards/sections/${sectionId}`, "PATCH", typeof details === "string" ? { title: details } : details);
 }
 
 export function deleteBoardSection(sectionId: string) {
@@ -144,7 +146,7 @@ export function reorderBoardSections(boardId: string, orderedSectionIds: string[
   return write(`/boards/${boardId}/sections/reorder`, "PATCH", { orderedSectionIds });
 }
 
-export function createBoardItem(boardId: string, data: ItemFields & { type: BoardItem["type"]; sectionId: string }) {
+export function createBoardItem(boardId: string, data: ItemFields & { type: BoardItem["type"]; sectionId: string | null }) {
   return write<BoardItem>(`/boards/${boardId}/items`, "POST", data);
 }
 
@@ -156,8 +158,8 @@ export function deleteBoardItem(itemId: string) {
   return write(`/boards/items/${itemId}`, "DELETE");
 }
 
-export function moveBoardItem(itemId: string, sectionId: string) {
-  return write<BoardItem>(`/boards/items/${itemId}/move`, "PATCH", { sectionId });
+export function moveBoardItem(itemId: string, placement: string | VisitPlacement) {
+  return write<BoardItem>(`/boards/items/${itemId}/move`, "PATCH", typeof placement === "string" ? { sectionId: placement } : placement);
 }
 
 export function reorderBoardItems(boardId: string, sectionId: string, orderedItemIds: string[]) {
@@ -165,9 +167,20 @@ export function reorderBoardItems(boardId: string, sectionId: string, orderedIte
 }
 
 export function moveCanvasCard(boardId: string, id: string, x: number, y: number) {
-  return write<{ items: BoardItem[] }>(`/boards/${boardId}/canvas/nodes`, "PATCH", { nodes: [{ id, x, y }] });
+  return updateCanvasPositions(boardId, [{ id, x, y }]);
 }
 
+export interface CanvasPositionPatch {
+  id: string;
+  x: number | null;
+  y: number | null;
+  expectedX?: number | null;
+  expectedY?: number | null;
+}
+
+export function updateCanvasPositions(boardId: string, nodes: CanvasPositionPatch[]) {
+  return write<{ items: BoardItem[] }>(`/boards/${boardId}/canvas/nodes`, "PATCH", { nodes });
+}
 export function saveBoardItem(itemId: string, boardId: string, sectionId: string) {
   return write<BoardItem>(`/boards/items/${itemId}/save-to-board`, "POST", { boardId, sectionId });
 }

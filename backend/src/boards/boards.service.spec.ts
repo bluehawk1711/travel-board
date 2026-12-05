@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -201,143 +202,123 @@ describe('BoardsService', () => {
       bio: null,
       avatarUrl: null,
     };
-    const viewer = {
-      id: 'user-2',
-      email: 'viewer@test.com',
-      name: 'Viewer',
-      bio: null,
-      avatarUrl: null,
-    };
-
-    const itemRow = {
+    const viewer = { ...owner, id: 'user-2' };
+    const board = { id: 'board-1', ownerId: owner.id, startDate: '2030-02-16' };
+    const item = {
       id: 'item-1',
-      boardId: 'board-1',
+      boardId: board.id,
       sectionId: 'sec-1',
-      title: 'Stop',
+      position: 0,
+      date: '2030-02-16',
     };
-
-    /** `tx.update(...).set(...).where(...)` — awaited directly or via `.returning()`. */
-    const makeTx = (movedRow: Record<string, unknown>) => {
-      const update = jest.fn().mockImplementation(() => ({
-        set: jest.fn().mockReturnValue({
-          where: jest.fn().mockImplementation(() => ({
-            returning: jest.fn().mockResolvedValue([movedRow]),
-          })),
-        }),
-      }));
-      const sourceSelect = jest.fn().mockReturnValue({
-        from: jest.fn().mockReturnValue({
-          where: jest.fn().mockReturnValue({
-            orderBy: jest.fn().mockResolvedValue([{ id: 'item-0' }]),
-          }),
-        }),
-      });
-      return { update, select: sourceSelect };
-    };
-
-    const mockSiblings = (ids: string[]) => {
-      mockDb.select.mockReturnValue({
-        from: jest.fn().mockReturnValue({
-          where: jest.fn().mockReturnValue({
-            orderBy: jest.fn().mockResolvedValue(ids.map((id) => ({ id }))),
-          }),
-        }),
-      });
-    };
-
-    it('moves an item into another section and closes the source gap', async () => {
-      mockDb.query.boardItems.findFirst.mockResolvedValue(itemRow);
-      mockDb.query.boards.findFirst.mockResolvedValue({
-        id: 'board-1',
-        ownerId: 'owner-1',
-      });
-      mockDb.query.boardSections.findFirst.mockResolvedValue({
-        id: 'sec-2',
-        boardId: 'board-1',
-      });
-      mockSiblings(['item-b', 'item-c']);
-
-      const tx = makeTx({
-        ...itemRow,
-        sectionId: 'sec-2',
-        position: 1,
-      });
-      mockDb.transaction.mockImplementation(
-        (cb: (t: typeof tx) => Promise<unknown>) => cb(tx),
-      );
-
-      const result = await service.moveItem(owner, 'item-1', {
-        sectionId: 'sec-2',
-        position: 1,
-      });
-
-      expect(result).toMatchObject({ id: 'item-1', sectionId: 'sec-2' });
-      expect(mockDb.transaction).toHaveBeenCalledTimes(1);
-      // 1 section change + 3 target positions + 1 source renumber
-      expect(tx.update).toHaveBeenCalledTimes(5);
+    const days = [
+      { id: 'sec-1', boardId: board.id },
+      { id: 'sec-2', boardId: board.id },
+    ];
+    const sibling = (id: string, sectionId: string, position: number) => ({
+      id,
+      sectionId,
+      position,
     });
 
-    it('reorders inside one section without renumbering a source section', async () => {
-      mockDb.query.boardItems.findFirst.mockResolvedValue(itemRow);
-      mockDb.query.boards.findFirst.mockResolvedValue({
-        id: 'board-1',
-        ownerId: 'owner-1',
-      });
-      mockDb.query.boardSections.findFirst.mockResolvedValue({
-        id: 'sec-1',
-        boardId: 'board-1',
-      });
-      mockSiblings(['item-1', 'item-b']);
-
-      const tx = makeTx({ ...itemRow });
+    function useTransaction(rows: ReturnType<typeof sibling>[], saved = item) {
+      const set = jest
+        .fn<unknown, [Record<string, unknown>]>()
+        .mockReturnValue({
+          where: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([saved]),
+          }),
+        });
+      const lockBoard = jest.fn().mockResolvedValue([board]);
+      const lockItems = jest.fn().mockResolvedValue(rows);
+      const tx = {
+        query: {
+          boardItems: { findFirst: jest.fn().mockResolvedValue(item) },
+          boardSections: { findMany: jest.fn().mockResolvedValue(days) },
+          boardMembers: {
+            findFirst: jest.fn().mockResolvedValue({ role: 'VIEWER' }),
+          },
+        },
+        select: jest.fn().mockReturnValue({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              for: lockBoard,
+              orderBy: jest.fn().mockReturnValue({ for: lockItems }),
+            }),
+          }),
+        }),
+        update: jest.fn().mockReturnValue({ set }),
+      };
+      mockDb.query.boardItems.findFirst.mockResolvedValue(item);
       mockDb.transaction.mockImplementation(
         (cb: (t: typeof tx) => Promise<unknown>) => cb(tx),
       );
+      return { tx, set, lockBoard, lockItems };
+    }
 
-      await service.moveItem(owner, 'item-1', {
+    it('moves an item into another section and closes the source gap', async () => {
+      const { set, lockBoard, lockItems } = useTransaction(
+        [
+          item,
+          sibling('item-0', 'sec-1', 1),
+          sibling('item-b', 'sec-2', 0),
+          sibling('item-c', 'sec-2', 1),
+        ],
+        { ...item, sectionId: 'sec-2', position: 1, date: '2030-02-17' },
+      );
+
+      const result = await service.moveItem(owner, item.id, {
+        sectionId: 'sec-2',
+        beforeId: 'item-c',
+      });
+
+      expect(result).toMatchObject({
+        id: item.id,
+        sectionId: 'sec-2',
+        position: 1,
+        date: '2030-02-17',
+      });
+      expect(lockBoard).toHaveBeenCalledWith('update');
+      expect(lockItems).toHaveBeenCalledWith('update');
+      expect(set.mock.calls.map(([value]) => value)).toEqual([
+        { sectionId: 'sec-2', position: 1, date: '2030-02-17' },
+        { position: 2 },
+        { position: 0 },
+      ]);
+    });
+
+    it('reorders inside the day without changing the scheduled date', async () => {
+      const { set } = useTransaction([item, sibling('item-b', 'sec-1', 1)]);
+      await service.moveItem(owner, item.id, {
         sectionId: 'sec-1',
         position: 1,
       });
-
-      // 1 section change + 2 target positions, no source pass
-      expect(tx.update).toHaveBeenCalledTimes(3);
+      expect(set.mock.calls.map(([value]) => value)).toEqual([
+        { sectionId: 'sec-1', position: 1, date: '2030-02-16' },
+        { position: 0 },
+      ]);
     });
 
-    it('rejects a viewer (permissions live in the service layer)', async () => {
-      mockDb.query.boardItems.findFirst.mockResolvedValue(itemRow);
-      mockDb.query.boards.findFirst.mockResolvedValue({
-        id: 'board-1',
-        ownerId: 'owner-1',
-      });
-      mockDb.query.boardMembers.findFirst.mockResolvedValue({
-        userId: 'user-2',
-        role: 'VIEWER',
-      });
-
+    it('rejects a viewer before updating any rows', async () => {
+      const { set } = useTransaction([]);
       await expect(
-        service.moveItem(viewer, 'item-1', {
-          sectionId: 'sec-2',
-        }),
+        service.moveItem(viewer, item.id, { sectionId: 'sec-2' }),
       ).rejects.toThrow(ForbiddenException);
-      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(set).not.toHaveBeenCalled();
     });
 
-    it('rejects a section that belongs to another board', async () => {
-      mockDb.query.boardItems.findFirst.mockResolvedValue(itemRow);
-      mockDb.query.boards.findFirst.mockResolvedValue({
-        id: 'board-1',
-        ownerId: 'owner-1',
-      });
-      mockDb.query.boardSections.findFirst.mockResolvedValue({
-        id: 'sec-x',
-        boardId: 'board-2',
-      });
-
+    it('rejects an unrelated section and stale placement expectations', async () => {
+      const { set } = useTransaction([]);
       await expect(
-        service.moveItem(owner, 'item-1', {
-          sectionId: 'sec-x',
-        }),
+        service.moveItem(owner, item.id, { sectionId: 'sec-x' }),
       ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.moveItem(owner, item.id, {
+          sectionId: 'sec-2',
+          expectedPosition: 2,
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(set).not.toHaveBeenCalled();
     });
   });
 
@@ -357,10 +338,36 @@ describe('BoardsService', () => {
       avatarUrl: null,
     };
 
-    /** Route the tx.update().set().where().returning() chain at a row. */
-    const stubTransaction = (row: unknown) => {
+    const stubTransaction = (
+      row: unknown,
+      nodes = [
+        { id: 'item-1', x: 0, y: 0 },
+        { id: 'item-2', x: 30, y: 10 },
+      ],
+    ) => {
       const returning = jest.fn().mockResolvedValue([row]);
       const tx = {
+        query: mockDb.query,
+        select: jest
+          .fn()
+          .mockReturnValueOnce({
+            from: jest.fn().mockReturnValue({
+              where: jest.fn().mockReturnValue({
+                for: jest
+                  .fn()
+                  .mockResolvedValue([{ id: 'board-1', ownerId: owner.id }]),
+              }),
+            }),
+          })
+          .mockReturnValueOnce({
+            from: jest.fn().mockReturnValue({
+              where: jest.fn().mockReturnValue({
+                orderBy: jest
+                  .fn()
+                  .mockReturnValue({ for: jest.fn().mockResolvedValue(nodes) }),
+              }),
+            }),
+          }),
         update: jest.fn().mockReturnValue({
           set: jest.fn().mockReturnValue({
             where: jest.fn().mockReturnValue({ returning }),
@@ -373,40 +380,23 @@ describe('BoardsService', () => {
       return tx;
     };
 
-    beforeEach(() => {
-      mockDb.query.boardItems.findMany.mockResolvedValue([
-        { id: 'item-1', boardId: 'board-1' },
-        { id: 'item-2', boardId: 'board-1' },
-      ]);
-    });
-
     it('rejects a VIEWER before writing anything', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
-        id: 'board-1',
-        ownerId: 'owner-1',
-      });
       mockDb.query.boardMembers.findFirst.mockResolvedValue({
         userId: 'user-2',
         role: 'VIEWER',
       });
+      const tx = stubTransaction(null);
 
       await expect(
         service.updateCanvasNodes('board-1', viewer, {
           nodes: [{ id: 'item-1', x: 10, y: 20 }],
         }),
       ).rejects.toThrow(ForbiddenException);
-      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(tx.update).not.toHaveBeenCalled();
     });
 
     it('rejects the whole batch when one item belongs to another board', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
-        id: 'board-1',
-        ownerId: 'owner-1',
-      });
-      mockDb.query.boardItems.findMany.mockResolvedValue([
-        { id: 'item-1', boardId: 'board-1' },
-        { id: 'item-2', boardId: 'board-2' },
-      ]);
+      const tx = stubTransaction(null, [{ id: 'item-1', x: 0, y: 0 }]);
 
       await expect(
         service.updateCanvasNodes('board-1', owner, {
@@ -416,14 +406,10 @@ describe('BoardsService', () => {
           ],
         }),
       ).rejects.toThrow(BadRequestException);
-      expect(mockDb.transaction).not.toHaveBeenCalled();
+      expect(tx.update).not.toHaveBeenCalled();
     });
 
     it('writes every node in one transaction and returns the updated rows', async () => {
-      mockDb.query.boards.findFirst.mockResolvedValue({
-        id: 'board-1',
-        ownerId: 'owner-1',
-      });
       const tx = stubTransaction({ id: 'item-1', canvasX: 12, zIndex: 3 });
 
       const result = await service.updateCanvasNodes('board-1', owner, {
@@ -436,6 +422,19 @@ describe('BoardsService', () => {
       expect(mockDb.transaction).toHaveBeenCalledTimes(1);
       expect(tx.update).toHaveBeenCalledTimes(2);
       expect(result).toHaveLength(2);
+    });
+
+    it('rejects stale positions for the full batch before writing', async () => {
+      const tx = stubTransaction(null);
+      await expect(
+        service.updateCanvasNodes('board-1', owner, {
+          nodes: [
+            { id: 'item-1', x: 10, expectedX: 0 },
+            { id: 'item-2', x: 25, expectedX: 0 },
+          ],
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(tx.update).not.toHaveBeenCalled();
     });
   });
 

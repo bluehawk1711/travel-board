@@ -4,11 +4,14 @@
 
 - [x] Local backend lint, build and tests, isolated catalog tests, and Next production build.
 - [x] Local two-session board and chat, catalog search, account deletion, catalog administration and catalog outage checks.
+- [x] Local production browser verification of the travel workspace, private and public access, planned-to-actual expenses and PDF export.
 - [ ] Main and catalog migration journals verified in staging and backup/recovery recorded.
 - [ ] At least 50 real published places with geographic coordinates and accessible attributed images.
 - [ ] Main and catalog health, supported place outage behavior and benchmark report.
 - [ ] Email/password, Google OAuth, session and logout, profile/avatar, reset and account management verified.
 - [ ] Board lifecycle, itinerary, MapLibre, manual pins and snapshots verified by reload.
+- [ ] Travel workspace staging smoke covers saved geometry, independent visiting order, date shortening, generated and edited schedules, revocable PDF presentation, expense CRUD, splits and viewer denial.
+- [ ] Authorized OSRM profiles verified for measured routes. Schematic map fallback verified separately.
 - [ ] Discovery, search, likes, saving, save-to-day, public sharing and private data authorization verified.
 - [ ] Invitations, roles, two browsers, realtime edits and reconnect verified.
 - [ ] Direct, group and board messaging with persistent storage, receipts and membership checks.
@@ -23,5 +26,5 @@
 - [x] Capacitor debug/demo APK exists with a distinct package identity (`app.outcasts.demo`): built at `capacitor/android/app/build/outputs/apk/debug/app-debug.apk`.
 - [ ] Project owner verifies the Capacitor APK on a device (sign-in, board edit, place search, message, Android Back).
 - [ ] Expo release APK built and verified on Android. The owner moved Expo ahead of the Capacitor demo after the local web milestone.
-- [ ] Project owner verifies native login, the selected-day grid, adding, dragging and moving stops to another day, trip setup, map fallback and configured map, collaboration, discovery, chat, account settings, keyboard behavior and reconnect. Native freeform canvas is deferred.
+- [ ] Project owner verifies native sign-in, board drag/pan/pinch, fullscreen, day moves, schedule generation, budget and splits, native PDF/share, both map states, Safe Area, keyboard behavior and reconnect.
 - [ ] Completion report records verified and pending workflows, known defects, migration/import/benchmark totals, build paths, setup and licensing obligations.

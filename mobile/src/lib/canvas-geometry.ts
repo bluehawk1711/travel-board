@@ -138,6 +138,7 @@ export function fitTransform(
   bounds: FrameGeometry,
   viewport: { width: number; height: number },
   padding = 48,
+  minimumScale = MIN_SCALE,
 ): { scale: number; tx: number; ty: number } {
   if (bounds.w <= 0 || bounds.h <= 0) {
     return { scale: 1, tx: 0, ty: 0 };
@@ -147,7 +148,7 @@ export function fitTransform(
       (viewport.width - padding * 2) / bounds.w,
       (viewport.height - padding * 2) / bounds.h,
     ),
-    MIN_SCALE,
+    minimumScale,
     MAX_SCALE,
   );
   return {

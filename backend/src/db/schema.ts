@@ -1,4 +1,11 @@
 import { relations, sql } from 'drizzle-orm';
+import type { ExpenseShare, TripBudget } from '../../../shared/trip-budget';
+import type {
+  ItineraryPlan,
+  ItineraryPresentation,
+  ItinerarySettings,
+} from '../../../shared/trip-itinerary';
+import type { VisitDetails } from '../../../shared/travel-workspace';
 import {
   bigint,
   boolean,
@@ -311,6 +318,9 @@ export const boardSections = pgTable(
     title: text('title').notNull(),
     /** 0-based ordering; reordering updates this column. Not unique so reorders don't collide. */
     position: integer('position').notNull().default(0),
+    isUnscheduled: boolean('is_unscheduled').notNull().default(false),
+    notes: text('notes'),
+    accommodation: text('accommodation'),
     /** Optional day tint (hex) chosen from the section action sheet. */
     color: text('color'),
     /**
@@ -331,6 +341,9 @@ export const boardSections = pgTable(
       table.boardId,
       table.position,
     ),
+    uniqueIndex('board_sections_unscheduled_idx')
+      .on(table.boardId)
+      .where(sql`${table.isUnscheduled}`),
   ],
 );
 
@@ -370,6 +383,7 @@ export const boardItems = pgTable(
      * every viewer's calendar, which is what an itinerary means.
      */
     startTime: text('start_time'),
+    visit: jsonb('visit').$type<VisitDetails>(),
     /** Structured payload for typed blocks — see `boards/item-metadata.ts`. */
     metadata: jsonb('metadata'),
     /**
@@ -402,6 +416,95 @@ export const boardItems = pgTable(
 // ─────────────────────────────────────────────────────────────
 // board_saves  (users saving other boards into "my boards")
 // ─────────────────────────────────────────────────────────────
+
+export const boardItineraries = pgTable('board_itineraries', {
+  boardId: uuid('board_id')
+    .primaryKey()
+    .references(() => boards.id, { onDelete: 'cascade' }),
+  revision: integer('revision').notNull(),
+  sourceRevision: text('source_revision').notNull(),
+  settings: jsonb('settings').$type<ItinerarySettings>().notNull(),
+  plan: jsonb('plan').$type<ItineraryPlan>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const boardItineraryShares = pgTable('board_itinerary_shares', {
+  boardId: uuid('board_id')
+    .primaryKey()
+    .references(() => boards.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  presentation: jsonb('presentation').$type<ItineraryPresentation>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const boardBudgets = pgTable('board_budgets', {
+  boardId: uuid('board_id')
+    .primaryKey()
+    .references(() => boards.id, { onDelete: 'cascade' }),
+  currency: text('currency').notNull(),
+  limitMinor: integer('limit_minor'),
+  dailyLimitMinor: integer('daily_limit_minor'),
+  categoryLimits: jsonb('category_limits')
+    .$type<TripBudget['categoryLimits']>()
+    .notNull(),
+  travelerCount: integer('traveler_count'),
+});
+
+export const boardExpenses = pgTable(
+  'board_expenses',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    boardId: uuid('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    currency: text('currency').notNull(),
+    baseAmountMinor: integer('base_amount_minor').notNull(),
+    exchangeRate: text('exchange_rate'),
+    convertedAt: timestamp('converted_at', { withTimezone: true }),
+    category: text('category').notNull(),
+    date: date('date').notNull(),
+    sectionId: uuid('section_id').references(() => boardSections.id, {
+      onDelete: 'set null',
+    }),
+    itemId: uuid('item_id').references(() => boardItems.id, {
+      onDelete: 'set null',
+    }),
+    paidBy: uuid('paid_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    shares: jsonb('shares').$type<ExpenseShare[]>().notNull(),
+    status: text('status', { enum: ['planned', 'actual'] }).notNull(),
+    notes: text('notes'),
+    createdBy: uuid('created_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index('board_expenses_board_date_idx').on(table.boardId, table.date),
+    index('board_expenses_section_idx').on(table.sectionId),
+    index('board_expenses_item_idx').on(table.itemId),
+    check(
+      'board_expenses_amount_check',
+      sql`${table.amountMinor} > 0 and ${table.baseAmountMinor} > 0`,
+    ),
+    check(
+      'board_expenses_status_check',
+      sql`${table.status} in ('planned', 'actual')`,
+    ),
+  ],
+);
 
 export const boardSaves = pgTable(
   'board_saves',
@@ -757,6 +860,10 @@ export const boardCategoriesRelations = relations(
 );
 
 export const boardsRelations = relations(boards, ({ one, many }) => ({
+  budget: one(boardBudgets),
+  itinerary: one(boardItineraries),
+  itineraryShare: one(boardItineraryShares),
+  expenses: many(boardExpenses),
   owner: one(users, { fields: [boards.ownerId], references: [users.id] }),
   category: one(boardCategories, {
     fields: [boards.categoryId],
@@ -769,6 +876,49 @@ export const boardsRelations = relations(boards, ({ one, many }) => ({
   likes: many(likes),
   comments: many(comments),
 }));
+
+export const boardBudgetsRelations = relations(boardBudgets, ({ one }) => ({
+  board: one(boards, {
+    fields: [boardBudgets.boardId],
+    references: [boards.id],
+  }),
+}));
+
+export const boardItinerariesRelations = relations(
+  boardItineraries,
+  ({ one }) => ({
+    board: one(boards, {
+      fields: [boardItineraries.boardId],
+      references: [boards.id],
+    }),
+  }),
+);
+
+export const boardItinerarySharesRelations = relations(
+  boardItineraryShares,
+  ({ one }) => ({
+    board: one(boards, {
+      fields: [boardItineraryShares.boardId],
+      references: [boards.id],
+    }),
+  }),
+);
+
+export const boardExpensesRelations = relations(boardExpenses, ({ one }) => ({
+  board: one(boards, {
+    fields: [boardExpenses.boardId],
+    references: [boards.id],
+  }),
+}));
+
+export type BoardBudget = typeof boardBudgets.$inferSelect;
+export type NewBoardBudget = typeof boardBudgets.$inferInsert;
+export type BoardExpense = typeof boardExpenses.$inferSelect;
+export type NewBoardExpense = typeof boardExpenses.$inferInsert;
+export type BoardItinerary = typeof boardItineraries.$inferSelect;
+export type NewBoardItinerary = typeof boardItineraries.$inferInsert;
+export type BoardItineraryShare = typeof boardItineraryShares.$inferSelect;
+export type NewBoardItineraryShare = typeof boardItineraryShares.$inferInsert;
 
 export const boardMembersRelations = relations(boardMembers, ({ one }) => ({
   board: one(boards, {

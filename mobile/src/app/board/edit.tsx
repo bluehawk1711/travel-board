@@ -167,7 +167,7 @@ export default function EditBoardScreen() {
               coverCredit: board.coverCredit,
               currency: board.currency,
               reminderDays: board.reminderDays,
-              dayCount: board.sections.length,
+              dayCount: board.sections.filter((section) => !section.isUnscheduled).length,
               archived: Boolean(board.archivedAt),
             }}
             submitLabel="Save changes"

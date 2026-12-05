@@ -26,6 +26,7 @@ export interface TravelMapPoint {
   latitude: number;
   longitude: number;
   href?: string;
+  sequence?: number;
 }
 
 export interface TravelMapBounds {
@@ -59,7 +60,7 @@ function geoJson(points: TravelMapPoint[]) {
         type: "Point" as const,
         coordinates: [point.longitude, point.latitude],
       },
-      properties: { id: point.id },
+      properties: { id: point.id, sequence: point.sequence ?? "" },
     })),
   };
 }
@@ -92,6 +93,7 @@ export function TravelMap({
   onSearchBounds,
   onPick,
   driveLine,
+  schematic = false,
   focusedId,
   onFocus,
   workspace = false,
@@ -100,6 +102,7 @@ export function TravelMap({
   onSearchBounds?: (bounds: TravelMapBounds) => void;
   onPick?: (coordinates: Coordinates) => void;
   driveLine?: DriveLine;
+  schematic?: boolean;
   focusedId?: string | null;
   onFocus?: (id: string) => void;
   workspace?: boolean;
@@ -110,6 +113,7 @@ export function TravelMap({
   const onPickRef = useRef(onPick);
   const onFocusRef = useRef(onFocus);
   const driveLineRef = useRef(driveLine);
+  const schematicRef = useRef(schematic);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [selected, setSelected] = useState<string | null>(null);
   const selectedId = focusedId === undefined ? selected : focusedId;
@@ -122,9 +126,13 @@ export function TravelMap({
 
   useEffect(() => {
     driveLineRef.current = driveLine;
-    const source = liveMap.current?.getSource<GeoJSONSource>(DRIVE);
+    schematicRef.current = schematic;
+    const map = liveMap.current;
+    const source = map?.getSource<GeoJSONSource>(DRIVE);
     if (source) void source.setData(routeGeometry(driveLine));
-  }, [driveLine]);
+    if (map?.getLayer("drive-line")) map.setPaintProperty("drive-line", "line-dasharray", schematic ? [2, 2] : [1, 0]);
+    if (map?.getLayer("drive-line-casing")) map.setPaintProperty("drive-line-casing", "line-opacity", schematic ? 0 : 0.9);
+  }, [driveLine, schematic]);
 
   useEffect(() => {
     pointsRef.current = points;
@@ -174,12 +182,12 @@ export function TravelMap({
           current.addSource(DRIVE, { type: "geojson", data: routeGeometry(driveLineRef.current) });
           current.addLayer({
             id: "drive-line-casing", source: DRIVE, type: "line",
-            paint: { "line-color": "#fff", "line-width": 8, "line-opacity": 0.9 },
+            paint: { "line-color": "#fff", "line-width": 8, "line-opacity": schematicRef.current ? 0 : 0.9 },
             layout: { "line-cap": "round", "line-join": "round" },
           });
           current.addLayer({
             id: "drive-line", source: DRIVE, type: "line",
-            paint: { "line-color": "#27739f", "line-width": 5 },
+            paint: { "line-color": "#27739f", "line-width": 5, "line-dasharray": schematicRef.current ? [2, 2] : [1, 0] },
             layout: { "line-cap": "round", "line-join": "round" },
           });
           current.addSource(SOURCE, {
@@ -219,10 +227,16 @@ export function TravelMap({
             filter: ["!", ["has", "point_count"]],
             paint: {
               "circle-color": "#C9714F",
-              "circle-radius": 8,
+              "circle-radius": ["case", ["!=", ["get", "sequence"], ""], 13, 8],
               "circle-stroke-color": "#fff",
               "circle-stroke-width": 2,
             },
+          });
+          current.addLayer({
+            id: "place-sequence", source: SOURCE, type: "symbol",
+            filter: ["!", ["has", "point_count"]],
+            layout: { "text-field": ["to-string", ["get", "sequence"]], "text-size": 11, "text-allow-overlap": true },
+            paint: { "text-color": "#fff" },
           });
           current.on("click", "place-points", (event) => {
             if (onPickRef.current) return;
@@ -314,7 +328,7 @@ export function TravelMap({
   }
 
   return (
-    <div className={cn("space-y-3 px-4 pb-5", workspace && "flex min-h-0 flex-col p-0")}>
+    <div className={cn("space-y-3 px-4 pb-5", workspace && "flex min-h-0 flex-1 flex-col p-0")}>
       <div className={cn("relative overflow-hidden rounded-2xl border border-border bg-muted", workspace && "min-h-64 flex-1")}>
         <div
           ref={container}

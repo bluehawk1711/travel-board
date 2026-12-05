@@ -39,8 +39,8 @@ export function BoardDetailsForm({ initial, pending, error, onSubmit, onCancel }
   const [archived, setArchived] = useState(Boolean(initial?.archivedAt));
   const [start, setStart] = useState(initial?.startDate?.slice(0, 10) ?? "");
   const [end, setEnd] = useState(initial?.endDate?.slice(0, 10) ?? "");
-  const minimum = Math.max(1, initial?.sections.length ?? 0);
-  const [days, setDays] = useState(String(initial ? minimum : 7));
+  const existingDays = initial?.sections.filter((section) => !section.isUnscheduled).length ?? 0;
+  const [days, setDays] = useState(String(initial ? Math.max(1, existingDays) : 7));
   const [currency, setCurrency] = useState(initial?.currency ?? "INR");
   const [reminder, setReminder] = useState<number | null>(initial ? initial.reminderDays ?? null : 3);
   const [custom, setCustom] = useState(reminder !== null && ![1, 3, 9].includes(reminder));
@@ -51,9 +51,9 @@ export function BoardDetailsForm({ initial, pending, error, onSubmit, onCancel }
   const { data: categories } = useBoardCategories();
   const isItinerary = !initial || initial.boardType === "ITINERARY";
   const dateCount = tripDateCount(start, end);
-  const requested = Math.max(dateCount ?? Number(days), minimum);
+  const requested = dateCount ?? Number(days);
   const invalidDates = Boolean(start && end && !dateCount);
-  const invalidDays = isItinerary && (!Number.isInteger(requested) || requested > Math.max(minimum, MAX_TRIP_DAYS) || (!dateCount && Number(days) < 1));
+  const invalidDays = isItinerary && (!Number.isInteger(requested) || requested > MAX_TRIP_DAYS || requested < 1);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -104,8 +104,8 @@ export function BoardDetailsForm({ initial, pending, error, onSubmit, onCancel }
             {isItinerary && (
               <div className="space-y-1">
                 <Label htmlFor="trip-days">Number of days</Label>
-                <Input id="trip-days" type="number" min={minimum} max={Math.max(minimum, MAX_TRIP_DAYS)} required={dateCount === null} readOnly={dateCount !== null} value={dateCount === null ? days : requested} onChange={(event) => setDays(event.target.value)} />
-                {dateCount !== null && dateCount < minimum ? <p className="text-xs text-muted-foreground">Your existing days stay on the board.</p> : null}
+                <Input id="trip-days" type="number" min={1} max={MAX_TRIP_DAYS} required={dateCount === null} readOnly={dateCount !== null} value={dateCount === null ? days : requested} onChange={(event) => setDays(event.target.value)} />
+                {requested < existingDays ? <p className="text-xs text-muted-foreground">Stops from removed days move to Unscheduled.</p> : null}
               </div>
             )}
             <div className="space-y-1">

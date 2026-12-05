@@ -1,22 +1,23 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
-import { Suspense, type CSSProperties } from "react";
+import { Suspense } from "react";
 import { APP, THEME } from "@travel-board/shared";
 import { Providers } from "./providers";
 import { PublicSiteHeader } from "@/components/public-site-header";
 import "./globals.css";
 
-const sharedTheme = Object.fromEntries([
+const themeTokens = [
   ...Object.entries(THEME.colors).map(([name, color]) => [
     `--${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`,
-    color.light,
-  ]),
+    color,
+  ] as const),
   ...Object.entries(THEME.shadows).map(([name, shadow]) => [
     `--shadow-${name}`,
-    shadow.light,
-  ]),
-  ["--radius", `${THEME.radii.lg}px`],
-]) as CSSProperties;
+    shadow,
+  ] as const),
+];
+const themeCss = `:root { --radius: ${THEME.radii.lg}px; ${themeTokens.map(([name, value]) => `${name}: ${value.light};`).join("")} }
+  :root.dark { ${themeTokens.map(([name, value]) => `${name}: ${value.dark};`).join("")} }`;
 
 // Terra Nova Travel typography (DESIGN.md): Plus Jakarta Sans, weights 400–800.
 const jakarta = Plus_Jakarta_Sans({
@@ -58,9 +59,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      style={sharedTheme}
       className={`${jakarta.variable} ${geistMono.variable} h-full antialiased font-sans`}
     >
+      <head><style>{themeCss}</style></head>
       <body className="min-h-full flex flex-col">
         <Providers>
           <Suspense fallback={null}>

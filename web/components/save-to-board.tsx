@@ -7,7 +7,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkPlus, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { Bookmark } from "@/components/ui/brand-icons";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +36,7 @@ import {
   fetchMyBoards,
   saveBoardItem,
 } from "@/lib/boards";
-import type { CatalogPlace } from "@/lib/catalog";
+import { fetchCatalogPhotos, type CatalogPlace } from "@/lib/catalog";
 import { queryKeys } from "@/lib/queries";
 
 type Source =
@@ -88,9 +89,13 @@ function TargetSelect({
 export function SaveToBoardButton({
   source,
   variant = "outline",
+  iconOnly = false,
+  className,
 }: {
   source: Source;
   variant?: "outline" | "ghost";
+  iconOnly?: boolean;
+  className?: string;
 }) {
   const signedIn = useSignedIn();
   const queryClient = useQueryClient();
@@ -164,6 +169,8 @@ export function SaveToBoardButton({
 
       if (source.kind === "place") {
         const { place } = source;
+        const photos = await fetchCatalogPhotos(place.id).catch(() => []);
+        const photo = photos.find(({ primary, publicUrl }) => primary || publicUrl === place.primaryImageUrl);
         const position =
           (selectedSection?.items ?? []).reduce(
             (last, item) => Math.max(last, item.position),
@@ -177,7 +184,11 @@ export function SaveToBoardButton({
           placeId: place.id,
           placeCategory: place.category.slug,
           description: place.shortDescription,
-          imageUrl: place.primaryImageUrl,
+          imageUrl: photo?.publicUrl,
+          visit: {
+            city: place.city.name, country: place.country.name,
+            photoCredit: photo ? { sourceUrl: photo.sourceUrl, licenseUrl: photo.licenseUrl, attribution: photo.attribution } : null,
+          },
           lat: place.latitude,
           lng: place.longitude,
         });
@@ -229,10 +240,11 @@ export function SaveToBoardButton({
       <SheetTrigger asChild>
         <Button
           variant={variant}
-          size={variant === "ghost" ? "sm" : "default"}
-          className="shadow-none"
+          size={iconOnly ? "icon-sm" : variant === "ghost" ? "sm" : "default"}
+          aria-label={iconOnly ? "Save " + title + " to a board" : undefined}
+          className={className ?? "shadow-none"}
         >
-          <BookmarkPlus aria-hidden /> Save to board
+          <Bookmark aria-hidden /> {!iconOnly && "Save to board"}
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">

@@ -47,7 +47,11 @@ Local development uses Open-Meteo for weather. Release environments need a licen
 
 ## Trip planning services
 
-Apply app migrations 0019 and 0020 and catalog migration 0002 before deploying these clients. Set backend `ROUTING_API_URL` to a self-hosted or approved OSRM endpoint. Set `ROUTING_API_TIMEOUT_MS` to override the default in the backend environment example. Without an endpoint, ordinary maps and edits remain available and the driving panel reports that routing is unavailable. Verify road distance, duration and places along the route for a known trip before rollout. [OSRM HTTP API](https://project-osrm.org/docs/v5.24.0/api/)
+Apply app migrations 0019 through 0021 and catalog migration 0002 before upgrading the API and clients. Keep the full backend build output, including `dist/shared`, with `pnpm start:prod` as the entry point. `0021_travel_workspace` is additive and has been applied to the local development database. Confirm the migration journal before deploying against a hosted database.
+
+Set `ROUTING_API_URL` for driving and optionally `ROUTING_WALKING_API_URL` and `ROUTING_CYCLING_API_URL` for a self-hosted or approved OSRM service using each profile. `ROUTING_API_TIMEOUT_MS` controls the deadline. Unconfigured modes show schematic connections and keep maps and editing usable. Verify real distance, travel time and route-corridor suggestions on a known trip. [OSRM HTTP API](https://project-osrm.org/docs/v5.24.0/api/)
+
+Public itinerary links use the web origin at `/itineraries/:token`. Keep the token page and API response private and non-cacheable at the proxy layer so revocation takes effect on the next request. Owner-approved publication options determine what the snapshot includes.
 
 Trip reminders appear in the notification list. They use UTC dates and the hourly backend scheduler.
 

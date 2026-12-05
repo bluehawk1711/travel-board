@@ -9,11 +9,19 @@ import {
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Redis } from '@upstash/redis';
+import {
+  comparePosition,
+  defaultTravelPosition,
+  insertVisit,
+  isDestination,
+} from '../../../shared/travel-workspace';
+import { MAX_TRIP_DAYS, tripDateAt, tripDateCount } from '../../../shared/trip';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
 import {
   boardCategories,
   boardItems,
+  boardItineraryShares,
   boardMembers,
   boards,
   boardSections,
@@ -41,6 +49,9 @@ import { SectionFrameBodyDto } from './dto/section.dto';
 import { normalizeMetadata } from './item-metadata';
 
 export type BoardRole = 'OWNER' | 'EDITOR' | 'VIEWER';
+export type BoardTransaction = Parameters<
+  Parameters<NodePgDatabase<typeof schema>['transaction']>[0]
+>[0];
 const EDITOR_ROLES: BoardRole[] = ['OWNER', 'EDITOR'];
 
 export interface BoardMemberRow {
@@ -97,6 +108,62 @@ export class BoardsService {
     }
   }
 
+  async requireWorkspaceMember(
+    boardId: string,
+    user: AuthUser,
+    minimum?: 'EDITOR' | 'OWNER',
+    tx?: BoardTransaction,
+  ) {
+    const database = tx ?? this.db;
+    const board = tx
+      ? (
+          await tx
+            .select()
+            .from(boards)
+            .where(eq(boards.id, boardId))
+            .for('update')
+        )[0]
+      : await database.query.boards.findFirst({
+          where: eq(boards.id, boardId),
+        });
+    if (!board) throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
+    const role =
+      board.ownerId === user.id
+        ? 'OWNER'
+        : (
+            await database.query.boardMembers.findFirst({
+              where: and(
+                eq(boardMembers.boardId, boardId),
+                eq(boardMembers.userId, user.id),
+              ),
+            })
+          )?.role;
+    if (!role) throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
+    if (minimum === 'EDITOR') this.assertCanEdit(role);
+    if (minimum === 'OWNER') this.assertIsOwner(role);
+    return { board, role };
+  }
+
+  private async unscheduledSection(tx: BoardTransaction, boardId: string) {
+    const section = await tx.query.boardSections.findFirst({
+      where: and(
+        eq(boardSections.boardId, boardId),
+        eq(boardSections.isUnscheduled, true),
+      ),
+    });
+    if (section) return section;
+    const [created] = await tx
+      .insert(boardSections)
+      .values({
+        boardId,
+        title: MESSAGES.BOARDS.UNSCHEDULED_TITLE,
+        isUnscheduled: true,
+        position: 100_001,
+      })
+      .returning();
+    return created;
+  }
+
   /** Feed version bump — invalidates cached explore feeds (architecture.md §5.5). */
   async bumpFeedVersion(): Promise<void> {
     await this.redis.incr('v:feed:explore').catch(() => undefined);
@@ -107,6 +174,7 @@ export class BoardsService {
   async create(user: AuthUser, dto: CreateBoardDto) {
     await this.requireCategory(dto.categoryId);
     this.assertTripDates(dto.startDate, dto.endDate);
+    const dayCount = tripDateCount(dto.startDate, dto.endDate) ?? dto.dayCount;
     const memberIds = (dto.memberIds ?? []).filter((id) => id !== user.id);
     const board = await this.db.transaction(async (tx) => {
       if (memberIds.length) {
@@ -144,10 +212,14 @@ export class BoardsService {
           role: 'EDITOR' as const,
         })),
       ]);
-      if (created.boardType === 'ITINERARY' && dto.dayCount) {
+      if (
+        dayCount &&
+        (created.boardType === 'ITINERARY' ||
+          (created.startDate && created.endDate))
+      ) {
         await tx
           .insert(boardSections)
-          .values(this.tripDays(created.id, 0, 0, dto.dayCount));
+          .values(this.tripDays(created.id, 0, 0, dayCount));
       }
       return created;
     });
@@ -161,6 +233,9 @@ export class BoardsService {
   private assertTripDates(start?: string | null, end?: string | null) {
     if (start && end && start.slice(0, 10) > end.slice(0, 10)) {
       throw new BadRequestException(MESSAGES.BOARDS.INVALID_TRIP_DATES);
+    }
+    if ((tripDateCount(start, end) ?? 0) > MAX_TRIP_DAYS) {
+      throw new BadRequestException(MESSAGES.BOARDS.TOO_MANY_TRIP_DAYS);
     }
   }
 
@@ -235,9 +310,13 @@ export class BoardsService {
           },
         },
         sections: {
-          orderBy: (s, { asc }) => [asc(s.position)],
+          orderBy: (s, { asc }) => [
+            asc(s.isUnscheduled),
+            asc(s.position),
+            asc(s.id),
+          ],
           with: {
-            items: { orderBy: (i, { asc }) => [asc(i.position)] },
+            items: { orderBy: (i, { asc }) => [asc(i.position), asc(i.id)] },
           },
         },
       },
@@ -269,6 +348,19 @@ export class BoardsService {
 
     return {
       ...board,
+      sections: role
+        ? board.sections
+        : board.sections.map((section) => ({
+            ...section,
+            notes: null,
+            accommodation: null,
+            items: section.items.map((item) => ({
+              ...item,
+              visit: item.visit
+                ? { ...item.visit, notes: null, estimatedCostMinor: null }
+                : null,
+            })),
+          })),
       role,
       memberCount,
       itemCount,
@@ -280,68 +372,146 @@ export class BoardsService {
   }
 
   async update(boardId: string, user: AuthUser, dto: UpdateBoardDto) {
-    const role = await this.getRole(boardId, user.id);
-    if (!role) {
-      throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
-    }
-    this.assertCanEdit(role);
-    await this.requireCategory(dto.categoryId);
-
     const { archived, dayCount, ...fields } = dto;
-    if (dto.startDate !== undefined || dto.endDate !== undefined) {
-      const current = await this.db.query.boards.findFirst({
-        where: eq(boards.id, boardId),
-        columns: { startDate: true, endDate: true },
-      });
-      this.assertTripDates(
-        dto.startDate === undefined ? current?.startDate : dto.startDate,
-        dto.endDate === undefined ? current?.endDate : dto.endDate,
+    await this.requireCategory(dto.categoryId);
+    await this.db.transaction(async (tx) => {
+      const { board: current } = await this.requireWorkspaceMember(
+        boardId,
+        user,
+        'EDITOR',
+        tx,
       );
-    }
-    const values = {
-      ...fields,
-      ...(dto.coverImageUrl !== undefined && dto.coverCredit === undefined
-        ? { coverCredit: null }
-        : {}),
-      ...(archived !== undefined
-        ? { archivedAt: archived ? new Date() : null }
-        : {}),
-      updatedAt: new Date(),
-    };
-    if (dayCount === undefined) {
-      await this.db.update(boards).set(values).where(eq(boards.id, boardId));
-    } else {
-      await this.db.transaction(async (tx) => {
-        const [updated] = await tx
-          .update(boards)
-          .set(values)
-          .where(eq(boards.id, boardId))
-          .returning({ boardType: boards.boardType });
-        if (updated?.boardType !== 'ITINERARY') return;
-        const days = await tx
-          .select({ position: boardSections.position })
-          .from(boardSections)
-          .where(eq(boardSections.boardId, boardId))
-          .orderBy(asc(boardSections.position));
-        if (dayCount < days.length)
-          throw new BadRequestException(MESSAGES.BOARDS.TRIP_DAYS_MINIMUM);
-        if (dayCount > days.length) {
-          await tx
-            .insert(boardSections)
-            .values(
-              this.tripDays(
-                boardId,
-                days.length,
-                (days.at(-1)?.position ?? -1) + 1,
-                dayCount - days.length,
-              ),
-            );
-        }
-      });
-    }
+      const startDate =
+        dto.startDate === undefined
+          ? current.startDate
+          : (dto.startDate?.slice(0, 10) ?? null);
+      const endDate =
+        dto.endDate === undefined
+          ? current.endDate
+          : (dto.endDate?.slice(0, 10) ?? null);
+      this.assertTripDates(startDate, endDate);
+      await tx
+        .update(boards)
+        .set({
+          ...fields,
+          startDate,
+          endDate,
+          ...(dto.coverImageUrl !== undefined && dto.coverCredit === undefined
+            ? { coverCredit: null }
+            : {}),
+          ...(archived !== undefined
+            ? { archivedAt: archived ? new Date() : null }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(boards.id, boardId));
+      if (dto.visibility === 'PRIVATE' || archived) {
+        await tx
+          .delete(boardItineraryShares)
+          .where(eq(boardItineraryShares.boardId, boardId));
+      }
+      if (
+        startDate !== current.startDate ||
+        endDate !== current.endDate ||
+        (dayCount !== undefined && !tripDateCount(startDate, endDate))
+      ) {
+        await this.resizeTripDays(
+          tx,
+          boardId,
+          startDate,
+          tripDateCount(startDate, endDate) ?? dayCount,
+        );
+      }
+    });
 
     await this.bumpFeedVersion();
     return this.findOne(boardId, user);
+  }
+
+  private async resizeTripDays(
+    tx: BoardTransaction,
+    boardId: string,
+    start: string | null,
+    count?: number,
+  ) {
+    const days = await tx.query.boardSections.findMany({
+      where: and(
+        eq(boardSections.boardId, boardId),
+        eq(boardSections.isUnscheduled, false),
+      ),
+      orderBy: [asc(boardSections.position), asc(boardSections.id)],
+    });
+    if (count !== undefined && count < days.length) {
+      const removedDays = days.splice(count);
+      const unscheduled = await this.unscheduledSection(tx, boardId);
+      const notes = removedDays.flatMap((day) =>
+        day.notes || day.accommodation
+          ? [
+              [day.title, day.notes, day.accommodation]
+                .filter(Boolean)
+                .join('\n'),
+            ]
+          : [],
+      );
+      if (notes.length > 0) {
+        await tx
+          .update(boardSections)
+          .set({
+            notes: [unscheduled.notes, ...notes].filter(Boolean).join('\n\n'),
+          })
+          .where(eq(boardSections.id, unscheduled.id));
+      }
+      const [last] = await tx
+        .select({
+          position: sql<number>`coalesce(max(${boardItems.position}), -1)`,
+        })
+        .from(boardItems)
+        .where(eq(boardItems.sectionId, unscheduled.id));
+      let position = Number(last.position) + 1;
+      for (const day of removedDays) {
+        const items = await tx.query.boardItems.findMany({
+          where: eq(boardItems.sectionId, day.id),
+          orderBy: [asc(boardItems.position), asc(boardItems.id)],
+        });
+        for (const item of items) {
+          await tx
+            .update(boardItems)
+            .set({
+              sectionId: unscheduled.id,
+              position: position++,
+              date: null,
+            })
+            .where(eq(boardItems.id, item.id));
+        }
+      }
+      await tx.delete(boardSections).where(
+        inArray(
+          boardSections.id,
+          removedDays.map(({ id }) => id),
+        ),
+      );
+    }
+    if (count !== undefined && count > days.length) {
+      await tx
+        .insert(boardSections)
+        .values(
+          this.tripDays(
+            boardId,
+            days.length,
+            (days.at(-1)?.position ?? -1) + 1,
+            count - days.length,
+          ),
+        );
+    }
+    if (start) {
+      for (const [index, day] of days.entries()) {
+        const date = tripDateAt(start, index);
+        await tx
+          .update(boardItems)
+          .set({ date })
+          .where(eq(boardItems.sectionId, day.id));
+      }
+    }
   }
 
   async remove(boardId: string, user: AuthUser): Promise<{ deleted: boolean }> {
@@ -413,6 +583,9 @@ export class BoardsService {
             title: section.title,
             position: section.position,
             color: section.color,
+            isUnscheduled: section.isUnscheduled,
+            notes: isMember ? section.notes : null,
+            accommodation: isMember ? section.accommodation : null,
             canvasX: section.canvasX,
             canvasY: section.canvasY,
             canvasW: section.canvasW,
@@ -436,6 +609,10 @@ export class BoardsService {
               lng: item.lng,
               date: item.date,
               startTime: item.startTime,
+              visit:
+                isMember || !item.visit
+                  ? item.visit
+                  : { ...item.visit, notes: null, estimatedCostMinor: null },
               metadata: item.metadata,
               canvasX: item.canvasX,
               canvasY: item.canvasY,
@@ -474,7 +651,11 @@ export class BoardsService {
       const sourceBoard = await this.db.query.boards.findFirst({
         where: eq(boards.id, source.boardId),
       });
-      if (!sourceBoard || sourceBoard.visibility !== 'PUBLIC') {
+      if (
+        !sourceBoard ||
+        sourceBoard.visibility !== 'PUBLIC' ||
+        sourceBoard.archivedAt
+      ) {
         throw new ForbiddenException(MESSAGES.BOARDS.COPY_SOURCE_NOT_PUBLIC);
       }
     }
@@ -542,6 +723,10 @@ export class BoardsService {
         lng: source.lng,
         date: source.date,
         startTime: source.startTime,
+        visit:
+          sourceRole || !source.visit
+            ? source.visit
+            : { ...source.visit, notes: null, estimatedCostMinor: null },
         metadata: source.metadata,
       })
       .returning();
@@ -552,19 +737,22 @@ export class BoardsService {
   // ── Sections ──────────────────────────────────────────────
 
   async createSection(boardId: string, user: AuthUser, dto: CreateSectionDto) {
-    const role = await this.getRole(boardId, user.id);
-    this.assertCanEdit(role);
-
     return this.db.transaction(async (tx) => {
-      await tx
-        .select({ id: boards.id })
-        .from(boards)
-        .where(eq(boards.id, boardId))
-        .for('update');
+      const { board } = await this.requireWorkspaceMember(
+        boardId,
+        user,
+        'EDITOR',
+        tx,
+      );
       const siblings = await tx
         .select({ id: boardSections.id, position: boardSections.position })
         .from(boardSections)
-        .where(eq(boardSections.boardId, boardId))
+        .where(
+          and(
+            eq(boardSections.boardId, boardId),
+            eq(boardSections.isUnscheduled, false),
+          ),
+        )
         .orderBy(
           asc(boardSections.position),
           asc(boardSections.createdAt),
@@ -572,6 +760,8 @@ export class BoardsService {
         )
         .for('update');
       const at = Math.min(dto.position ?? siblings.length, siblings.length);
+      if (siblings.length >= MAX_TRIP_DAYS)
+        throw new BadRequestException(MESSAGES.BOARDS.TOO_MANY_TRIP_DAYS);
 
       for (const [index, sibling] of siblings.entries()) {
         const position = index < at ? index : index + 1;
@@ -592,6 +782,18 @@ export class BoardsService {
           color: dto.color || null,
         })
         .returning();
+      const date = tripDateAt(board.startDate, siblings.length);
+      if (
+        board.boardType === 'ITINERARY' &&
+        board.endDate &&
+        date &&
+        date > board.endDate
+      ) {
+        await tx
+          .update(boards)
+          .set({ endDate: date, updatedAt: new Date() })
+          .where(eq(boards.id, boardId));
+      }
       return section;
     });
   }
@@ -611,6 +813,8 @@ export class BoardsService {
     if (source.boardId !== boardId) {
       throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
     }
+    if (source.isUnscheduled)
+      throw new BadRequestException(MESSAGES.BOARDS.UNSCHEDULED_SECTION);
 
     const items = await this.db
       .select()
@@ -626,6 +830,7 @@ export class BoardsService {
         .where(
           and(
             eq(boardSections.boardId, boardId),
+            eq(boardSections.isUnscheduled, false),
             gt(boardSections.position, source.position),
           ),
         );
@@ -637,6 +842,8 @@ export class BoardsService {
           title: source.title,
           position: source.position + 1,
           color: source.color,
+          notes: source.notes,
+          accommodation: source.accommodation,
         })
         .returning();
 
@@ -657,6 +864,7 @@ export class BoardsService {
             lng: item.lng,
             date: item.date,
             startTime: item.startTime,
+            visit: item.visit,
             metadata: item.metadata,
             canvasX: item.canvasX,
             canvasY: item.canvasY,
@@ -698,7 +906,11 @@ export class BoardsService {
       const sourceBoard = await this.db.query.boards.findFirst({
         where: eq(boards.id, boardId),
       });
-      if (!sourceBoard || sourceBoard.visibility !== 'PUBLIC') {
+      if (
+        !sourceBoard ||
+        sourceBoard.visibility !== 'PUBLIC' ||
+        sourceBoard.archivedAt
+      ) {
         throw new ForbiddenException(MESSAGES.BOARDS.COPY_SOURCE_NOT_PUBLIC);
       }
     }
@@ -717,7 +929,12 @@ export class BoardsService {
       const last = await tx
         .select({ position: boardSections.position })
         .from(boardSections)
-        .where(eq(boardSections.boardId, dto.boardId))
+        .where(
+          and(
+            eq(boardSections.boardId, dto.boardId),
+            eq(boardSections.isUnscheduled, false),
+          ),
+        )
         .orderBy(desc(boardSections.position))
         .limit(1);
 
@@ -728,6 +945,8 @@ export class BoardsService {
           title: dto.title?.trim() || source.title,
           position: (last[0]?.position ?? -1) + 1,
           color: source.color,
+          notes: sourceRole ? source.notes : null,
+          accommodation: sourceRole ? source.accommodation : null,
         })
         .returning();
 
@@ -748,6 +967,10 @@ export class BoardsService {
             lng: item.lng,
             date: item.date,
             startTime: item.startTime,
+            visit:
+              sourceRole || !item.visit
+                ? item.visit
+                : { ...item.visit, notes: null, estimatedCostMinor: null },
             metadata: item.metadata,
             canvasX: item.canvasX,
             canvasY: item.canvasY,
@@ -825,20 +1048,38 @@ export class BoardsService {
     user: AuthUser,
     dto: UpdateCanvasNodesDto,
   ) {
-    const role = await this.getRole(boardId, user.id);
-    this.assertCanEdit(role);
-
     const ids = dto.nodes.map((node) => node.id);
-    const rows = await this.db.query.boardItems.findMany({
-      columns: { id: true, boardId: true },
-      where: inArray(boardItems.id, ids),
-    });
-    const boardOf = new Map(rows.map((row) => [row.id, row.boardId]));
-    if (ids.some((id) => boardOf.get(id) !== boardId)) {
-      throw new BadRequestException(MESSAGES.BOARDS.ITEM_NOT_IN_BOARD);
-    }
-
     return this.db.transaction(async (tx) => {
+      await this.requireWorkspaceMember(boardId, user, 'EDITOR', tx);
+      if (
+        dto.nodes.some(({ x, y, w, h, rotation, zIndex }) =>
+          [x, y, w, h, rotation, zIndex].every((value) => value === undefined),
+        )
+      )
+        throw new BadRequestException(MESSAGES.BOARDS.EMPTY_CANVAS_PATCH);
+      const current = await tx
+        .select({
+          id: boardItems.id,
+          x: boardItems.canvasX,
+          y: boardItems.canvasY,
+        })
+        .from(boardItems)
+        .where(
+          and(eq(boardItems.boardId, boardId), inArray(boardItems.id, ids)),
+        )
+        .orderBy(asc(boardItems.id))
+        .for('update');
+      if (current.length !== ids.length)
+        throw new BadRequestException(MESSAGES.BOARDS.ITEM_NOT_IN_BOARD);
+      const byId = new Map(current.map((row) => [row.id, row]));
+      const stale = dto.nodes.some(({ id, expectedX, expectedY }) => {
+        const row = byId.get(id);
+        return (
+          (expectedX !== undefined && row?.x !== expectedX) ||
+          (expectedY !== undefined && row?.y !== expectedY)
+        );
+      });
+      if (stale) throw new ConflictException(MESSAGES.BOARDS.CANVAS_CONFLICT);
       const updated: schema.BoardItem[] = [];
       for (const node of dto.nodes) {
         const [row] = await tx
@@ -853,6 +1094,7 @@ export class BoardsService {
           })
           .where(eq(boardItems.id, node.id))
           .returning();
+        if (!row) throw new ConflictException(MESSAGES.BOARDS.CANVAS_CONFLICT);
         updated.push(row);
       }
       return updated;
@@ -866,6 +1108,8 @@ export class BoardsService {
     const section = await this.requireSection(sectionId);
     const role = await this.getRole(section.boardId, user.id);
     this.assertCanEdit(role);
+    if (section.isUnscheduled)
+      throw new BadRequestException(MESSAGES.BOARDS.UNSCHEDULED_SECTION);
     await this.db.delete(boardSections).where(eq(boardSections.id, sectionId));
     return { deleted: true };
   }
@@ -873,40 +1117,73 @@ export class BoardsService {
   // ── Items ─────────────────────────────────────────────────
 
   async createItem(boardId: string, user: AuthUser, dto: CreateItemDto) {
-    const role = await this.getRole(boardId, user.id);
-    this.assertCanEdit(role);
-
-    const section = await this.db.query.boardSections.findFirst({
-      where: eq(boardSections.id, dto.sectionId),
-    });
-    if (!section || section.boardId !== boardId) {
-      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
-    }
-
-    const [item] = await this.db
-      .insert(boardItems)
-      .values({
+    return this.db.transaction(async (tx) => {
+      const { board } = await this.requireWorkspaceMember(
         boardId,
-        sectionId: dto.sectionId,
-        type: dto.type,
-        title: dto.title,
-        description: dto.description ?? null,
-        imageUrl: dto.imageUrl ?? null,
-        url: dto.url ?? null,
-        placeId: dto.placeId ?? null,
-        placeCategory: dto.placeCategory ?? null,
-        position: dto.position ?? 0,
-        lat: dto.lat ?? null,
-        lng: dto.lng ?? null,
-        date: dto.date ?? null,
-        canvasX: dto.canvasX ?? null,
-        canvasY: dto.canvasY ?? null,
-        startTime: dto.startTime ?? null,
-        // Only the fields owned by this block type survive normalization.
-        metadata: normalizeMetadata(dto.type, dto.metadata),
-      })
-      .returning();
-    return item;
+        user,
+        'EDITOR',
+        tx,
+      );
+      const sections = await tx.query.boardSections.findMany({
+        where: eq(boardSections.boardId, boardId),
+        orderBy: [
+          asc(boardSections.isUnscheduled),
+          asc(boardSections.position),
+          asc(boardSections.id),
+        ],
+      });
+      const section =
+        dto.sectionId === null
+          ? await this.unscheduledSection(tx, boardId)
+          : sections.find(({ id }) => id === dto.sectionId);
+      if (!section)
+        throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+      const [slot] = await tx
+        .select({
+          lastPosition: sql<number>`coalesce(max(${boardItems.position}) filter (where ${boardItems.sectionId} = ${section.id}), -1)`,
+          count: sql<number>`count(*)`,
+        })
+        .from(boardItems)
+        .where(eq(boardItems.boardId, boardId));
+      const destination = isDestination(dto);
+      const position = defaultTravelPosition(Number(slot.count));
+      const [item] = await tx
+        .insert(boardItems)
+        .values({
+          boardId,
+          sectionId: section.id,
+          type: dto.type,
+          title: dto.title,
+          description: dto.description ?? null,
+          imageUrl: dto.imageUrl ?? null,
+          url: dto.url ?? null,
+          placeId: dto.placeId ?? null,
+          placeCategory: dto.placeCategory ?? null,
+          position: dto.position ?? Number(slot.lastPosition) + 1,
+          lat: dto.lat ?? null,
+          lng: dto.lng ?? null,
+          date: section.isUnscheduled
+            ? null
+            : (dto.date ??
+              tripDateAt(board.startDate, sections.indexOf(section))),
+          canvasX:
+            dto.canvasX ??
+            (destination && board.boardType === 'ITINERARY'
+              ? position.x
+              : null),
+          canvasY:
+            dto.canvasY ??
+            (destination && board.boardType === 'ITINERARY'
+              ? position.y
+              : null),
+          startTime: dto.startTime ?? null,
+          visit: destination ? (dto.visit ?? null) : null,
+          // Only the fields owned by this block type survive normalization.
+          metadata: normalizeMetadata(dto.type, dto.metadata),
+        })
+        .returning();
+      return item;
+    });
   }
 
   async updateItem(itemId: string, user: AuthUser, dto: UpdateItemDto) {
@@ -917,6 +1194,11 @@ export class BoardsService {
       .update(boardItems)
       .set({
         ...dto,
+        ...(dto.visit !== undefined && isDestination(item)
+          ? {
+              visit: sql`coalesce(${boardItems.visit}, '{}'::jsonb) || ${JSON.stringify(dto.visit ?? {})}::jsonb`,
+            }
+          : { visit: undefined }),
         // Metadata is normalized against the row's own type, never the body.
         ...(dto.metadata !== undefined
           ? { metadata: normalizeMetadata(item.type, dto.metadata) }
@@ -959,79 +1241,101 @@ export class BoardsService {
    */
   async moveItem(user: AuthUser, itemId: string, dto: MoveItemDto) {
     const item = await this.requireItem(itemId);
-    // The route addresses the item directly (`PATCH /boards/items/:itemId/move`),
-    // so the board comes from the row itself — never from a client parameter.
     const boardId = item.boardId;
-    const role = await this.getRole(boardId, user.id);
-    this.assertCanEdit(role);
-
-    const target = await this.db.query.boardSections.findFirst({
-      where: eq(boardSections.id, dto.sectionId),
-    });
-    if (!target || target.boardId !== boardId) {
-      throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
-    }
-
-    // Siblings in the target, minus the moved item (a same-section reorder
-    // must not count its own old position).
-    const siblings = await this.db
-      .select({ id: boardItems.id })
-      .from(boardItems)
-      .where(
-        and(
-          eq(boardItems.boardId, boardId),
-          eq(boardItems.sectionId, dto.sectionId),
-        ),
-      )
-      .orderBy(asc(boardItems.position));
-
-    const order = siblings.map((row) => row.id).filter((id) => id !== itemId);
-    const index = Math.max(
-      0,
-      Math.min(dto.position ?? order.length, order.length),
-    );
-    order.splice(index, 0, itemId);
-
-    const moved = await this.db.transaction(async (tx) => {
-      // Position is set here as well so the returned row (and therefore the
-      // broadcast payload) already carries its final slot.
+    return this.db.transaction(async (tx) => {
+      const { board } = await this.requireWorkspaceMember(
+        boardId,
+        user,
+        'EDITOR',
+        tx,
+      );
+      const moving = await tx.query.boardItems.findFirst({
+        where: eq(boardItems.id, itemId),
+      });
+      if (
+        !moving ||
+        (dto.expectedSectionId !== undefined &&
+          moving.sectionId !== dto.expectedSectionId) ||
+        (dto.expectedPosition !== undefined &&
+          moving.position !== dto.expectedPosition)
+      ) {
+        throw new ConflictException(MESSAGES.BOARDS.WORKSPACE_CONFLICT);
+      }
+      const sections = await tx.query.boardSections.findMany({
+        where: eq(boardSections.boardId, boardId),
+        orderBy: [
+          asc(boardSections.isUnscheduled),
+          asc(boardSections.position),
+          asc(boardSections.id),
+        ],
+      });
+      const target =
+        dto.sectionId === null
+          ? await this.unscheduledSection(tx, boardId)
+          : sections.find(({ id }) => id === dto.sectionId);
+      if (!target)
+        throw new BadRequestException(MESSAGES.BOARDS.SECTION_NOT_IN_BOARD);
+      const siblings = await tx
+        .select({
+          id: boardItems.id,
+          sectionId: boardItems.sectionId,
+          position: boardItems.position,
+        })
+        .from(boardItems)
+        .where(
+          and(
+            eq(boardItems.boardId, boardId),
+            inArray(boardItems.sectionId, [
+              ...new Set([moving.sectionId, target.id]),
+            ]),
+          ),
+        )
+        .orderBy(asc(boardItems.id))
+        .for('update');
+      const ordered = insertVisit(
+        siblings.filter((row) => row.sectionId === target.id),
+        moving,
+        dto.beforeId,
+        dto.position,
+      );
+      if (!ordered)
+        throw new ConflictException(MESSAGES.BOARDS.WORKSPACE_CONFLICT);
+      const position = ordered.findIndex((row) => row.id === itemId);
+      const date = target.isUnscheduled
+        ? null
+        : tripDateAt(board.startDate, sections.indexOf(target));
       const [updated] = await tx
         .update(boardItems)
-        .set({ sectionId: dto.sectionId, position: index })
+        .set({
+          sectionId: target.id,
+          position,
+          date: target.id === moving.sectionId ? moving.date : date,
+        })
         .where(eq(boardItems.id, itemId))
         .returning();
-
-      for (const [position, id] of order.entries()) {
-        await tx
-          .update(boardItems)
-          .set({ position })
-          .where(eq(boardItems.id, id));
-      }
-
-      // Close the gap left behind when the item changed sections.
-      if (item.sectionId !== dto.sectionId) {
-        const source = await tx
-          .select({ id: boardItems.id })
-          .from(boardItems)
-          .where(
-            and(
-              eq(boardItems.boardId, boardId),
-              eq(boardItems.sectionId, item.sectionId),
-            ),
-          )
-          .orderBy(asc(boardItems.position));
-        for (const [position, row] of source.entries()) {
+      if (!updated)
+        throw new ConflictException(MESSAGES.BOARDS.WORKSPACE_CONFLICT);
+      const source =
+        moving.sectionId === target.id
+          ? []
+          : siblings
+              .filter(
+                (row) =>
+                  row.sectionId === moving.sectionId && row.id !== itemId,
+              )
+              .sort(comparePosition)
+              .map((row, index) => ({ ...row, position: index }));
+      const previous = new Map(siblings.map((row) => [row.id, row.position]));
+      for (const row of [...ordered, ...source]) {
+        if (row.id !== itemId && previous.get(row.id) !== row.position) {
           await tx
             .update(boardItems)
-            .set({ position })
+            .set({ position: row.position })
             .where(eq(boardItems.id, row.id));
         }
       }
-
       return updated;
     });
-
-    return moved;
   }
 
   /**
@@ -1569,13 +1873,15 @@ export class BoardsService {
   async canView(boardId: string, userId?: string): Promise<boolean> {
     const role = await this.getRole(boardId, userId);
     const board = await this.db.query.boards.findFirst({
-      columns: { id: true, visibility: true },
+      columns: { visibility: true, archivedAt: true },
       where: eq(boards.id, boardId),
     });
     if (!board) {
       return false;
     }
-    return board.visibility === 'PUBLIC' || role !== null;
+    return (
+      role !== null || (board.visibility === 'PUBLIC' && !board.archivedAt)
+    );
   }
 
   private async requireVisibleBoard(boardId: string, user?: AuthUser) {

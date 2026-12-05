@@ -85,6 +85,13 @@ export function listCatalogPlaces(
   return fetchCatalog<CatalogPage<CatalogPlace>>(`?${params}`, signal);
 }
 
+export function nearbyCatalogPlaces(latitude: number, longitude: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({
+    lat: String(latitude), lng: String(longitude), radius: "25000", limit: "24",
+  });
+  return fetchCatalog<CatalogPage<CatalogPlace>>("/nearby?" + params, signal);
+}
+
 export function listCatalogLabels(
   kind: "cities" | "categories",
   signal?: AbortSignal,

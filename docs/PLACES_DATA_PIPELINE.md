@@ -24,3 +24,5 @@ Use the controlled CLI for resumable import runs. Staff can inspect and update t
 4. Start the API with `pnpm start`, confirm `/ready`, and set the main API's `PLACES_API_URL` to the catalog origin. Client requests remain on the main API.
 
 The 2026-12-02 run prepared and reviewed **50 real places and 50 optimized Commons photos**. All 50 loaded into an isolated QA catalog. Persistent publication totals remain **0** for both rows and R2 objects until the target database and bucket are configured. The current provider options remain in [MAP_AND_PLACES_PROVIDERS.md](MAP_AND_PLACES_PROVIDERS.md).
+
+On 2026-12-04 the loopback PostgreSQL catalog served all 50 places and valid WebP bytes for all 50 primary photos. A warm Fastify process ran 50 sequential injected autocomplete requests per sample for `Amber`, without HTTP network latency. Cached requests measured 0.24 ms p50 and 0.74 ms p95. Clearing the process cache before each request gave 6.37 ms p50 and 9.80 ms p95. Hosted measurements and R2 publication remain release checks.

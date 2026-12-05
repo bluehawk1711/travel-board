@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { logRequestPath } from '../log-request-path';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -31,7 +32,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
     } else if (exception instanceof Error) {
       this.logger.error(
-        `${request.method} ${request.url} - ${exception.message}`,
+        `${request.method} ${logRequestPath(request.url)} - ${exception.message}`,
         exception.stack,
       );
     }

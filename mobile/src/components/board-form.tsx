@@ -139,8 +139,8 @@ export function BoardForm({
   const [customReminder, setCustomReminder] = useState(reminder !== null && ![1, 3, 9].includes(reminder));
   const [members, setMembers] = useState<SearchUser[]>([]);
   const datedDays = tripDateCount(startDate, endDate);
-  const dayCount = Math.max(minimumDays, datedDays ?? Number(days));
-  const invalidDays = boardType === 'ITINERARY' && (!Number.isInteger(dayCount) || dayCount > Math.max(MAX_TRIP_DAYS, minimumDays) || (!datedDays && Number(days) < 1));
+  const dayCount = datedDays ?? Number(days);
+  const invalidDays = boardType === 'ITINERARY' && (!Number.isInteger(dayCount) || dayCount > MAX_TRIP_DAYS || dayCount < 1);
   const { data: categories } = useQuery({
     queryKey: queryKeys.boardCategories(),
     queryFn: ({ signal }) => api.getBoardCategories(signal),
@@ -371,6 +371,7 @@ export function BoardForm({
             <FieldLabel>NUMBER OF DAYS</FieldLabel>
             <ThemedInput accessibilityLabel="Number of days" style={inputStyle} keyboardType="number-pad" value={datedDays ? String(dayCount) : days} editable={datedDays === null} maxLength={3} onChangeText={(value) => setDays(value.replace(/\D/g, ''))} />
             {invalidDays ? <ThemedText type="small" themeColor="danger">Choose a valid number of trip days.</ThemedText> : null}
+            {!invalidDays && dayCount < (initialValues?.dayCount ?? 0) && <ThemedText type="small" themeColor="textSecondary">Stops from removed days move to Unscheduled.</ThemedText>}
           </View>
         ) : null}
         <View style={styles.field}>

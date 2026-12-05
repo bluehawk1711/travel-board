@@ -31,6 +31,10 @@ export const APP = {
 export * from './driving';
 export * from './journal';
 export * from './trip';
+export * from './travel-workspace';
+export * from './trip-itinerary';
+export * from './trip-budget';
+export * from './travel-workspace-client';
 
 export interface BoardPlaceMetadata {
   kind: 'PLACE_DETAILS';
@@ -352,6 +356,9 @@ export const UI_MESSAGES = {
     SIGN_UP_META: 'Join Travel Boards and start planning trips with friends.',
   },
   BOARDS: {
+    LOCATION_PERMISSION_NEEDED: 'Allow location access to center the trip map on your position.',
+    CANVAS_SAVING: 'Saving layout…',
+    CANVAS_SYNCED: 'Layout synced',
     TITLE_REQUIRED: 'Board title is required',
     ITEM_TITLE_REQUIRED: 'Item title is required',
     SAVE_FAILED: 'Could not save changes',
