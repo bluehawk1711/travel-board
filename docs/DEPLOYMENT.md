@@ -4,6 +4,10 @@ Mobile development startup uses `start-dev.bat`. It establishes the configured n
 
 Native dependencies such as `expo-print` require a new APK from GitHub Actions. Metro reloads supply JavaScript changes. The board screen loads on older binaries and PDF export shows an update message when native printing is unavailable.
 
+Before native compilation, the Android and iOS workflows run `pnpm check:native android` or `pnpm check:native apple`, followed by `pnpm test:pdf` in `mobile/`. These checks verify installed Expo packages are autolinked, route components have default exports, and print/share imports stay deferred. They also exercise the PDF helper with missing native modules. The production Android and iOS workflows install the frozen lockfile without subsequently restoring an older `node_modules` tree.
+
+If Metro retains a previously failed route import, stop the existing Metro process and run `pnpm --dir mobile start --clear` after updating the JavaScript. Install the newly built GitHub Actions APK to enable native printing. A missing native module during route import can also cause a secondary Router `ErrorBoundary` or missing-default-export error. Root and board routes expose the standard Router error boundary, while optional exports and notifications load inside their guarded actions. Native runtime acceptance remains with the owner; these checks do not launch a device or emulator.
+
 This is the intended staging and release setup. No infrastructure provisioning, production change or migration is part of the initial audit.
 
 | Deployable | Build/operation |

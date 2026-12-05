@@ -289,6 +289,8 @@ type EditorRow =
   | { kind: 'day'; key: string; section: BoardSection; index: number }
   | { kind: 'item'; key: string; item: BoardItem; sectionId: string; isLast: boolean };
 
+export { ErrorBoundary } from 'expo-router';
+
 export default function BoardDetailScreen() {
   const showToast = useToastStore((s) => s.showToast);
   const theme = useTheme();

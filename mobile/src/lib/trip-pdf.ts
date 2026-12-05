@@ -10,8 +10,12 @@ function credit(credit?: TripCoverCredit | null) {
     '">Photo source</a> · <a href="' + webUrl(credit.licenseUrl) + '">License</a></small>' : '';
 }
 
+export function canPrintTripPdf(): boolean {
+  return Platform.OS === 'web' || Boolean(requireOptionalNativeModule('ExpoPrint'));
+}
+
 export async function exportTripPdf(plan: ItineraryPresentation) {
-  if (Platform.OS !== 'web' && !requireOptionalNativeModule('ExpoPrint')) {
+  if (!canPrintTripPdf()) {
     throw new Error(UI_MESSAGES.BOARDS.PDF_REQUIRES_UPDATE);
   }
   const Print = await import('expo-print');

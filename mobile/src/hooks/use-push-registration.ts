@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 
 import { api } from '@/lib/api';
@@ -29,6 +28,7 @@ export function usePushRegistration(): void {
 
     const register = async () => {
       try {
+        const Notifications = await import('expo-notifications');
         const existing = await Notifications.getExpoPushTokenAsync().catch(
           () => null,
         );

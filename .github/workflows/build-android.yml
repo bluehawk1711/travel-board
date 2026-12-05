@@ -54,6 +54,12 @@ jobs:
         working-directory: mobile
         run: pnpm install --frozen-lockfile
 
+      - name: Verify native dependencies and route imports
+        working-directory: mobile
+        run: |
+          pnpm check:native android
+          pnpm test:pdf
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -170,5 +176,5 @@ jobs:
             echo ""
             echo "- Build type: \`${{ inputs.build_type }}\`"
             echo "- Signed: ${SIGNED_WITH:-no (debug signing)}"
-            echo "- Package: app.travelboard.mobile"
+            echo "- Package: com.outscout.app"
           } >> "$GITHUB_STEP_SUMMARY"

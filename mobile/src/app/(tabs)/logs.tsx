@@ -1,6 +1,4 @@
 import { Ionicons } from '@/components/ui/brand-icons';
-import * as Sharing from 'expo-sharing';
-import { File, Paths } from 'expo-file-system';
 import { useCallback, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -94,14 +92,16 @@ export default function LogsScreen() {
   const exportLogs = useCallback(async () => {
     setExportError(null);
     try {
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const file = new File(Paths.cache, `travel-board-logs-${stamp}.txt`);
-      file.create();
-      file.write(exportText(entries));
+      const Sharing = await import('expo-sharing');
+      const { File, Paths } = await import('expo-file-system');
       if (!(await Sharing.isAvailableAsync())) {
         setExportError(UI_MESSAGES.LOGS.EXPORT_FAILED);
         return;
       }
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const file = new File(Paths.cache, `travel-board-logs-${stamp}.txt`);
+      file.create();
+      file.write(exportText(entries));
       await Sharing.shareAsync(file.uri, {
         mimeType: 'text/plain',
         dialogTitle: UI_MESSAGES.LOGS.EXPORT,

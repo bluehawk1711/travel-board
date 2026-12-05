@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Linking, Pressable, Share, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import {
-  DEFAULT_ITINERARY_SETTINGS, ITINERARY_WARNINGS, TRAVEL_MODES, clockMinutes, clockTime,
+  DEFAULT_ITINERARY_SETTINGS, ITINERARY_WARNINGS, TRAVEL_MODES, UI_MESSAGES, clockMinutes, clockTime,
   formatMinor, isDestination, itinerarySummary, orderedTripDays, tripDateAt, type ItineraryDocument,
   type ItineraryEntry, type ItineraryEntryEdit, type ItineraryGeneration, type ItineraryPlan,
   type ItinerarySettings, type ItineraryShareOptions, type TripCoverCredit,
@@ -20,7 +20,7 @@ import type { BoardDetail, BoardItem, BoardSection } from '@/lib/board-types';
 import { sectionDate } from '@/lib/board-display';
 import { queryKeys } from '@/lib/query-keys';
 import { TravelPhotoCredit, TripChoices, TripError, TripField, TripPanel, tripStyles } from './workspace-controls';
-import { exportTripPdf } from '@/lib/trip-pdf';
+import { canPrintTripPdf, exportTripPdf } from '@/lib/trip-pdf';
 
 type Editor = { kind: 'generate'; dayId?: string } | { kind: 'entry'; dayId: string; entry?: ItineraryEntry } |
   { kind: 'day'; day: BoardSection } | { kind: 'share' };
@@ -190,6 +190,7 @@ function DayDetailsSheet({ board, day, close, saved }: { board: BoardDetail; day
 }
 
 function PresentItinerary({ board, close }: { board: BoardDetail; close: () => void }) {
+  const printingAvailable = canPrintTripPdf();
   const [options, setOptions] = useState<ItineraryShareOptions>({ notes: false, travelers: false, budget: false, map: false });
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
@@ -217,7 +218,8 @@ function PresentItinerary({ board, close }: { board: BoardDetail; close: () => v
       {presentation.data.coverImageUrl && <Image source={presentation.data.coverImageUrl} style={styles.presentationPhoto} contentFit="cover" />}
       <ThemedText type="subtitle">{presentation.data.title}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">{presentation.data.days.length} days · {presentation.data.entries.length} activities</ThemedText>
-      <PillButton label="Export PDF" loading={send.isPending && send.variables === 'pdf'} disabled={send.isPending} onPress={() => send.mutate('pdf')} />
+      <PillButton label="Export PDF" loading={send.isPending && send.variables === 'pdf'} disabled={send.isPending || !printingAvailable} onPress={() => send.mutate('pdf')} />
+      {!printingAvailable && <ThemedText type="small" themeColor="textSecondary">{UI_MESSAGES.BOARDS.PDF_REQUIRES_UPDATE}</ThemedText>}
       <View style={tripStyles.wrap}>
         <PillButton variant="secondary" label="Share summary" onPress={() => send.mutate('share')} disabled={send.isPending} />
         <PillButton variant="secondary" label={copied ? 'Summary copied' : 'Copy summary'} onPress={() => send.mutate('copy')} disabled={send.isPending} />

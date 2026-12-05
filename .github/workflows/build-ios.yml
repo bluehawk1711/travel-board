@@ -39,13 +39,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Restore node_modules cache
-        uses: actions/cache@v4
-        with:
-          path: mobile/node_modules
-          key: ios-node-modules-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml') }}
-          restore-keys: |
-            ios-node-modules-${{ runner.os }}-
+      - name: Verify native dependencies and route imports
+        run: |
+          pnpm check:native apple
+          pnpm test:pdf
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
