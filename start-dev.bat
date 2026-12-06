@@ -1,5 +1,6 @@
 @echo off
-rem Starts every Outcasts dev server in its own window (see start-dev.ps1).
+rem Starts the configured local database, then the Outcasts dev servers.
+rem Existing data is preserved (see start-dev.ps1).
 rem Wrapper so double-clicking does not open the .ps1 in Notepad.
 rem
 rem   start-dev.bat                 web + API + Places + Expo, including configured ngrok

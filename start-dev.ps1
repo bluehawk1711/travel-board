@@ -15,6 +15,7 @@
 #   -NoMobile   skip the Expo/Metro window
 #   -Tunnel     expose the API through ngrok even without an Expo ngrok URL
 #   -NoTunnel   keep the API local even when Expo has an ngrok URL configured
+#   -PostgresBin override the installed PostgreSQL bin directory
 #
 # Keep this file plain ASCII: Windows PowerShell reads .ps1 as ANSI unless it
 # has a BOM, so typographic characters would break parsing.
@@ -27,7 +28,8 @@ param(
     [switch]$NoPlaces,
     [switch]$NoMobile,
     [switch]$Tunnel,
-    [switch]$NoTunnel
+    [switch]$NoTunnel,
+    [string]$PostgresBin = "C:/Program Files/PostgreSQL/18/bin"
 )
 
 $ErrorActionPreference = "Stop"
@@ -131,6 +133,27 @@ function Start-Server([string]$title, [string]$pnpmArgs) {
     Write-Host ("   started: pnpm {0}" -f $pnpmArgs)
 }
 
+function Ensure-DevelopmentDatabase {
+    Write-Step "Checking the API database"
+    $inspection = & node (Join-Path $root "backend/scripts/dev-database.cjs") inspect
+    if ($LASTEXITCODE -ne 0) { throw "Could not resolve the API database. Check backend/.env.local and backend/.env." }
+    $database = $inspection | ConvertFrom-Json
+    if ($Check) {
+        if ($database.managedLocal) {
+            Write-Host "   would start the existing local PostgreSQL cluster on port 55432 before the API"
+        }
+        Write-Host "   would verify a SQL connection before starting servers"
+        return
+    }
+    if ($database.managedLocal) {
+        & (Join-Path $root "scripts/setup-local-postgres.ps1") -StartOnly -PostgresBin $PostgresBin
+    }
+    & node (Join-Path $root "backend/scripts/dev-database.cjs")
+    if ($LASTEXITCODE -ne 0) {
+        throw "API database is unavailable. Fix its connection before starting servers. No database was reset or migrated."
+    }
+}
+
 # --- Preflight -------------------------------------------------
 Write-Step "Checking the toolchain"
 if (-not (Test-Command "pnpm")) {
@@ -215,6 +238,9 @@ if ($Install) {
         }
     }
 }
+
+# --- Database must be available before API liveness is considered useful. ---
+Ensure-DevelopmentDatabase
 
 # --- Launch ----------------------------------------------------
 Write-Step "Starting servers"

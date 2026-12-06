@@ -1,6 +1,7 @@
 param(
     [string]$PostgresBin = "C:/Program Files/PostgreSQL/18/bin",
-    [int]$Port = 55432
+    [int]$Port = 55432,
+    [switch]$StartOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,13 +12,15 @@ $logFile = Join-Path $root 'tmp/outscout-local-postgres.log'
 $role = 'outscout_dev'
 $bindAddress = '127.0.0.1'
 
-foreach ($tool in @('pg_ctl.exe', 'initdb.exe', 'psql.exe')) {
+$tools = if ($StartOnly) { @('pg_ctl.exe') } else { @('pg_ctl.exe', 'initdb.exe', 'psql.exe') }
+foreach ($tool in $tools) {
     if (-not (Test-Path -LiteralPath (Join-Path $PostgresBin $tool))) {
         throw "PostgreSQL tool missing. Set -PostgresBin to its bin directory."
     }
 }
 
 if (-not (Test-Path -LiteralPath (Join-Path $data 'PG_VERSION'))) {
+    if ($StartOnly) { throw 'Local database is not initialized. Run scripts/setup-local-postgres.ps1 once to set it up.' }
     if (Test-Path -LiteralPath $data) { throw "Development database directory already exists but has no PG_VERSION." }
     New-Item -ItemType Directory -Force (Split-Path $data -Parent) | Out-Null
     $bytes = New-Object byte[] 24
@@ -29,13 +32,18 @@ if (-not (Test-Path -LiteralPath (Join-Path $data 'PG_VERSION'))) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the local PostgreSQL cluster.' }
 }
 
-$password = [IO.File]::ReadAllText($passwordFile).Trim()
 & "$PostgresBin/pg_ctl.exe" status -D $data | Out-Null
 if ($LASTEXITCODE -ne 0) {
     & "$PostgresBin/pg_ctl.exe" start -D $data -l $logFile -o "-p $Port -h $bindAddress"
     if ($LASTEXITCODE -ne 0) { throw 'Could not start the local PostgreSQL cluster.' }
 }
 
+if ($StartOnly) {
+    Write-Host "Local PostgreSQL is running on port $Port. Existing databases and configuration are preserved."
+    return
+}
+
+$password = [IO.File]::ReadAllText($passwordFile).Trim()
 $priorPassword = $env:PGPASSWORD
 $env:PGPASSWORD = $password
 try {
