@@ -59,6 +59,7 @@ jobs:
         run: |
           pnpm check:native android
           pnpm test:pdf
+          pnpm test:canvas
 
       - name: Setup Java
         uses: actions/setup-java@v4

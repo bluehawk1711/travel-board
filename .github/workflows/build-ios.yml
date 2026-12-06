@@ -43,6 +43,7 @@ jobs:
         run: |
           pnpm check:native apple
           pnpm test:pdf
+          pnpm test:canvas
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1

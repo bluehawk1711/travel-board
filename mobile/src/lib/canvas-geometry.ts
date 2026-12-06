@@ -1,9 +1,10 @@
 /**
- * Canvas geometry helpers (EDITOR_V2_PLAN.md §4.1).
+ * Canvas geometry helpers.
  *
  * Pure functions so the same snapping / clamping / framing rules apply to
  * gestures, optimistic cache patches and server payloads. No React, no
  * Reanimated — the components own animation, this owns the maths.
+ * Gesture maths used on the UI runtime carries the worklet directive.
  */
 
 import type { BoardItem, BoardSection } from './board-types';
@@ -25,11 +26,14 @@ export const MIN_SCALE = 0.4;
 export const MAX_SCALE = 2.2;
 
 export function clamp(value: number, min: number, max: number): number {
+  'worklet';
   return Math.min(max, Math.max(min, value));
 }
 
-export function snap(value: number, grid = GRID): number {
-  return Math.round(value / grid) * grid;
+export function snap(value: number, grid?: number): number {
+  'worklet';
+  const step = grid ?? GRID;
+  return Math.round(value / step) * step;
 }
 
 /** World bounds keep a node fully inside the canvas. */
