@@ -7,6 +7,8 @@ Status: the live database stores `OWNER`, `EDITOR` and `VIEWER`. The interface l
 | Capability | Owner / Admin | Editor / Member | Viewer |
 |---|---|---|---|
 | Read board, map and shared plan | Yes | Yes | Yes |
+| View board overview | Yes | Yes | Public boards only |
+| Manage own board push mute preference | Yes | Yes | Yes |
 | Add/edit/reorder places, days, itinerary, layout and shared expenses | Yes | Yes by default; Admin may override | No by default; Admin may override |
 | Change board lifecycle, visibility, invitations or member permissions | Yes | No | No |
 | Complete or delete the board | Yes | No | No |

@@ -35,6 +35,8 @@ export function BoardOverviewView({ id, initialOverview }: { id: string; initial
     queryFn: () => fetchBoardOverview(id),
     initialData: initialOverview?.role ? undefined : initialOverview,
     enabled: !restoring,
+    staleTime: 0,
+    refetchOnMount: "always",
     refetchInterval: 30_000,
     retry: false,
   });

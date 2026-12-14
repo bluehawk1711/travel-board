@@ -181,3 +181,7 @@ Complete the web MVP, including the dedicated Places API, realtime board editing
 chat, before packaging the Capacitor Android demo and finishing Expo parity. Keep
 AI generation, monetization and advanced offline sync outside the MVP. Record progress
 in `docs/PROGRESS.md`.
+
+## 12. Dependency management
+
+Before adding a package, inspect installed dependencies and exports for an existing component, hook, or API that meets the need. Add a dependency only when the current stack cannot provide the required behavior with a small, maintainable change. Do not add packages for trivial helpers.

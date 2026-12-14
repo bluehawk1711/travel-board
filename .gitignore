@@ -17,6 +17,7 @@ node_modules/
 dist/
 .next/
 .expo/
+mobile/.expo-export-validation/
 
 # Capacitor Android build output (the generated project itself is committed)
 capacitor/android/.gradle/

@@ -13,7 +13,10 @@ export class BoardOverviewController {
   @Public()
   @Get()
   @Header('Cache-Control', 'private, no-store')
-  get(@Param('boardId', ParseUUIDPipe) boardId: string, @CurrentUser() viewer?: AuthUser) {
+  get(
+    @Param('boardId', ParseUUIDPipe) boardId: string,
+    @CurrentUser() viewer?: AuthUser,
+  ) {
     return this.overview.get(boardId, viewer);
   }
 }
