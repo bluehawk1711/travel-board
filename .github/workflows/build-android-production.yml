@@ -86,7 +86,13 @@ jobs:
             exit 1
           fi
           digest=$(keytool -exportcert -keystore "$KS" -storepass:env STORE_PASS -alias "$ALIAS" | sha256sum | cut -d ' ' -f 1)
+          upload_sha1=$(keytool -list -v -keystore "$KS" -storepass:env STORE_PASS -alias "$ALIAS" | awk -F': ' '/SHA1:/{print $2; exit}')
+          if [ -z "$upload_sha1" ]; then
+            echo "::error::Could not read the upload certificate SHA-1"
+            exit 1
+          fi
           printf 'ANDROID_EXPECTED_SIGNER=%s\n' "$digest" >> "$GITHUB_ENV"
+          printf 'ANDROID_UPLOAD_CERT_SHA1=%s\n' "$upload_sha1" >> "$GITHUB_ENV"
           echo "Signing credentials verified"
           cat >> android/app/build.gradle <<'EOF'
 
@@ -155,5 +161,6 @@ jobs:
             echo "## Android production build"
             echo ""
             echo "- AAB uploaded as \`travel-board-android-aab\`"
+            echo "- Upload certificate SHA-1: \`$ANDROID_UPLOAD_CERT_SHA1\`"
             echo "- Upload it to the Play Console manually."
           } >> "$GITHUB_STEP_SUMMARY"

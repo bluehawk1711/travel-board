@@ -88,41 +88,26 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            KS=android/app/release.keystore
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$KS"
-            for VAR in STORE_PASS ALIAS KEY_PASS; do
-              if [ -z "${!VAR}" ]; then
-                echo "::error::$VAR is empty - set the ANDROID_* secrets in the repo"
-                exit 1
-              fi
-            done
-            if ! keytool -list -keystore "$KS" -storepass "$STORE_PASS" -alias "$ALIAS" >/dev/null 2>&1; then
-              echo "::error::Keystore credentials check failed - password or alias does not match"
+          for VAR in KEYSTORE_BASE64 STORE_PASS ALIAS KEY_PASS; do
+            if [ -z "${!VAR}" ]; then
+              echo "::error::$VAR is empty - configure all ANDROID_* signing secrets before a release build"
               exit 1
             fi
-            echo "Signing credentials verified (alias: $ALIAS)"
-            {
-              echo "ANDROID_SIGNING_KS=${GITHUB_WORKSPACE}/mobile/android/app/release.keystore"
-              echo "ANDROID_SIGNING_STORE_PASS=$STORE_PASS"
-              echo "ANDROID_SIGNING_KEY_ALIAS=$ALIAS"
-              echo "ANDROID_SIGNING_KEY_PASS=$KEY_PASS"
-              echo "SIGNED_WITH=release keystore ($ALIAS)"
-            } >> "$GITHUB_ENV"
-          else
-            echo "ANDROID_KEYSTORE_BASE64 is not set - signing the release APK with the debug keystore (personal testing build)"
-            if [ ! -f android/app/debug.keystore ]; then
-              echo "::error::android/app/debug.keystore missing - expo prebuild must run before this step"
-              exit 1
-            fi
-            {
-              echo "ANDROID_SIGNING_KS=${GITHUB_WORKSPACE}/mobile/android/app/debug.keystore"
-              echo "ANDROID_SIGNING_STORE_PASS=android"
-              echo "ANDROID_SIGNING_KEY_ALIAS=androiddebugkey"
-              echo "ANDROID_SIGNING_KEY_PASS=android"
-              echo "SIGNED_WITH=debug keystore (personal testing)"
-            } >> "$GITHUB_ENV"
+          done
+          KS=android/app/release.keystore
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$KS"
+          if ! keytool -list -keystore "$KS" -storepass "$STORE_PASS" -alias "$ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore credentials check failed - password or alias does not match"
+            exit 1
           fi
+          echo "Signing credentials verified (alias: $ALIAS)"
+          {
+            echo "ANDROID_SIGNING_KS=${GITHUB_WORKSPACE}/mobile/android/app/release.keystore"
+            echo "ANDROID_SIGNING_STORE_PASS=$STORE_PASS"
+            echo "ANDROID_SIGNING_KEY_ALIAS=$ALIAS"
+            echo "ANDROID_SIGNING_KEY_PASS=$KEY_PASS"
+            echo "SIGNED_WITH=release keystore ($ALIAS)"
+          } >> "$GITHUB_ENV"
           cat >> android/app/build.gradle <<'EOF'
 
           android {
