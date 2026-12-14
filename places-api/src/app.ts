@@ -1,6 +1,16 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyInstance } from "fastify";
 import { desc } from "drizzle-orm";
 import type { Catalog, PlaceQuery } from "./catalog";
+import type {
+  PlacesProvider,
+  PlacesSearchOptions,
+} from "./providers/contracts";
+import { ProviderRouter, type ProviderRoutingConfig } from "./providers/router";
+import { assertProviderCachePolicy } from "./providers/cache-policy";
+import {
+  ProviderQuotaExceededError,
+  ProviderUnavailableError,
+} from "./providers/errors";
 import { catalogActions } from "./db/schema";
 import {
   attachManagedPhoto,
@@ -28,6 +38,11 @@ const MESSAGES = {
   INTERNAL_AUTH_REQUIRED: "Catalog management requires service authentication.",
   RECORD_CONFLICT:
     "The record conflicts with an existing record or a geographic or category relationship.",
+  PROVIDER_UNAVAILABLE:
+    "The selected places provider is temporarily unavailable.",
+  PROVIDER_LIMIT:
+    "The selected places provider request limit has been reached.",
+  PROVIDER_AUTH_REQUIRED: "Provider requests require service authentication.",
 } as const;
 
 const slug = {
@@ -40,6 +55,12 @@ const placeId = {
   type: "string",
   pattern: "^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
 };
+const userId = placeId;
+const sessionId = {
+  type: "string",
+  pattern:
+    "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[47][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+};
 const latitude = { type: "number", minimum: -90, maximum: 90 };
 const longitude = { type: "number", minimum: -180, maximum: 180 };
 const paging = {
@@ -47,6 +68,358 @@ const paging = {
   offset: { type: "integer", minimum: 0, maximum: 10_000 },
 };
 const text = { type: "string", minLength: 1, maxLength: 120, pattern: "\\S" };
+
+interface ProviderGateway {
+  provider: PlacesProvider;
+  key: string;
+}
+
+interface ProviderSearchBody {
+  query: string;
+  sessionId: string;
+  latitude?: number;
+  longitude?: number;
+  radiusMeters?: number;
+  countryCodeIso2?: string;
+  language?: string;
+  maxResults?: number;
+  includedTypes?: string[];
+}
+
+interface ProviderNearbyBody extends Omit<ProviderSearchBody, "query"> {
+  includedTypes: string[];
+}
+
+interface ProviderDetailsBody {
+  reference: { provider: string; providerId: string; providerType: string };
+  sessionId: string;
+}
+
+function registerProviderRouting(
+  app: FastifyInstance,
+  gateways: readonly ProviderGateway[],
+  routing: ProviderRoutingConfig,
+) {
+  if (!gateways.length) return;
+  const router = new ProviderRouter(
+    gateways.map(({ provider }) => provider),
+    routing,
+  );
+  const key = gateways[0].key;
+  const preHandler = async (
+    request: { headers: Record<string, unknown> },
+    reply: { code: (status: number) => { send: (body: object) => unknown } },
+  ) => {
+    const authorization = request.headers.authorization;
+    const actor = request.headers["x-outscout-user"];
+    if (
+      typeof authorization !== "string" ||
+      !authorization.startsWith("Bearer ") ||
+      !verifyInternalKey(key, authorization.slice(7)) ||
+      typeof actor !== "string" ||
+      !new RegExp(userId.pattern).test(actor)
+    ) {
+      return reply.code(401).send({ message: MESSAGES.PROVIDER_AUTH_REQUIRED });
+    }
+    return undefined;
+  };
+  const bodySchema = objectSchema(
+    {
+      query: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" },
+      sessionId,
+      latitude,
+      longitude,
+      radiusMeters: { type: "integer", minimum: 1, maximum: 1_000_000 },
+      countryCodeIso2: { type: "string", pattern: "^[A-Za-z]{2}$" },
+      language: { type: "string", minLength: 2, maxLength: 80 },
+      maxResults: { type: "integer", minimum: 1, maximum: 100 },
+      includedTypes: {
+        type: "array",
+        minItems: 1,
+        maxItems: 5,
+        items: { type: "string", pattern: "^[a-z][a-z0-9_]{0,63}$" },
+      },
+    },
+    ["query", "sessionId"],
+  );
+  const noStore = {
+    onSend: (
+      _request: unknown,
+      reply: { header: (name: string, value: string) => unknown },
+      payload: unknown,
+      done: (error: Error | null, payload: unknown) => void,
+    ) => {
+      reply.header("Cache-Control", "no-store");
+      done(null, payload);
+    },
+  };
+  const options = (body: ProviderSearchBody): PlacesSearchOptions | undefined => {
+    const { query: _query, sessionId: _session, ...rest } = body;
+    return Object.keys(rest).length ? rest : undefined;
+  };
+
+  for (const operation of ["suggest", "discover"] as const) {
+    app.post<{ Body: ProviderSearchBody }>(
+      `/internal/provider-route/${operation}`,
+      { schema: { body: bodySchema }, preHandler, ...noStore },
+      ({ body, headers }, reply) => {
+        const provider = router.providerFor(operation);
+        const maxResults = body.maxResults;
+        if (
+          (body.latitude === undefined) !== (body.longitude === undefined) ||
+          (body.radiusMeters !== undefined && body.latitude === undefined) ||
+          (provider.id === "google" && (body.radiusMeters ?? 0) > 50_000) ||
+          (maxResults !== undefined &&
+            maxResults > (operation === "suggest" ? 10 : provider.id === "google" ? 20 : 100))
+        ) {
+          return reply.code(400).send({ message: MESSAGES.INVALID_QUERY });
+        }
+        return router[operation](
+          body.query,
+          body.sessionId,
+          String(headers["x-outscout-user"]),
+          options(body),
+        );
+      },
+    );
+  }
+
+  app.post<{ Body: ProviderNearbyBody }>(
+    "/internal/provider-route/nearby",
+    {
+      schema: {
+        body: objectSchema(
+          {
+            sessionId,
+            latitude,
+            longitude,
+            radiusMeters: { type: "integer", minimum: 1, maximum: 1_000_000 },
+            countryCodeIso2: { type: "string", pattern: "^[A-Za-z]{2}$" },
+            language: { type: "string", minLength: 2, maxLength: 80 },
+            maxResults: { type: "integer", minimum: 1, maximum: 100 },
+            includedTypes: {
+              type: "array",
+              minItems: 1,
+              maxItems: 5,
+              items: { type: "string", pattern: "^[a-z][a-z0-9_]{0,63}$" },
+            },
+          },
+          ["sessionId", "latitude", "longitude", "radiusMeters", "includedTypes"],
+        ),
+      },
+      preHandler,
+      ...noStore,
+    },
+    ({ body, headers }, reply) => {
+      const provider = router.providerFor("nearby");
+      if ((body.radiusMeters ?? 0) > 50_000 || (body.maxResults ?? 0) > 20) {
+        return reply.code(400).send({ message: MESSAGES.INVALID_QUERY });
+      }
+      return router.nearby(
+        body.includedTypes,
+        body.sessionId,
+        String(headers["x-outscout-user"]),
+        body,
+      );
+    },
+  );
+
+  app.post<{ Body: ProviderDetailsBody }>(
+    "/internal/provider-route/details",
+    {
+      schema: {
+        body: objectSchema(
+          {
+            reference: objectSchema({
+              provider: { type: "string", pattern: "^[a-z][a-z0-9-]{0,30}$" },
+              providerId: { type: "string", minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" },
+              providerType: { type: "string", enum: ["poi", "address", "street", "intersection", "area", "place"] },
+            }, ["provider", "providerId", "providerType"]),
+            sessionId,
+          },
+          ["reference", "sessionId"],
+        ),
+      },
+      preHandler,
+      ...noStore,
+    },
+    ({ body, headers }) =>
+      router.details(
+        body.reference.provider,
+        body.reference.providerType,
+        body.reference.providerId,
+        body.sessionId,
+        String(headers["x-outscout-user"]),
+      ),
+  );
+}
+
+function registerProviderGateway(
+  app: FastifyInstance,
+  gateway: ProviderGateway,
+) {
+  const providerId = gateway.provider.id;
+  if (!/^[a-z][a-z0-9-]{0,30}$/.test(providerId)) {
+    throw new Error("A places provider must use a safe route identifier.");
+  }
+  assertProviderCachePolicy(providerId);
+  const gatewayAuth = async (
+    request: { headers: Record<string, unknown> },
+    reply: { code: (status: number) => { send: (body: object) => unknown } },
+  ) => {
+    const authorization = request.headers.authorization;
+    const actor = request.headers["x-outscout-user"];
+    if (
+      typeof authorization !== "string" ||
+      !authorization.startsWith("Bearer ") ||
+      !verifyInternalKey(gateway.key, authorization.slice(7)) ||
+      typeof actor !== "string" ||
+      !new RegExp(userId.pattern).test(actor)
+    ) {
+      return reply.code(401).send({ message: MESSAGES.PROVIDER_AUTH_REQUIRED });
+    }
+    return undefined;
+  };
+  const searchBody = objectSchema(
+    {
+      query: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" },
+      sessionId,
+      latitude,
+      longitude,
+      radiusMeters: { type: "integer", minimum: 1, maximum: 1_000_000 },
+      countryCodeIso2: { type: "string", pattern: "^[A-Za-z]{2}$" },
+      language: { type: "string", minLength: 2, maxLength: 80 },
+      maxResults: { type: "integer", minimum: 1, maximum: 100 },
+      includedTypes: {
+        type: "array",
+        minItems: 1,
+        maxItems: 5,
+        items: { type: "string", pattern: "^[a-z][a-z0-9_]{0,63}$" },
+      },
+    },
+    ["query", "sessionId"],
+  );
+  const nearbyBody = objectSchema(
+    {
+      sessionId,
+      latitude,
+      longitude,
+      radiusMeters: { type: "integer", minimum: 1, maximum: 1_000_000 },
+      countryCodeIso2: { type: "string", pattern: "^[A-Za-z]{2}$" },
+      language: { type: "string", minLength: 2, maxLength: 80 },
+      maxResults: { type: "integer", minimum: 1, maximum: 100 },
+      includedTypes: {
+        type: "array",
+        minItems: 1,
+        maxItems: 5,
+        items: { type: "string", pattern: "^[a-z][a-z0-9_]{0,63}$" },
+      },
+    },
+    ["sessionId", "latitude", "longitude", "radiusMeters", "includedTypes"],
+  );
+  const detailBody = objectSchema(
+    {
+      id: {
+        type: "string",
+        minLength: 1,
+        maxLength: 128,
+        pattern: "^[A-Za-z0-9_-]+$",
+      },
+      type: {
+        type: "string",
+        enum: ["poi", "address", "street", "intersection", "area", "place"],
+      },
+      sessionId,
+    },
+    ["id", "type", "sessionId"],
+  );
+  const cacheHeaders = {
+    onSend: (
+      _request: unknown,
+      reply: { header: (name: string, value: string) => unknown },
+      payload: unknown,
+      done: (error: Error | null, payload: unknown) => void,
+    ) => {
+      reply.header("Cache-Control", "no-store");
+      done(null, payload);
+    },
+  };
+  const options = (
+    body: ProviderSearchBody,
+  ): PlacesSearchOptions | undefined => {
+    const { query: _query, sessionId: _session, ...rest } = body;
+    return Object.keys(rest).length ? rest : undefined;
+  };
+  const validSearchOptions = (
+    body: ProviderSearchBody,
+    operation: "suggest" | "discover",
+  ) =>
+    (body.latitude === undefined) === (body.longitude === undefined) &&
+    (body.radiusMeters === undefined || body.latitude !== undefined) &&
+    (providerId !== "google" || (body.radiusMeters ?? 0) <= 50_000) &&
+    (body.maxResults === undefined ||
+      body.maxResults <=
+        (operation === "suggest" ? 10 : providerId === "google" ? 20 : 100));
+
+  for (const operation of ["suggest", "discover"] as const) {
+    app.post<{ Body: ProviderSearchBody }>(
+      `/internal/providers/${providerId}/${operation}`,
+      {
+        schema: { body: searchBody },
+        preHandler: gatewayAuth,
+        ...cacheHeaders,
+      },
+      async ({ body, headers }, reply) => {
+        if (!validSearchOptions(body, operation)) {
+          return reply.code(400).send({ message: MESSAGES.INVALID_QUERY });
+        }
+        return gateway.provider[operation](
+          body.query,
+          body.sessionId,
+          String(headers["x-outscout-user"]),
+          options(body),
+        );
+      },
+    );
+  }
+
+  if (gateway.provider.nearby) {
+    app.post<{ Body: ProviderNearbyBody }>(
+      `/internal/providers/${providerId}/nearby`,
+      {
+        schema: { body: nearbyBody },
+        preHandler: gatewayAuth,
+        ...cacheHeaders,
+      },
+      async ({ body, headers }, reply) => {
+        if (providerId === "google" && (body.radiusMeters ?? 0) > 50_000) {
+          return reply.code(400).send({ message: MESSAGES.INVALID_QUERY });
+        }
+        return gateway.provider.nearby!(
+          body.includedTypes ?? [],
+          body.sessionId,
+          String(headers["x-outscout-user"]),
+          (() => {
+            const { sessionId: _session, ...rest } = body;
+            return rest;
+          })(),
+        );
+      },
+    );
+  }
+
+  app.post<{ Body: { id: string; type: string; sessionId: string } }>(
+    `/internal/providers/${providerId}/details`,
+    { schema: { body: detailBody }, preHandler: gatewayAuth, ...cacheHeaders },
+    ({ body, headers }) =>
+      gateway.provider.details(
+        body.type,
+        body.id,
+        body.sessionId,
+        String(headers["x-outscout-user"]),
+      ),
+  );
+}
 const filters = {
   ...paging,
   q: text,
@@ -69,6 +442,8 @@ export function createApp(
   catalog: Catalog,
   logger = false,
   management?: { db: CatalogManagementDatabase; key: string },
+  providerGateways?: ProviderGateway | ProviderGateway[],
+  providerRouting: ProviderRoutingConfig = {},
 ) {
   const app = Fastify({
     logger,
@@ -76,6 +451,12 @@ export function createApp(
   });
 
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ProviderQuotaExceededError) {
+      return reply.code(429).send({ message: MESSAGES.PROVIDER_LIMIT });
+    }
+    if (error instanceof ProviderUnavailableError) {
+      return reply.code(503).send({ message: MESSAGES.PROVIDER_UNAVAILABLE });
+    }
     if (error instanceof Error && "validation" in error) {
       return reply.code(400).send({ message: MESSAGES.INVALID_QUERY });
     }
@@ -100,6 +481,14 @@ export function createApp(
     if (await catalog.ready()) return { status: "ready" };
     return reply.code(503).send({ message: MESSAGES.UNAVAILABLE });
   });
+
+  const gateways = Array.isArray(providerGateways)
+    ? providerGateways
+    : providerGateways
+      ? [providerGateways]
+      : [];
+  for (const gateway of gateways) registerProviderGateway(app, gateway);
+  registerProviderRouting(app, gateways, providerRouting);
 
   const routes = [
     { path: "/places", mode: "list", properties: filters, required: [] },

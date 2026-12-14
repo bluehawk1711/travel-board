@@ -2,7 +2,7 @@ import { LoadingSection } from '@/components/ui/loading-section';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { Image } from 'expo-image';
 import { useCallback, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, View, Pressable } from 'react-native';
+import { ScrollView, StyleSheet, View, Pressable } from 'react-native';
 
 import { IconButton } from '@/components/ui/icon-button';
 import { AnchoredMenu } from '@/components/ui/anchored-menu';
@@ -12,7 +12,6 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { GlassSurface } from '@/components/premium/glass';
 import { SortableStopGrid } from '@/components/board/sortable-stop-grid';
-import { boardCoverPlaceholder } from '@/constants/board-cover';
 import { sectionDate } from '@/lib/board-display';
 import type { BoardDetail, BoardItem } from '@/lib/board-types';
 import type { CatalogPlace } from '@/lib/types';
@@ -56,7 +55,6 @@ export function ItineraryWorkspace({
   const reorderDay = useCallback((ids: string[]) => {
     if (dayId) onReorder?.(dayId, ids);
   }, [dayId, onReorder]);
-  const coverCredit = board.coverCredit;
   const dayTitle = day?.title ?? 'Itinerary';
   const displayDate = day ? sectionDate(board.startDate, dayIndex) : null;
 
@@ -102,8 +100,6 @@ export function ItineraryWorkspace({
       </View>
 
       <GlassSurface style={[styles.trip, { borderColor: theme.borderSubtle }]}>
-        <Image source={board.coverImageUrl ?? boardCoverPlaceholder} style={StyleSheet.absoluteFill} blurRadius={24} contentFit="cover" />
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: theme.surfaceCard + 'E8' }]} />
         <View style={styles.row}>
           <ThemedText accessibilityRole="header" type="title" style={styles.tripTitle}>{board.title}</ThemedText>
           <AnchoredMenu label="Board options" actions={actions} />
@@ -116,13 +112,6 @@ export function ItineraryWorkspace({
           <IconButton icon="people-outline" label="Board members" size={48} onPress={onMembers} />
           <PillButton label="Share" variant="secondary" onPress={onShare} />
         </View>
-        {coverCredit ? (
-          <View style={styles.credit}>
-            <ThemedText type="small" themeColor="textSecondary">Cover photo</ThemedText>
-            <ThemedText type="small" accessibilityRole="link" onPress={() => void Linking.openURL(coverCredit.sourceUrl)} style={styles.creditLink}>{coverCredit.attribution}</ThemedText>
-            <ThemedText type="small" accessibilityRole="link" onPress={() => void Linking.openURL(coverCredit.licenseUrl)} style={styles.creditLink}>License</ThemedText>
-          </View>
-        ) : null}
         <PillButton label={day ? 'Add places' : 'Add day'} onPress={onAdd} icon={<Ionicons name="add" size={21} color={theme.onPrimary} />} />
       </GlassSurface>
 

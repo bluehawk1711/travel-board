@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, Keyframe } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
+import { APP } from '@travel-board/shared';
 
 const DURATION = 600;
 
@@ -46,7 +47,18 @@ export function AnimatedSplashOverlay({ ready }: { ready: boolean }) {
     },
   });
 
-  const image = <Image style={styles.image} source={scheme === 'dark' ? require('@/assets/brand/splash-icon-dark.png') : require('@/assets/brand/splash-icon.png')} />;
+  const image = (
+    <Image
+      style={styles.wordmark}
+      contentFit="contain"
+      accessibilityLabel={APP.name}
+      source={
+        scheme === 'dark'
+          ? require('@/assets/brand/logo-horizontal-light.png')
+          : require('@/assets/brand/logo-horizontal-dark.png')
+      }
+    />
+  );
   const background = { backgroundColor: theme.background };
 
   return animate ? (
@@ -70,10 +82,7 @@ export function AnimatedSplashOverlay({ ready }: { ready: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  image: {
-    width: 96,
-    height: 96,
-  },
+  wordmark: { width: 210, height: 54 },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

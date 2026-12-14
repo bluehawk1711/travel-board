@@ -31,6 +31,9 @@ export type BoardChangeType =
   | 'sections:reordered'
   | 'itinerary:changed'
   | 'budget:changed'
+  | 'checklist:changed'
+  | 'announcement:changed'
+  | 'note:changed'
   | 'canvas:nodes';
 
 /**

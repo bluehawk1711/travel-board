@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import * as Haptics from "expo-haptics";
 import { Gesture, type PanGesture } from "react-native-gesture-handler";
 import { withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -23,22 +22,15 @@ import {
 } from "../toast.constants";
 import { getCommitWidth, shapeCounterSwipe, shapeSwipe } from "../toast.math";
 import type { IToastSwipe } from "../Toast.types";
+import { hapticFeedback } from "../../../../lib/haptics";
 
 // Haptics are a nicety — a platform without them must never break the gesture.
-function impact(style: Haptics.ImpactFeedbackStyle) {
-  try {
-    void Haptics.impactAsync(style).catch(() => {});
-  } catch {
-    // no haptic engine
-  }
-}
-
 function notifyArm() {
-  impact(Haptics.ImpactFeedbackStyle.Soft);
+  hapticFeedback("soft");
 }
 
 function notifyCommit() {
-  impact(Haptics.ImpactFeedbackStyle.Medium);
+  hapticFeedback("medium");
 }
 
 function useToastSwipe({

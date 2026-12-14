@@ -11,12 +11,13 @@ import type {
   ExploreResult,
   FeedSort,
   FollowListResult,
+  FollowRequestUser,
   NotificationListResult,
   PublicProfile,
   SearchUser,
   UserBoardsResult,
 } from './types';
-import { createCollaborationClient, type BoardRole, type UserSettings } from '@travel-board/shared';
+import { createCollaborationClient, type BoardMemberPermissions, type BoardRole, type NotificationPreferences, type ReportReason, type UserSettings } from '@travel-board/shared';
 
 export const collaborationApi = createCollaborationClient<ChatMessage>(authFetch);
 
@@ -96,6 +97,14 @@ export function fetchFollowingFeed(
  * - anonymous client reads just get the public payload or a 404.
  * The API itself caches public board reads for 60s.
  */
+export async function fetchBoardOverview(id: string, cookieHeader?: string): Promise<import('@travel-board/shared').BoardOverview> {
+  if (typeof window !== 'undefined') return authFetch(`/boards/${encodeURIComponent(id)}/overview`);
+  return parseResponse(await fetch(new URL(`/boards/${encodeURIComponent(id)}/overview`, API_URL), {
+    cache: 'no-store',
+    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
+  }));
+}
+
 export async function fetchBoard(
   id: string,
   cookieHeader?: string,
@@ -256,6 +265,7 @@ export function updateMyProfile(payload: {
   bio?: string;
   avatarUrl?: string;
   bannerUrl?: string;
+  privateProfile?: boolean;
 }): Promise<{ user: AuthUser }> {
   return authFetch('/users/me', {
     method: 'PATCH',
@@ -270,7 +280,9 @@ export function fetchMySettings(): Promise<UserSettings> {
 }
 
 export function updateMySettings(
-  payload: Partial<Pick<UserSettings, 'themeMode' | 'notificationsEnabled' | 'emailUpdates' | 'currency'>>,
+  payload: Partial<Omit<UserSettings, 'notificationPreferences'>> & {
+    notificationPreferences?: Partial<NotificationPreferences>;
+  },
 ): Promise<UserSettings> {
   return authFetch('/users/me/settings', {
     method: 'PATCH',
@@ -281,10 +293,24 @@ export function updateMySettings(
 export function toggleFollowUser(
   userId: string,
   following: boolean,
-): Promise<{ following: boolean; followerCount: number }> {
+): Promise<{ following: boolean; requested: boolean; followerCount: number }> {
   return authFetch(`/users/${userId}/follow`, {
     method: following ? 'DELETE' : 'POST',
   });
+}
+
+export function fetchMyFollowRequests(): Promise<FollowListResult<FollowRequestUser>> {
+  return authFetch('/users/me/follow-requests');
+}
+
+export function respondToFollowRequest(
+  requesterId: string,
+  accept: boolean,
+): Promise<{ accepted?: boolean; rejected?: boolean; followerCount?: number }> {
+  return authFetch(
+    `/users/me/follow-requests/${requesterId}${accept ? '/accept' : ''}`,
+    { method: accept ? 'POST' : 'DELETE' },
+  );
 }
 
 export function fetchUserFollowers(
@@ -297,6 +323,25 @@ export function fetchUserFollowing(
   userId: string,
 ): Promise<FollowListResult<SearchUser>> {
   return authFetch(`/users/${userId}/following`);
+}
+
+export function removeFollower(userId: string): Promise<{ removed: boolean; followerCount: number }> {
+  return authFetch(`/users/me/followers/${userId}`, { method: "DELETE" });
+}
+
+export function blockUser(userId: string): Promise<{ blocked: boolean }> {
+  return authFetch(`/users/me/blocks/${userId}`, { method: "POST" });
+}
+
+export function unblockUser(userId: string): Promise<{ blocked: boolean }> {
+  return authFetch(`/users/me/blocks/${userId}`, { method: "DELETE" });
+}
+
+export function reportUser(userId: string, reason: ReportReason, details: string): Promise<{ message: string }> {
+  return authFetch(`/users/${userId}/reports`, {
+    method: "POST",
+    body: JSON.stringify({ reason, details }),
+  });
 }
 
 // ── Uploads (backend/src/uploads) ──────────────────────────
@@ -360,6 +405,7 @@ export function createGroupConversation(
 export interface BoardMember {
   userId: string;
   role: 'OWNER' | 'EDITOR' | 'VIEWER';
+  permissions: BoardMemberPermissions;
   user: { id: string; name: string; email: string; avatarUrl: string | null };
 }
 
@@ -400,6 +446,17 @@ export function updateBoardMemberRole(
   return authFetch(`/boards/${boardId}/members/${userId}`, {
     method: 'PATCH',
     body: JSON.stringify({ role }),
+  });
+}
+
+export function updateBoardMemberPermissions(
+  boardId: string,
+  userId: string,
+  editBoardContent: boolean | null,
+): Promise<{ permissions: BoardMemberPermissions }> {
+  return authFetch(`/boards/${boardId}/members/${userId}/permissions`, {
+    method: 'PATCH',
+    body: JSON.stringify({ editBoardContent }),
   });
 }
 

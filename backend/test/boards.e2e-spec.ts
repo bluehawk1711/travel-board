@@ -3,6 +3,8 @@ import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { BoardsController } from '../src/boards/boards.controller';
+import { BoardChecklistPushService } from '../src/boards/board-checklist-push.service';
+import { BoardPlacePushService } from '../src/boards/board-place-push.service';
 import { BoardsGateway } from '../src/boards/boards.gateway';
 import { BoardsService } from '../src/boards/boards.service';
 import { ChatGateway } from '../src/chat/chat.gateway';
@@ -41,6 +43,15 @@ const mockBoardsService = {
     Promise<{ liked: boolean; likeCount: number }>,
     [string, AuthUser]
   >(),
+  updateMemberPermissions: jest.fn<
+    Promise<{
+      permissions: {
+        editBoardContent: boolean;
+        editBoardContentOverride: boolean | null;
+      };
+    }>,
+    [string, string, AuthUser, boolean | null]
+  >(),
 };
 
 const mockBoardsGateway = {
@@ -57,6 +68,18 @@ describe('Boards HTTP surface', () => {
       controllers: [BoardsController],
       providers: [
         { provide: BoardsService, useValue: mockBoardsService },
+        {
+          provide: BoardPlacePushService,
+          useValue: {
+            added: jest.fn(),
+            updated: jest.fn(),
+            removed: jest.fn(),
+          },
+        },
+        {
+          provide: BoardChecklistPushService,
+          useValue: { changed: jest.fn() },
+        },
         { provide: BoardsGateway, useValue: mockBoardsGateway },
         {
           provide: ChatGateway,
@@ -199,6 +222,60 @@ describe('Boards HTTP surface', () => {
     expect(mockBoardsService.create).toHaveBeenCalledWith(
       TEST_USER,
       expect.objectContaining({ title: 'Kyoto in spring' }),
+    );
+  });
+
+  it('validates and applies a member content permission override', async () => {
+    const permissions = {
+      editBoardContent: true,
+      editBoardContentOverride: true,
+    };
+    mockBoardsService.updateMemberPermissions
+      .mockResolvedValueOnce({ permissions })
+      .mockResolvedValueOnce({
+        permissions: {
+          editBoardContent: false,
+          editBoardContentOverride: null,
+        },
+      });
+
+    await request(app.getHttpServer())
+      .patch('/boards/board-1/members/member-1/permissions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ editBoardContent: 'yes' })
+      .expect(400);
+    expect(mockBoardsService.updateMemberPermissions).not.toHaveBeenCalled();
+
+    const response = await request(app.getHttpServer())
+      .patch('/boards/board-1/members/member-1/permissions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ editBoardContent: true })
+      .expect(200);
+
+    expect(response.body).toEqual({ permissions });
+    expect(mockBoardsService.updateMemberPermissions).toHaveBeenCalledWith(
+      'board-1',
+      'member-1',
+      TEST_USER,
+      true,
+    );
+    expect(mockBoardsGateway.broadcastBoardChange).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'board:updated', boardId: 'board-1' }),
+    );
+
+    const reset = await request(app.getHttpServer())
+      .patch('/boards/board-1/members/member-1/permissions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ editBoardContent: null })
+      .expect(200);
+    expect(reset.body).toEqual({
+      permissions: { editBoardContent: false, editBoardContentOverride: null },
+    });
+    expect(mockBoardsService.updateMemberPermissions).toHaveBeenLastCalledWith(
+      'board-1',
+      'member-1',
+      TEST_USER,
+      null,
     );
   });
 

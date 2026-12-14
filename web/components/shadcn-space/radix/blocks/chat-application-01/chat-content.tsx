@@ -15,12 +15,14 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { fetchChatImage } from "@/lib/api";
 import { ChatPollCard, useChatPollUpdates } from "@/components/chat-poll";
+import { ChatMessageBody } from "@/components/chat-message-body";
 
 type Props = {
   selectedChat: Chat | null;
   /** Current user's id so messages can be aligned mine/theirs. */
   currentUserId?: string | null;
   onClickMobile?: (event: React.MouseEvent<HTMLElement>) => void;
+  onOpenDetails?: () => void;
 };
 
 function ChatPhoto({
@@ -95,7 +97,7 @@ function ChatPhoto({
   );
 }
 
-const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
+const ChatContent = ({ selectedChat, currentUserId, onClickMobile, onOpenDetails }: Props) => {
   useChatPollUpdates(selectedChat?.id);
   const [isRightSide, setIsRightSide] = useState(true);
   const [isOpenMedia, setIsOpenMedia] = useState(false);
@@ -163,7 +165,10 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
               />
             </div>
             <div>
-              <h2 className="text-base font-semibold">{selectedChat.name}</h2>
+              <Button variant="ghost" className="h-auto justify-start p-0 text-base font-semibold"
+                onClick={onOpenDetails} disabled={!onOpenDetails} aria-label={`View ${selectedChat.name} details`}>
+                {selectedChat.name}
+              </Button>
               <div className="text-sm text-muted-foreground line-clamp-1">
                 {selectedChat.excerpt ||
                   `${selectedChat.members.length} members`}
@@ -176,8 +181,8 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
               size="icon"
               className="hidden xl:inline-flex"
               aria-label="Conversation details"
-              aria-expanded={isRightSide}
-              onClick={handleButtonClick}
+              aria-expanded={onOpenDetails ? undefined : isRightSide}
+              onClick={onOpenDetails ?? handleButtonClick}
             >
               <PanelRight aria-hidden />
             </Button>
@@ -186,7 +191,7 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
               size="icon"
               className="xl:hidden"
               aria-label="Conversation details"
-              onClick={() => setIsOpenMedia(true)}
+              onClick={onOpenDetails ?? (() => setIsOpenMedia(true))}
             >
               <PanelRight aria-hidden />
             </Button>
@@ -231,7 +236,7 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
                                   messageId={msg.id}
                                 />
                               )}
-                              {msg.poll ? <ChatPollCard conversationId={selectedChat.id} message={msg} initialPoll={msg.poll} /> : msg.body}
+                              {msg.poll ? <ChatPollCard conversationId={selectedChat.id} message={msg} initialPoll={msg.poll} /> : <ChatMessageBody body={msg.body} />}
                             </div>
                           </div>
                         </div>
@@ -271,7 +276,7 @@ const ChatContent = ({ selectedChat, currentUserId, onClickMobile }: Props) => {
                                   messageId={msg.id}
                                 />
                               )}
-                              {msg.poll ? <ChatPollCard conversationId={selectedChat.id} message={msg} initialPoll={msg.poll} /> : msg.body}
+                              {msg.poll ? <ChatPollCard conversationId={selectedChat.id} message={msg} initialPoll={msg.poll} /> : <ChatMessageBody body={msg.body} />}
                             </div>
                           </div>
                         </div>

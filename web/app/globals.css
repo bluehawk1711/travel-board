@@ -8,7 +8,7 @@
   --card-foreground: var(--foreground);
   --popover: var(--surface);
   --popover-foreground: var(--foreground);
-  --brand-deep: #8c4a32;
+  --brand-deep: #a53d22;
 }
 
 :root.dark {
@@ -43,6 +43,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --font-sans: var(--font-jakarta);
+  --font-serif: var(--font-editorial), Georgia, "Times New Roman", serif;
   --font-mono: var(--font-geist-mono);
   --radius-sm: calc(var(--radius) - 8px);
   --radius-md: calc(var(--radius) - 4px);

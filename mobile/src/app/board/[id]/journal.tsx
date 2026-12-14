@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
+import { AppSelect } from '@/components/ui/app-select';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { Chip, PillButton } from '@/components/ui/pill-button';
 import { ThemedInput } from '@/components/ui/themed-input';
@@ -54,9 +55,9 @@ export default function JournalScreen() {
             <>
               <ThemedText type="subtitle" accessibilityRole="header">{board.title}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">Entries and photos follow this board’s visibility.</ThemedText>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-                {board.sections.map((section) => <Chip key={section.id} label={section.title} active={activeDay.id === section.id} onPress={() => { setDraft(null); setSelectedDay(section.id); }} />)}
-              </ScrollView>
+              <AppSelect label="Journal day" value={activeDay.id}
+                options={board.sections.map((section) => ({ value: section.id, label: section.title }))}
+                onChange={(sectionId) => { setDraft(null); setSelectedDay(sectionId); }} />
               <View style={styles.row}>
                 <Chip label="Timeline" active={!gallery} onPress={() => setGallery(false)} />
                 <Chip label="Photos" active={gallery} onPress={() => { setDraft(null); setGallery(true); }} />
@@ -180,9 +181,9 @@ function EntryEditor({ boardId, day, date, draft, onClose }: {
       <ThemedText type="smallBold">{entry ? 'Edit journal entry' : 'New journal entry'}</ThemedText>
       <ThemedInput style={input} accessibilityLabel="Title" placeholder="Title" maxLength={200} value={title} onChangeText={setTitle} />
       <ThemedInput style={[input, styles.body]} accessibilityLabel="What happened?" placeholder="What happened?" multiline maxLength={2000} value={body} onChangeText={setBody} />
-      <View style={styles.row}>
-        {JOURNAL_MOODS.map((option) => <Chip key={option} label={option} active={option === mood} onPress={() => setMood(mood === option ? null : option)} />)}
-      </View>
+      <AppSelect label="Mood" value={mood ?? 'none'}
+        options={[{ value: 'none', label: 'No mood' }, ...JOURNAL_MOODS.map((value) => ({ value, label: value }))]}
+        onChange={(value) => setMood(value === 'none' ? null : value)} />
       <ThemedInput style={input} accessibilityLabel="Observed weather" placeholder="Observed weather" maxLength={80} value={weather} onChangeText={setWeather} />
       <ThemedInput style={input} accessibilityLabel="Tags, separated by commas" placeholder="Tags, separated by commas" maxLength={240} value={tags} onChangeText={setTags} />
       {photos.length ? (

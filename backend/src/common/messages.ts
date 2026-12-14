@@ -19,7 +19,19 @@ export const MESSAGES = {
   },
   REPORTS: {
     BOARD_UNAVAILABLE: 'This board is unavailable for reporting',
+    USER_UNAVAILABLE: 'This user is unavailable for reporting',
+    SELF_REPORT: 'You cannot report your own account',
     SUBMITTED: 'Report sent for review',
+  },
+  SAVED_PLACES: {
+    NOT_FOUND: 'This place is no longer in the catalog',
+    SAVED: 'Place saved',
+    REMOVED: 'Place removed from saved places',
+  },
+  SOCIAL: {
+    BLOCK_SELF: 'You cannot block your own account',
+    BLOCK_NOT_FOUND: 'This blocked account was not found',
+    USER_BLOCKED: 'This action is unavailable for this account',
   },
   AUTH: {
     EMAIL_EXISTS: 'An account with this email already exists',
@@ -36,6 +48,8 @@ export const MESSAGES = {
     PASSWORD_RESET_SUCCESS: 'Password has been reset successfully',
   },
   BOARDS: {
+    FREEFORM_COMING_SOON:
+      'Freeform boards are coming soon. Create a Standard plan instead.',
     WORKSPACE_CONFLICT:
       'This trip changed while you were editing. Reload the latest version and try again.',
     CANVAS_CONFLICT:
@@ -70,6 +84,8 @@ export const MESSAGES = {
     SECTION_NOT_IN_BOARD: 'Section does not belong to this board',
     ROUTING_NOT_CONFIGURED: 'Driving routes are unavailable on this server',
     INVALID_TRIP_DATES: 'The trip must end on or after its start date',
+    INVALID_TRIP_CLOCKS:
+      'Select a date for each time and use the next date for an overnight plan',
     TRIP_DAYS_MINIMUM:
       'Delete unused days individually before reducing the day count',
     INVALID_TRIP_MEMBERS:
@@ -84,6 +100,7 @@ export const MESSAGES = {
     USER_EMAIL_NOT_FOUND: 'No user with that email',
     ALREADY_OWNER: 'You already own this board',
     ALREADY_MEMBER: 'User is already a member of this board',
+    MEMBER_NOT_FOUND: 'Board collaborator not found',
     INVITATION_INVALID: 'This board invitation is invalid or has expired',
     INVITATION_DELIVERY_FAILED:
       'Could not send the board invitation. Try again later',
@@ -91,6 +108,26 @@ export const MESSAGES = {
     CANNOT_REMOVE_OWNER: 'Cannot remove the board owner',
     DELETED: 'Board deleted',
     COPY_SOURCE_NOT_PUBLIC: 'Only public boards can be copied',
+    CHECKLIST_GROUP_NOT_FOUND: 'Checklist group not found',
+    CHECKLIST_TASK_NOT_FOUND: 'Checklist task not found',
+    CHECKLIST_MEMBER_INVALID:
+      'Assign this task to a current member of the board',
+    CHECKLIST_ORDER_INVALID:
+      'orderedTaskIds must contain every task in this checklist exactly once',
+    CHECKLIST_GROUP_ORDER_INVALID:
+      'orderedGroupIds must contain every shared checklist group exactly once',
+    CHECKLIST_LIMIT_REACHED: 'This checklist has reached its task limit',
+    CHECKLIST_TEMPLATE_EMPTY:
+      'Choose at least one starter list that is not already on this board',
+    CHECKLIST_TEMPLATE_GROUP_LIMIT:
+      'Not enough room for all selected starter lists',
+    ANNOUNCEMENT_NOT_FOUND: 'Announcement not found',
+    ANNOUNCEMENT_LIMIT_REACHED: 'This board has reached its announcement limit',
+    ANNOUNCEMENT_INVALID: 'Enter an announcement title and message',
+    NOTE_NOT_FOUND: 'Board note not found',
+    NOTE_LIMIT_REACHED: 'This board has reached its note limit',
+    NOTE_INVALID: 'Enter a note title and content',
+    NOTE_REFERENCE_INVALID: 'The selected place or day is not on this board',
   },
   BOARD_TAXONOMY: {
     NOT_FOUND: 'Board category not found',
@@ -99,6 +136,9 @@ export const MESSAGES = {
     DELETED: 'Board category deleted',
   },
   PLACES: {
+    PROVIDER_LIMIT: 'The places provider request limit has been reached',
+    PROVIDER_UNAVAILABLE:
+      'The selected places provider is temporarily unavailable',
     CATALOG_INVALID_QUERY: 'The catalog request contains invalid input',
     CATALOG_NOT_FOUND: 'The requested catalog record was not found',
     CATALOG_UNAVAILABLE: 'The places catalog is temporarily unavailable',
@@ -121,6 +161,9 @@ export const MESSAGES = {
   FOLLOWS: {
     SELF_FOLLOW: 'You cannot follow yourself',
     UNFOLLOW_SELF: 'You cannot unfollow yourself',
+    REQUEST_NOT_FOUND: 'This follow request is no longer available',
+    REQUEST_ALREADY_HANDLED: 'This follow request has already been handled',
+    PROFILE_PRIVATE: 'Follow this account to view its profile',
   },
   CHAT: {
     IMAGES_DISABLED: 'New photo messages are disabled',
@@ -132,6 +175,8 @@ export const MESSAGES = {
     SELF_DM: 'You cannot start a conversation with yourself',
     EMPTY_MESSAGE: 'Message cannot be empty',
     INVALID_MESSAGE: 'Enter a message of at most 2,000 characters',
+    INVALID_MENTION:
+      'Choose people from this conversation to mention, and keep mentions to 20 people per message',
     CLIENT_ID_CONFLICT: 'This message identifier has already been used',
     INVALID_READ_POSITION: 'The read position must belong to this conversation',
     SEND_FAILED: 'The message could not be sent',

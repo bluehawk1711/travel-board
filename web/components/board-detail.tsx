@@ -3,14 +3,14 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, CheckCircle2, Copy, ListOrdered, Lock, Map, MoreHorizontal, Pencil, Trash2, Users, WalletCards } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, Copy, FileText, ListChecks, ListOrdered, Lock, Map, Megaphone, MoreHorizontal, Pencil, Trash2, Users, WalletCards } from "lucide-react";
 import { Bookmark, Heart, LayoutGrid, MapPin, MessageSquare as MessagesSquare, Plus, Share2 } from "@/components/ui/brand-icons";
 import { BOARD_READ_ONLY, canEditBoard, insertVisit, isDestination, tripStatus, visitingOrder, type VisitPlacement } from "@travel-board/shared";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -24,6 +24,9 @@ import { queryKeys, useMe } from "@/lib/queries";
 import { getBoardSocket } from "@/lib/socket";
 import { cn, initials } from "@/lib/utils";
 import { BoardChat } from "./board-chat";
+import { BoardChecklists } from "./board-checklists";
+import { BoardAnnouncements } from "./board-announcements";
+import { BoardNotes } from "./board-notes";
 import { BoardDetailsForm } from "./board-details-form";
 import { BoardItinerary } from "./board-itinerary";
 import { BoardMembers } from "./board-members";
@@ -50,7 +53,7 @@ type Workspace = (typeof workspaces)[number]["id"];
 type Panel =
   | { name: "add"; dayId: string | null; place?: CatalogPlace }
   | { name: "visit"; itemId: string }
-  | { name: "day" | "share" | "details" | "chat" | "members" | "complete" };
+  | { name: "day" | "share" | "details" | "chat" | "members" | "complete" | "checklist" | "announcements" | "notes" };
 
 function previewMove(board: BoardDetail, item: BoardItem, placement: VisitPlacement): BoardDetail {
   const initial = board.sections;
@@ -70,6 +73,15 @@ function previewMove(board: BoardDetail, item: BoardItem, placement: VisitPlacem
       return { ...section, items: section.items.filter((stop) => stop.id !== item.id).map((stop, position) => ({ ...stop, position })) };
     }),
   };
+}
+
+function PlanOption({ icon, title, copy, destructive = false, onSelect }: { icon: ReactNode; title: string; copy: string; destructive?: boolean; onSelect: () => void }) {
+  return (
+    <DropdownMenuItem onSelect={onSelect} className={`gap-2.5 rounded-xl p-2 ${destructive ? "text-destructive focus:text-destructive" : ""}`}>
+      <span className={`grid size-8 shrink-0 place-items-center rounded-full ${destructive ? "bg-destructive/10" : "bg-muted"} [&>svg]:size-4`}>{icon}</span>
+      <span className="min-w-0"><span className="block text-[13px] font-semibold leading-tight">{title}</span><span className="mt-0.5 block text-[10px] font-normal leading-tight text-muted-foreground">{copy}</span></span>
+    </DropdownMenuItem>
+  );
 }
 
 function TypedBlock({ item }: { item: BoardItem }) {
@@ -158,6 +170,18 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
           void client.invalidateQueries({ queryKey: queryKeys.boardItinerary(initialBoard.id) });
           return;
         }
+        if (event.type === "checklist:changed") {
+          void client.invalidateQueries({ queryKey: queryKeys.boardChecklists(initialBoard.id) });
+          return;
+        }
+        if (event.type === "announcement:changed") {
+          void client.invalidateQueries({ queryKey: queryKeys.boardAnnouncements(initialBoard.id) });
+          return;
+        }
+        if (event.type === "note:changed") {
+          void client.invalidateQueries({ queryKey: queryKeys.boardNotes(initialBoard.id) });
+          return;
+        }
         if (["board:updated", "section:created", "item:moved", "items:moved", "items:removed"].includes(event.type)) {
           void refresh();
         } else {
@@ -224,7 +248,7 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
   });
   const duplicate = useMutation({
     mutationFn: () => copyBoard(board.id),
-    onSuccess: (duplicate) => { void client.invalidateQueries({ queryKey: queryKeys.myBoards }); router.push("/boards/" + duplicate.id); },
+    onSuccess: (duplicate) => { void client.invalidateQueries({ queryKey: queryKeys.myBoards }); router.push("/boards/" + duplicate.id + "?editor=1"); },
   });
   const removal = useMutation({ mutationFn: () => deleteBoard(board.id), onSuccess: () => {
     setDeleted(true);
@@ -260,14 +284,19 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
           <Button type="button" variant="outline" size="sm" onClick={() => { setShareFeedback(""); setPanel({ name: "share" }); }}><Share2 /> Share</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon-sm" aria-label="Trip options"><MoreHorizontal /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {editable && <DropdownMenuItem onSelect={() => { details.reset(); setPanel({ name: "details" }); }}><Pencil /> Edit trip</DropdownMenuItem>}
-              {board.role && <DropdownMenuItem onSelect={() => setPanel({ name: "members" })}><Users /> Travelers</DropdownMenuItem>}
-              <DropdownMenuItem onSelect={() => protectedAction(() => duplicate.mutate())}><Copy /> Duplicate trip</DropdownMenuItem>
-              {admin && !board.completedAt && <DropdownMenuItem onSelect={() => { completion.reset(); setPanel({ name: "complete" }); }}><CheckCircle2 /> Complete trip</DropdownMenuItem>}
-              {admin && <DropdownMenuItem onSelect={() => {
+            <DropdownMenuContent align="end" className="w-72 rounded-[20px] p-2">
+              <DropdownMenuLabel className="px-2 pb-1 pt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Plan options</DropdownMenuLabel>
+              {editable && <PlanOption icon={<Pencil />} title="Edit trip" copy="Cover, dates and the plan details" onSelect={() => { details.reset(); setPanel({ name: "details" }); }} />}
+              {board.role && <PlanOption icon={<Users />} title="Travelers" copy="Invite people and manage roles" onSelect={() => setPanel({ name: "members" })} />}
+              {board.role && <PlanOption icon={<ListChecks />} title="Board checklist" copy="Shared and personal lists" onSelect={() => setPanel({ name: "checklist" })} />}
+              {board.role && <PlanOption icon={<Megaphone />} title="Announcements" copy="Pin an update for the group" onSelect={() => setPanel({ name: "announcements" })} />}
+              {board.role && <PlanOption icon={<FileText />} title="Board notes" copy="Ideas, links and reminders" onSelect={() => setPanel({ name: "notes" })} />}
+              <DropdownMenuSeparator className="my-1.5" />
+              <PlanOption icon={<Copy />} title="Duplicate trip" copy="Start a fresh copy of this plan" onSelect={() => protectedAction(() => duplicate.mutate())} />
+              {admin && !board.completedAt && <PlanOption icon={<CheckCircle2 />} title="Complete trip" copy="Make the board read-only" onSelect={() => { completion.reset(); setPanel({ name: "complete" }); }} />}
+              {admin && <PlanOption destructive icon={<Trash2 />} title="Delete trip" copy="Permanently remove this board" onSelect={() => {
                 if (window.confirm("Delete this trip and its contents?")) removal.mutate();
-              }}><Trash2 /> Delete trip</DropdownMenuItem>}
+              }} />}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -302,6 +331,12 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
         <div className="absolute bottom-4 right-4 z-20 sm:bottom-6 sm:right-6"><PhotoAttribution credit={board.coverCredit} overlay /></div>
       </header>
       <TripOverview board={pendingBoard} onBudget={() => chooseTab("budget")} />
+      {board.role && <BoardAnnouncements boardId={board.id} viewerId={profile?.id} editable={editable}
+        completed={Boolean(board.completedAt)} open={panel?.name === "announcements"}
+        onOpenChange={(open) => setPanel(open ? { name: "announcements" } : undefined)} />}
+      {board.role && <BoardNotes boardId={board.id} viewerId={profile?.id} editable={editable}
+        completed={Boolean(board.completedAt)} sections={board.sections} open={panel?.name === "notes"}
+        onOpenChange={(open) => setPanel(open ? { name: "notes" } : undefined)} />}
       <Tabs value={tab} onValueChange={(value) => chooseTab(value as Workspace)} className="mt-3 gap-4">
         <div className="sticky top-[110px] z-30 flex items-center justify-between gap-2 border-b bg-background/95 py-2 backdrop-blur lg:top-[57px]">
           {heroPassed && <span className="hidden min-w-0 truncate font-semibold xl:block">{board.title}</span>}
@@ -384,6 +419,12 @@ export function BoardDetailView({ initialBoard }: { initialBoard: BoardDetail })
           <BoardChat board={board} onClose={() => setPanel(undefined)} />
         </SheetContent>
       </Sheet>}
+      {board.role && <BoardChecklists boardId={board.id} viewerId={profile?.id}
+        members={[{ id: board.owner.id, name: board.owner.name }, ...(identity.data ?? []).filter((entry) => entry.userId !== board.owner.id).map((entry) => ({ id: entry.userId, name: entry.user.name }))]}
+        editable={editable} completed={Boolean(board.completedAt)}
+        experienceType={board.experienceType} activityPreferences={board.activityPreferences}
+        open={panel?.name === "checklist"}
+        onOpenChange={(open) => setPanel(open ? { name: "checklist" } : undefined)} />}
       {board.role && <BoardMembers boardId={board.id} creatorId={board.owner.id} viewerId={profile?.id} canManage={admin && editable} open={panel?.name === "members"} onOpenChange={(open) => setPanel(open ? { name: "members" } : undefined)} />}
     </main>
   );

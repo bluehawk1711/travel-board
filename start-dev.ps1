@@ -276,21 +276,44 @@ if ($startTunnel -and $ngrokAvailable) {
         Write-Warning "ngrok was skipped because the local Outscout API on port 4000 did not answer."
     }
 }
-if (-not $NoMobile) {
-    Write-Step "Starting Expo after backend tunnel setup"
-    if ($activeTunnel) { $env:EXPO_PUBLIC_API_URL = $activeTunnel }
-    elseif ($startTunnel) {
-        Write-Warning "The configured API tunnel is offline. Mobile sign-in needs a reachable backend. Check tmp/ngrok.err.log and Settings > Connection."
-    }
-    if (Test-PortInUse 8081) {
-        Write-Host "   using existing Expo listener on port 8081; restart Metro if the API address changed"
-    } else {
-        Start-Server "Outcasts Expo" "--dir mobile start"
-    }
-}
 $placesReady = $true
 if (-not $NoPlaces) {
     $placesReady = Wait-ForHttp "http://localhost:4001/health" 120
+}
+$placesCatalogReady = $true
+if (-not $NoPlaces -and $placesReady) {
+    $placesCatalogReady = Wait-ForHttp "http://localhost:4000/places/catalog?limit=1" 30
+}
+$bannersSeeded = $false
+if (-not $NoPlaces -and $placesCatalogReady) {
+    Write-Step "Checking the image-backed discovery carousel"
+    & pnpm --dir backend db:seed-banners
+    $bannersSeeded = $LASTEXITCODE -eq 0
+    if (-not $bannersSeeded) {
+        Write-Warning "Discovery banner seeding was skipped. Search can still use image-backed catalog places as its fallback."
+    }
+}
+$mobileStarted = $false
+if (-not $NoMobile) {
+    Write-Step "Starting Expo after backend and places services are ready"
+    if ($activeTunnel) { $env:EXPO_PUBLIC_API_URL = $activeTunnel }
+    if (-not $NoPlaces -and (-not $placesReady -or -not $placesCatalogReady)) {
+        Write-Warning "The Places API is not ready. Catalog requests will be unavailable until it starts; check the Places window and its database configuration."
+    }
+    if (-not $apiReady) {
+        Write-Warning "Expo was not started because the local Outcasts API did not become healthy. Fix its database or startup error and rerun this script."
+    } elseif ($startTunnel -and -not $activeTunnel) {
+        Write-Warning "Expo was not started because the configured ngrok tunnel is unavailable. Check tmp/ngrok.err.log and rerun after the tunnel reaches the API."
+    } elseif (-not $NoPlaces -and (-not $placesReady -or -not $placesCatalogReady)) {
+        Write-Warning "Expo was not started because the Places catalog is unavailable. Fix the Places API/database and rerun so discovery and place screens do not start in a 503 state."
+    } else {
+        if (Test-PortInUse 8081) {
+            Write-Host "   using existing Expo listener on port 8081; restart Metro if the API address changed"
+        } else {
+            Start-Server "Outcasts Expo" "--dir mobile start"
+        }
+        $mobileStarted = $true
+    }
 }
 $webReady = Wait-ForHttp "http://localhost:3000" 180
 
@@ -309,7 +332,7 @@ if (-not $NoPlaces) {
 $webState = "compiling - check its window"
 if ($webReady) { $webState = "up" }
 Write-Host ("   Web      http://localhost:3000  " + $webState)
-if (-not $NoMobile) {
+if (-not $NoMobile -and $mobileStarted) {
     Write-Host "   Expo     http://localhost:8081  (press 'a' in its window for Android)"
 }
 Write-Host ""

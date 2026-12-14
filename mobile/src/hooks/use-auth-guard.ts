@@ -7,7 +7,7 @@ import { useOnboardingStore } from '@/lib/onboarding-store';
 /**
  * Client-side route guard for the mobile app — the Expo equivalent of the
  * web's `proxy.ts`. Unauthenticated users are pushed to sign-in (or the
- * first-run onboarding carousel) from any protected route; authenticated
+ * first-run onboarding flow) from any protected route; authenticated
  * users are kept out of the auth screens.
  *
  * Mount once, high in the tree (root layout).
@@ -22,14 +22,14 @@ export function useAuthGuard(): void {
 
   useEffect(() => {
     // Wait for both the session and the persisted onboarding flag so a cold
-    // start never flashes sign-in before the intro carousel.
+    // start never flashes sign-in before the first-run flow.
     if (status === 'loading' || seenOnboarding === null) return;
 
     const inAuthGroup = segments[0] === '(auth)';
 
     if (status === 'unauthenticated' && !inAuthGroup) {
       pendingBoard.current = /^\/board\/([0-9a-f-]{36})$/i.exec(pathname)?.[1] ?? null;
-      // First run from the app home → intro carousel once; deep links and
+      // First run from the app home → onboarding once; deep links and
       // returning users go straight to sign-in.
       const firstRun = !seenOnboarding && segments[0] === '(tabs)';
       router.replace(firstRun ? '/(auth)/onboarding' : '/(auth)/sign-in');

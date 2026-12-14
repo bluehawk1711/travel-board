@@ -10,7 +10,6 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -26,7 +25,15 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import type { Socket } from 'socket.io-client';
-import { UI_MESSAGES } from '@travel-board/shared';
+import {
+  getMentionQuery,
+  MAX_CHAT_MENTIONS,
+  selectDraftMention,
+  serializeDraftMentions,
+  updateDraftMentions,
+  UI_MESSAGES,
+  type DraftMention,
+} from '@travel-board/shared';
 
 import {
   BoardPickerModal,
@@ -53,6 +60,7 @@ import {
   messageDay,
 } from '@/lib/chat-display';
 import { queryKeys } from '@/lib/query-keys';
+import { hapticFeedback } from '@/lib/haptics';
 import { getBoardSocket } from '@/lib/socket';
 import type {
   ChatMessage,
@@ -71,6 +79,10 @@ function ConversationScreen({ id }: { id: string }) {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [input, setInput] = useState('');
+  const [mentions, setMentions] = useState<DraftMention[]>([]);
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const [requestedCaret, setRequestedCaret] = useState<number>();
+  const [inputFocused, setInputFocused] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -119,6 +131,13 @@ function ConversationScreen({ id }: { id: string }) {
     enabled: mentionOpen,
   });
   const members = conversation?.members ?? [];
+  const activeMention = inputFocused && selection.start === selection.end &&
+    mentions.length < MAX_CHAT_MENTIONS && !sending && !pollOpen && !mentionOpen
+    ? getMentionQuery(input, selection.start, mentions)
+    : null;
+  const mentionMatches = activeMention && myId ? members.filter((member) =>
+    member.userId !== myId && member.name.toLowerCase().includes(activeMention.query),
+  ).slice(0, 3) : [];
   const other = myId ? members.find((member) => member.userId !== myId) : undefined;
   const isGroup = Boolean(conversation && conversation.type !== 'DIRECT');
   const presenceIds = !isGroup && other ? [other.userId] : [];
@@ -318,12 +337,11 @@ function ConversationScreen({ id }: { id: string }) {
     if (!conversation) return;
     if (conversation.type === 'DIRECT' && other)
       router.push({ pathname: '/user/[id]', params: { id: other.userId } });
-    else if (conversation.boardId)
-      router.push(`/board/${conversation.boardId}`);
+    else if (conversation.type !== 'DIRECT')
+      router.push({ pathname: '/chat/[id]/details', params: { id: conversation.id } });
   };
-  const body = attachment
-    ? insertBoardMention(input, attachment).trim()
-    : input.trim();
+  const draftBody = serializeDraftMentions(input, mentions);
+  const body = (attachment ? insertBoardMention(draftBody, attachment) : draftBody).trim();
   const canSend =
     Boolean(body) && body.length <= 2000 && Boolean(conversation) && !sending;
   const handleSend = async () => {
@@ -344,8 +362,11 @@ function ConversationScreen({ id }: { id: string }) {
         ),
       }));
       setInput('');
+      setMentions([]);
+      setSelection({ start: 0, end: 0 });
       setAttachment(null);
       lastAttempt.current = null;
+      hapticFeedback('success');
       nearBottomRef.current = true;
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
       void queryClient.invalidateQueries({
@@ -354,6 +375,7 @@ function ConversationScreen({ id }: { id: string }) {
     } catch {
       // Keep the draft and attachment intact so a failed send loses no work.
       setSendError(true);
+      hapticFeedback('error');
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -399,10 +421,10 @@ function ConversationScreen({ id }: { id: string }) {
           />
           <Pressable
             onPress={openContact}
-            disabled={!conversation || (isGroup && !conversation.boardId)}
+            disabled={!conversation}
             accessibilityRole="button"
             accessibilityLabel={
-              isGroup ? `Open ${title} board` : `View ${title}'s profile`
+              isGroup ? `View ${title} group details` : `View ${title}'s profile`
             }
             style={styles.contact}
           >
@@ -431,10 +453,10 @@ function ConversationScreen({ id }: { id: string }) {
               </ThemedText>
             </View>
           </Pressable>
-          {conversation?.boardId || (!isGroup && other) ? (
+          {conversation && (isGroup || other) ? (
             <IconButton
               icon="information-circle-outline"
-              label={isGroup ? 'View trip board' : 'View contact profile'}
+              label={isGroup ? 'View group details' : 'View contact profile'}
               onPress={openContact}
               color={theme.chatAccent}
             />
@@ -494,10 +516,7 @@ function ConversationScreen({ id }: { id: string }) {
               }}
               ListFooterComponent={
                 messagesQuery.isFetchingNextPage ? (
-                  <ActivityIndicator
-                    color={theme.chatAccent}
-                    style={styles.loadingOlder}
-                  />
+                  <LoadingSection for="chat" compact style={styles.loadingOlder} />
                 ) : messagesQuery.hasNextPage ? (
                   <Pressable
                     onPress={() => void messagesQuery.fetchNextPage()}
@@ -571,6 +590,7 @@ function ConversationScreen({ id }: { id: string }) {
                       onOpenBoard={(boardId) =>
                         router.push(`/board/${boardId}`)
                       }
+                      onOpenUser={(userId) => router.push(`/user/${userId}`)}
                     />
                   </View>
                 );
@@ -648,6 +668,36 @@ function ConversationScreen({ id }: { id: string }) {
                 />
               </View>
             ) : null}
+            {activeMention && myId && members.length > 1 ? (
+              <View style={[styles.mentionPanel, { borderColor: theme.chatBorder, backgroundColor: theme.chatBackground }]}>
+                <ThemedText type="smallBold" themeColor="textSecondary" style={styles.mentionLabel}>
+                  {mentionMatches.length ? 'Mention a member' : 'No matching members'}
+                </ThemedText>
+                {mentionMatches.map((member) => (
+                  <Pressable
+                    key={member.userId}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Mention ${member.name}`}
+                    style={({ pressed }) => [styles.mentionRow, pressed && { backgroundColor: theme.chatMuted }]}
+                    onPress={() => {
+                      const next = selectDraftMention(input, activeMention, mentions, member);
+                      if (next.value.length > 2000) return;
+                      setInput(next.value);
+                      setMentions(next.mentions);
+                      setSelection({ start: next.cursor, end: next.cursor });
+                      setRequestedCaret(next.cursor);
+                      setSendError(false);
+                      hapticFeedback('selection');
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    <ChatAvatar name={member.name} uri={member.avatarUrl} size={32} />
+                    <ThemedText type="smallBold" numberOfLines={1} style={styles.mentionName}>{member.name}</ThemedText>
+                    <Ionicons name="arrow-up-outline" size={16} color={theme.chatAccent} />
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             <View style={styles.inputRow}>
               <IconButton
                 icon="add"
@@ -676,7 +726,23 @@ function ConversationScreen({ id }: { id: string }) {
                   multiline
                   maxLength={2000}
                   editable={!sending}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => {
+                    setInputFocused(false);
+                    setRequestedCaret(undefined);
+                  }}
+                  selection={requestedCaret === undefined ? undefined : { start: requestedCaret, end: requestedCaret }}
+                  onSelectionChange={({ nativeEvent }) => {
+                    const next = nativeEvent.selection;
+                    if (requestedCaret !== undefined) {
+                      if (next.start !== requestedCaret || next.end !== requestedCaret) return;
+                      setRequestedCaret(undefined);
+                    }
+                    setSelection(next);
+                  }}
                   onChangeText={(text) => {
+                    setMentions((current) => updateDraftMentions(input, text, current, selection.start));
+                    setRequestedCaret(undefined);
                     setInput(text);
                     if (sendError) setSendError(false);
                     const now = Date.now();
@@ -697,8 +763,8 @@ function ConversationScreen({ id }: { id: string }) {
                 icon="send"
                 label="Send message"
                 size={46}
-                color={theme.chatOnAccent}
-                backgroundColor={theme.chatAccent}
+                color={theme.onPrimary}
+                backgroundColor={theme.primary}
                 loading={sending}
                 disabled={!canSend && !sending}
                 onPress={() => void handleSend()}
@@ -790,6 +856,10 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     flexShrink: 0,
   },
+  mentionPanel: { marginBottom: 8, padding: 4, borderWidth: StyleSheet.hairlineWidth, borderRadius: 20 },
+  mentionLabel: { paddingHorizontal: 12, paddingVertical: 6 },
+  mentionRow: { minHeight: 46, paddingHorizontal: 10, borderRadius: 14, gap: 10, flexDirection: 'row', alignItems: 'center' },
+  mentionName: { flex: 1 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
   inputField: {
     flex: 1,

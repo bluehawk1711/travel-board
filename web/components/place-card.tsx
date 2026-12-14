@@ -1,10 +1,18 @@
+import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, MapPin } from "@/components/ui/brand-icons";
 import { Card, CardContent } from "@/components/ui/card";
 import { isLocalCatalogPhoto, type CatalogPlace } from "@/lib/catalog";
 
-export function PlaceCard({ place }: { place: CatalogPlace }) {
+export function PlaceCard({
+  place,
+  action,
+}: {
+  place: CatalogPlace;
+  /** Optional control rendered above the whole-card link overlay. */
+  action?: ReactNode;
+}) {
   return (
     <Card className="group relative gap-0 overflow-hidden rounded-2xl p-0 shadow-none">
       <div className="relative aspect-[4/3] overflow-hidden bg-muted">
@@ -24,6 +32,7 @@ export function PlaceCard({ place }: { place: CatalogPlace }) {
           />
         )}
       </div>
+      {action && <div className="absolute right-3 top-3 z-10">{action}</div>}
       <CardContent className="flex items-center justify-between gap-3 p-4">
         <div className="min-w-0 space-y-1">
           <h2 className="text-base font-bold tracking-tight">

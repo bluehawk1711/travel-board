@@ -1,0 +1,539 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Outcasts — Royal Rajasthan Trail</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'lime-accent': '#B7F633',
+        'on-lime-accent': '#131F00',
+        'forest-green': '#1A3A2C',
+        'on-forest-green': '#FFFFFF',
+        'success': '#1A6B42',
+        'on-success': '#FFFFFF',
+        'warning': '#9E6200',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#032418',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1A3A2C',
+        'light-on-primary-container': '#82A492',
+        'light-secondary': '#625E53',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E9E2D3',
+        'light-on-secondary-container': '#4A473C',
+        'light-tertiary': '#162300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#273A00',
+        'light-on-tertiary-container': '#7BAC00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF9F5',
+        'light-on-background': '#1B1C1A',
+        'light-surface': '#FAF9F5',
+        'light-surface-dim': '#DBDAD6',
+        'light-surface-bright': '#FAF9F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F4F0',
+        'light-surface-container': '#EFEEEA',
+        'light-surface-container-high': '#E9E8E4',
+        'light-surface-container-highest': '#E3E2DF',
+        'light-on-surface': '#1B1C1A',
+        'light-surface-variant': '#DDE4DE',
+        'light-on-surface-variant': '#414844',
+        'light-outline': '#727974',
+        'light-outline-variant': '#C1C8C2',
+        'light-inverse-surface': '#2F312E',
+        'light-inverse-on-surface': '#F2F1ED',
+        'light-inverse-primary': '#ABCFBB',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#ABCFBB',
+        'dark-on-primary': '#163628',
+        'dark-primary-container': '#1A3A2C',
+        'dark-on-primary-container': '#82A492',
+        'dark-secondary': '#CCC6B8',
+        'dark-on-secondary': '#333027',
+        'dark-secondary-container': '#4A473C',
+        'dark-on-secondary-container': '#BBB5A7',
+        'dark-tertiary': '#9CD902',
+        'dark-on-tertiary': '#243600',
+        'dark-tertiary-container': '#273A00',
+        'dark-on-tertiary-container': '#7BAC00',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#121412',
+        'dark-on-background': '#E3E2DF',
+        'dark-surface': '#121412',
+        'dark-surface-dim': '#121412',
+        'dark-surface-bright': '#383937',
+        'dark-surface-container-lowest': '#0D0F0D',
+        'dark-surface-container-low': '#1B1C1A',
+        'dark-surface-container': '#1F201E',
+        'dark-surface-container-high': '#292A28',
+        'dark-surface-container-highest': '#343533',
+        'dark-on-surface': '#E3E2DF',
+        'dark-surface-variant': '#414844',
+        'dark-on-surface-variant': '#C1C8C2',
+        'dark-outline': '#8B928D',
+        'dark-outline-variant': '#414844',
+        'dark-inverse-surface': '#E3E2DF',
+        'dark-inverse-on-surface': '#2F312E',
+        'dark-inverse-primary': '#456555',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Raleway"', 'sans-serif'],
+        'title': ['"Raleway"', 'sans-serif'],
+        'body': ['"Raleway"', 'sans-serif'],
+        'label': ['"Raleway"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.75px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.15px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '180ms',
+        'canvas-spring': '320ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'canvas-spring': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'canvas-spring': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;family=Raleway:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    .dot-grid {
+      background-image: radial-gradient(circle, rgba(27, 28, 26, 0.16) 1.25px, transparent 1.25px);
+      background-size: 20px 20px;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface flex flex-col pb-section" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Destination Hero -->
+    <header class="relative w-full h-80 overflow-hidden bg-forest-green">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrD3FnjmelsMGT8U-d4spEn0GyKTBnKelZWiXFoQCVax-4wrg5eJ7QsnCfh4TAsXQlixXFzsFOmKnPE-QxEdCQ6zEPQhJVjslFAELCoxKrkRoyyMo5vNYoYYX1ySxTDsJDpI61vecJof1ocl6jpWtqQDF4dRChoVL-nT4hWrbMpJafXgs7_8eA85VaaAuBhWVUmPWEi-4xmDE5iBA1ff-J7nsb_Kq7V6qprAl3q3e0KymsaBu3FNybk" alt="Amber Fort and Aravalli hills at golden hour in Jaipur" class="w-full h-full object-cover">
+      <div class="absolute inset-0 bg-gradient-to-b from-light-scrim/50 via-light-scrim/20 to-light-scrim/85"></div>
+
+      <!-- Top Bar -->
+      <nav aria-label="Trip actions" class="absolute top-0 inset-x-0 px-page-margin pt-gutter-lg flex items-center justify-between">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to trips" class="w-10 h-10 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface flex items-center justify-center border border-light-outline-variant">
+          <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">arrow_back</span>
+        </button>
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" aria-label="Share trip" class="w-10 h-10 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface flex items-center justify-center border border-light-outline-variant">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">ios_share</span>
+          </button>
+          <button type="button" aria-label="More options" class="w-10 h-10 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface flex items-center justify-center border border-light-outline-variant">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">more_horiz</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Hero Content -->
+      <div class="absolute bottom-0 inset-x-0 px-page-margin pb-gutter-xl flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-lime-accent text-on-lime-accent">
+            <span class="w-1.5 h-1.5 rounded-full bg-on-lime-accent" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Planning</span>
+          </span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-forest-green/90 tabular-nums">12 – 17 Nov 2026</span>
+        </div>
+
+        <div>
+          <h1 data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-on-forest-green text-balance">Royal Rajasthan Trail</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-forest-green/85 mt-gutter-xs">Jaipur · Jodhpur · Udaipur, India</p>
+        </div>
+
+        <div class="flex items-center justify-between pt-gutter-xs">
+          <div class="flex items-center">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC10BzL42T8AynziX0AutGy1LJ9xrmtoaKhXIx6Tcu6J8S3vqs2XADJ7Z8KznR6FjIPOFHDnEmAyfH1-OQeuKRF3DvVqL7vsuu1Sbrsnn8b2mg7CbkTXToJHUJiTn9NuCeOLcsyEgOX21nFDCtOGVKZflfWaSX7OGzQM3jAMrZpk3Y6MPW45HQDcP9RP2YgMRpi_ZGUeXWbDtpyGfgU33R_j4QdiD9AoGjue6EOjk7PxzULHt6y" alt="Aarav" class="w-8 h-8 rounded-full object-cover border-2 border-light-surface-container-lowest">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDXS9IB7QLGF8J_cDX8F2djm7mz0BZzfoQtyjrJKstWOk7MBhdw1DHqdOWsVdq2u1hvQZooNjdpI-cz-Tw8Q7U-hpqEBhQiMM8omITdwp6Rp4Q3lWxLSlg2M3mTL5koHJGZYmIZUolUoC8DIhOe4jpL-1RS_Tc6_wWLplrOZU17lWGl_b_n8Nn3X0_YN2TslpgMMf2te2bjOxWxAZrKMPqXGp02ogsgGesar51HLD386WJtJLo" alt="Maya" class="w-8 h-8 rounded-full object-cover border-2 border-light-surface-container-lowest -ml-2">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBn48kjSGnb-6umOGrM5EXnElPOlOSH_VLqEeK49R81Y7AXaFRC969yXiS_jINK1pQ5IOmPUZ1pbHqnG2_qxyCtw73nbfR-Z5e3wVF0FLQYJTRX2H6zCPV6NSw0_QWlvzv-2DJ8aAw7wjJRz9kBxZa1UMWjL2Y3Ms0kj6JxAhYObjEWzMqvy_ql6X3_NZ6ydT50b0rR0JjRyNDqkIKePaUdYWEHkBbA8Okq6km71b-j8co5a05e" alt="Kabir" class="w-8 h-8 rounded-full object-cover border-2 border-light-surface-container-lowest -ml-2">
+            <span class="w-8 h-8 rounded-full bg-forest-green text-on-forest-green border-2 border-light-surface-container-lowest -ml-2 flex items-center justify-center">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">+1</span>
+            </span>
+          </div>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest/95 text-light-on-surface border border-light-outline-variant">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">edit</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Edit trip</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Compact Trip Overview -->
+    <section aria-label="Trip overview" class="px-page-margin pt-gutter-lg pb-gutter-md bg-light-surface">
+      <div class="grid grid-cols-4 gap-gutter-sm">
+        <div class="bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Duration</span>
+          <span data-design-text-token="title-md" class="font-mono text-title-md text-light-on-surface tabular-nums">6 Days</span>
+        </div>
+        <div class="bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Places</span>
+          <span data-design-text-token="title-md" class="font-mono text-title-md text-light-on-surface tabular-nums">12</span>
+        </div>
+        <div class="bg-light-surface-container-low rounded-lg p-gutter-sm border border-light-outline-variant flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Group</span>
+          <span data-design-text-token="title-md" class="font-mono text-title-md text-light-on-surface tabular-nums">4</span>
+        </div>
+        <a href="#budget" class="bg-forest-green rounded-lg p-gutter-sm flex flex-col gap-gutter-xs text-on-forest-green">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-lime-accent">Budget</span>
+            <span class="material-symbols-outlined text-body-md text-lime-accent" aria-hidden="true">arrow_outward</span>
+          </div>
+          <span data-design-text-token="title-md" class="font-mono text-title-md text-on-forest-green tabular-nums">₹50k</span>
+        </a>
+      </div>
+
+      <!-- Planning Progress -->
+      <div class="mt-gutter-md flex items-center justify-between gap-gutter-md">
+        <div class="flex-1 h-1.5 rounded-full bg-light-surface-container-high overflow-hidden">
+          <div class="h-full w-3/4 rounded-full bg-forest-green"></div>
+        </div>
+        <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-secondary tabular-nums">75% planned</span>
+      </div>
+    </section>
+
+    <!-- Sticky Segmented Workspace Navigation -->
+    <nav aria-label="Trip workspaces" class="sticky top-0 z-20 bg-light-surface px-page-margin py-gutter-sm border-b border-light-outline-variant">
+      <div role="tablist" class="grid grid-cols-4 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container border border-light-outline-variant">
+        <button role="tab" aria-selected="true" type="button" class="py-gutter-sm px-gutter-sm rounded-full bg-forest-green text-on-forest-green text-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Board</span>
+        </button>
+        <button role="tab" aria-selected="false" type="button" class="py-gutter-sm px-gutter-sm rounded-full text-light-secondary text-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Itinerary</span>
+        </button>
+        <button role="tab" aria-selected="false" type="button" class="py-gutter-sm px-gutter-sm rounded-full text-light-secondary text-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Budget</span>
+        </button>
+        <button role="tab" aria-selected="false" type="button" class="py-gutter-sm px-gutter-sm rounded-full text-light-secondary text-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Map</span>
+        </button>
+      </div>
+    </nav>
+
+    <main class="flex flex-col gap-gutter-xl pt-gutter-lg">
+
+      <!-- Interactive Visual Travel Board (Primary Feature) -->
+      <section aria-label="Interactive travel board" class="px-page-margin flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div>
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Spatial board</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary">Drag cards to shape your Jaipur route</p>
+          </div>
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-full bg-lime-accent text-on-lime-accent">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add_location_alt</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Add place</span>
+          </button>
+        </div>
+
+        <!-- Dotted-Grid Interactive Canvas -->
+        <div class="relative w-full h-[460px] rounded-xl bg-light-surface-container-low border border-light-outline-variant dot-grid overflow-hidden">
+
+          <!-- Canvas Top Controls -->
+          <div class="absolute top-gutter-md inset-x-gutter-md z-10 flex items-center justify-between">
+            <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+              <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Jaipur · Day 1</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              <button type="button" aria-label="Auto-arrange cards" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-sm text-light-on-surface">
+                <span class="material-symbols-outlined text-body-lg" aria-hidden="true">auto_awesome</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Arrange</span>
+              </button>
+              <button type="button" aria-label="Expand to fullscreen" class="w-8 h-8 rounded-full bg-forest-green text-on-forest-green flex items-center justify-center shadow-sm">
+                <span class="material-symbols-outlined text-body-lg" aria-hidden="true">open_in_full</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- SVG Curved Directional Connectors -->
+          <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 358 460" fill="none" aria-hidden="true">
+            <!-- 01 Amber Fort -> 02 Hawa Mahal -->
+            <path d="M 156 125 C 185 125, 185 170, 198 175" stroke="#1A3A2C" stroke-width="2" stroke-linecap="round"></path>
+            <polygon points="196,170 204,176 195,180" fill="#1A3A2C"></polygon>
+            <!-- 02 Hawa Mahal -> 03 City Palace -->
+            <path d="M 210 248 C 175 270, 145 268, 128 286" stroke="#1A3A2C" stroke-width="2" stroke-linecap="round"></path>
+            <polygon points="124,282 124,291 133,288" fill="#1A3A2C"></polygon>
+            <!-- 03 City Palace -> 04 Jal Mahal -->
+            <path d="M 156 356 C 185 356, 188 378, 202 384" stroke="#727974" stroke-width="1.75" stroke-dasharray="4 4" stroke-linecap="round"></path>
+          </svg>
+
+          <!-- Travel Time Pill on Connector -->
+          <div class="absolute left-36 top-32 z-10 px-gutter-sm py-0.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">18m · 7.4km</span>
+          </div>
+
+          <!-- Card 01: Amber Fort (First & Completed State) -->
+          <article class="absolute left-gutter-md top-14 w-[144px] bg-light-surface-container-lowest rounded-lg border border-success shadow-sm overflow-hidden">
+            <div class="relative h-20">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBv6hQE6Q9QO9rUwCwNfaCU9RMDNIHbz6dfNuzTZC1j5kdHkEm5KEhsAVRgmKSYfjaqIKbNWJ4Z6Q_TkY-fqgIZB_ZdJHatzaLm-sQFd3y7Poqq5DONvUk76ynHYUGYiOtYtNrUb3wcrmr13ICthSzSdSTOsN5FszZfJQ9UtdXBfW2C-oKZ4K8eP3Zg8LvqGLgJ6HzNLV6khy5uYYxHYFkbDBbYHe93vVH3Tj3pHA3669Rs4A" alt="Amber Fort" class="w-full h-full object-cover">
+              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-forest-green text-on-forest-green font-mono text-mono-sm tabular-nums">01</span>
+              <span class="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-success text-on-success flex items-center justify-center" aria-label="Visited">
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">check</span>
+              </span>
+            </div>
+            <div class="p-gutter-sm flex flex-col gap-0.5">
+              <div class="flex items-center justify-between gap-1">
+                <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">Amber Fort</h3>
+                <span class="material-symbols-outlined text-body-sm text-light-secondary" aria-hidden="true">fort</span>
+              </div>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">08:30 · 2h 30m</p>
+            </div>
+          </article>
+
+          <!-- Card 02: Hawa Mahal (Selected State with Lime Ring) -->
+          <article class="absolute right-gutter-md top-[120px] w-[148px] bg-light-surface-container-lowest rounded-lg ring-2 ring-lime-accent border border-forest-green shadow-md overflow-hidden">
+            <div class="relative h-20">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrD06QPhEjD4HqrZkXLyyptegeTZ_0u9xYSrRpnBATBV0GB4dYZIECmj1Eue1QhuTCuk3HQ6n-tRdgTEG5JN33DdJ_XJRLO8ZVBrLX_hzBP-_JT2i5TY3t55ut9Ct3ZhSTlJkfCgHIEqadZXtmj2tNxNo0sG99Mga0H32JY9pTRFAYsEvw4gGEA0HOoepx3joXC1nseTGUdnFPD-iH00aBKrSmIyUC54qaq26Pa4dOFul9a2" alt="Hawa Mahal" class="w-full h-full object-cover">
+              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-lime-accent text-on-lime-accent font-mono text-mono-sm tabular-nums">02</span>
+              <button type="button" aria-label="Card options" class="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface flex items-center justify-center">
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">more_horiz</span>
+              </button>
+            </div>
+            <div class="p-gutter-sm flex flex-col gap-0.5">
+              <div class="flex items-center justify-between gap-1">
+                <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">Hawa Mahal</h3>
+                <span class="material-symbols-outlined text-body-sm text-forest-green" aria-hidden="true">account_balance</span>
+              </div>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">14:30 · 1h 15m</p>
+            </div>
+          </article>
+
+          <!-- Card 03: City Palace (Default State) -->
+          <article class="absolute left-gutter-md top-[268px] w-[144px] bg-light-surface-container-lowest rounded-lg border border-light-outline-variant shadow-sm overflow-hidden">
+            <div class="relative h-20">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDkBYLQq_8SA3RUgTCOyEBD0i0VXDYdzzIojUoJvOaQmWOblm0QdVnldWJRkJswZ0gyzSsheVcfy_csImmG1spu6AVT7swn_r0jYMKL9RBwCDYPUCkA8HAxi8Gp77aIgx4HpIH2v9sFk409oK9OzKRQDJeDNc-6iZWCsWZOkcT3GxIPKAZU_Hbfz5Hgj8zUGm0UL0pBxyeB3ce1U6tlCzfVRaXSCTius1Yr5nElffhv2bWFGWc" alt="City Palace" class="w-full h-full object-cover">
+              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-forest-green text-on-forest-green font-mono text-mono-sm tabular-nums">03</span>
+            </div>
+            <div class="p-gutter-sm flex flex-col gap-0.5">
+              <div class="flex items-center justify-between gap-1">
+                <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">City Palace</h3>
+                <span class="material-symbols-outlined text-body-sm text-light-secondary" aria-hidden="true">museum</span>
+              </div>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">16:00 · 1h 30m</p>
+            </div>
+          </article>
+
+          <!-- Card 04: Jal Mahal (Final Stop State) -->
+          <article class="absolute right-gutter-md top-[312px] w-[144px] bg-light-surface-container-lowest rounded-lg border border-light-outline-variant shadow-sm overflow-hidden">
+            <div class="relative h-16">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDy4FWXECCq2rvupxbMzcyj8pc0OvaTis-p6xZbt_ZXqLdwFe6-aQZohMFv9_XYf35-drlJoXYmDH6VgDyBzAG_fqTJaYySU7Jxn-0vNJBF1qO8SvjgxgPUPa6i0etyOEf7KZR0pR6Mesh8BJH0IqhDeH7f-Q9wlKH-i-RH7aj_B47-oOOSbHjXCZiCvvslxhm-OHwwVrfCmyL97T2lIvyfA6O5iI68uDoc4AxzDarKa6c" alt="Jal Mahal" class="w-full h-full object-cover">
+              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-forest-green text-on-forest-green font-mono text-mono-sm tabular-nums">04</span>
+              <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface font-label text-label-sm">Sunset</span>
+            </div>
+            <div class="p-gutter-sm flex flex-col gap-0.5">
+              <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">Jal Mahal</h3>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">17:45 · 45m</p>
+            </div>
+          </article>
+
+          <!-- Bottom Canvas Zoom & Fit Controls -->
+          <div class="absolute bottom-gutter-md left-gutter-md z-10 inline-flex items-center gap-gutter-xs p-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+            <button type="button" aria-label="Zoom out" class="w-7 h-7 rounded-full hover:bg-light-surface-container flex items-center justify-center text-light-on-surface">
+              <span class="material-symbols-outlined text-body-lg" aria-hidden="true">remove</span>
+            </button>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface px-1 tabular-nums">85%</span>
+            <button type="button" aria-label="Zoom in" class="w-7 h-7 rounded-full hover:bg-light-surface-container flex items-center justify-center text-light-on-surface">
+              <span class="material-symbols-outlined text-body-lg" aria-hidden="true">add</span>
+            </button>
+            <button type="button" aria-label="Fit to content" class="w-7 h-7 rounded-full hover:bg-light-surface-container flex items-center justify-center text-light-on-surface border-l border-light-outline-variant pl-1">
+              <span class="material-symbols-outlined text-body-lg" aria-hidden="true">fit_screen</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Visiting Order & Destination Management -->
+      <section aria-label="Visiting order" class="px-page-margin flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Visiting order</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary">Drag to reorder stops &amp; sync board lines</p>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface">Day 1 · 12 Nov</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-sm">
+          <!-- Row 01 -->
+          <div class="flex items-center gap-gutter-md p-gutter-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant">
+            <span class="material-symbols-outlined text-light-outline cursor-grab" aria-hidden="true">drag_indicator</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded-full bg-forest-green text-on-forest-green tabular-nums">01</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBv6hQE6Q9QO9rUwCwNfaCU9RMDNIHbz6dfNuzTZC1j5kdHkEm5KEhsAVRgmKSYfjaqIKbNWJ4Z6Q_TkY-fqgIZB_ZdJHatzaLm-sQFd3y7Poqq5DONvUk76ynHYUGYiOtYtNrUb3wcrmr13ICthSzSdSTOsN5FszZfJQ9UtdXBfW2C-oKZ4K8eP3Zg8LvqGLgJ6HzNLV6khy5uYYxHYFkbDBbYHe93vVH3Tj3pHA3669Rs4A" alt="Amber Fort" class="w-12 h-12 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Amber Fort</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary truncate">08:30 AM · 2h 30m · Visited</p>
+            </div>
+            <button type="button" aria-label="More options for Amber Fort" class="w-8 h-8 rounded-full hover:bg-light-surface-container flex items-center justify-center text-light-secondary">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">more_vert</span>
+            </button>
+          </div>
+
+          <!-- Row 02 -->
+          <div class="flex items-center gap-gutter-md p-gutter-sm rounded-lg bg-light-surface-container-lowest border border-forest-green ring-1 ring-lime-accent">
+            <span class="material-symbols-outlined text-light-outline cursor-grab" aria-hidden="true">drag_indicator</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded-full bg-lime-accent text-on-lime-accent tabular-nums">02</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrD06QPhEjD4HqrZkXLyyptegeTZ_0u9xYSrRpnBATBV0GB4dYZIECmj1Eue1QhuTCuk3HQ6n-tRdgTEG5JN33DdJ_XJRLO8ZVBrLX_hzBP-_JT2i5TY3t55ut9Ct3ZhSTlJkfCgHIEqadZXtmj2tNxNo0sG99Mga0H32JY9pTRFAYsEvw4gGEA0HOoepx3joXC1nseTGUdnFPD-iH00aBKrSmIyUC54qaq26Pa4dOFul9a2" alt="Hawa Mahal" class="w-12 h-12 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Hawa Mahal</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary truncate">02:30 PM · 1h 15m · Pink City</p>
+            </div>
+            <button type="button" aria-label="More options for Hawa Mahal" class="w-8 h-8 rounded-full hover:bg-light-surface-container flex items-center justify-center text-light-secondary">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">more_vert</span>
+            </button>
+          </div>
+
+          <!-- Row 03 -->
+          <div class="flex items-center gap-gutter-md p-gutter-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant">
+            <span class="material-symbols-outlined text-light-outline cursor-grab" aria-hidden="true">drag_indicator</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded-full bg-forest-green text-on-forest-green tabular-nums">03</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDkBYLQq_8SA3RUgTCOyEBD0i0VXDYdzzIojUoJvOaQmWOblm0QdVnldWJRkJswZ0gyzSsheVcfy_csImmG1spu6AVT7swn_r0jYMKL9RBwCDYPUCkA8HAxi8Gp77aIgx4HpIH2v9sFk409oK9OzKRQDJeDNc-6iZWCsWZOkcT3GxIPKAZU_Hbfz5Hgj8zUGm0UL0pBxyeB3ce1U6tlCzfVRaXSCTius1Yr5nElffhv2bWFGWc" alt="City Palace" class="w-12 h-12 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0">
+              <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">City Palace</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary truncate">04:00 PM · 1h 30m · Heritage</p>
+            </div>
+            <button type="button" aria-label="More options for City Palace" class="w-8 h-8 rounded-full hover:bg-light-surface-container flex items-center justify-center text-light-secondary">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">more_vert</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Unscheduled Places -->
+        <div class="mt-gutter-sm p-gutter-md rounded-lg bg-light-surface-container-low border border-dashed border-light-outline-variant flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Unscheduled places</h3>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary">1 saved</span>
+          </div>
+          <div class="flex items-center gap-gutter-md p-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBPK8Lv7T83gUmSwFvuz37uBMZ8pOf3YhFNugKymKwDP-pJHuSiW667bYe6PEw3TA72JST0MHOvX5tow8wrVo1DNzu3SXtNTJLnQc5DqCJvfcx1ve-JTBjyy9u2miRh9LSsua0QVwdg03HsV79zhhxhRLdlPc7IVJVlhnQNjZ6-RO_JquakDrPhQgGjlmjrAfZbwI8PipSKmEBZwHNAHjwdUdvhkO0kTO_3ZU8oslBhtw19nQ" alt="Panna Meena ka Kund" class="w-10 h-10 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0">
+              <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Panna Meena ka Kund</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary">Amer · Stepwell</p>
+            </div>
+            <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Assign day</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Discover More Nearby (Jaipur-relevant) -->
+      <section aria-label="Discover more nearby" class="px-page-margin flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Discover more nearby</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary">Curated around your Jaipur pins</p>
+          </div>
+          <button type="button" class="text-forest-green">
+            <span data-design-text-token="label-md" class="font-label text-label-md">See all</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-md">
+          <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant overflow-hidden flex flex-col">
+            <div class="relative h-28">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBPK8Lv7T83gUmSwFvuz37uBMZ8pOf3YhFNugKymKwDP-pJHuSiW667bYe6PEw3TA72JST0MHOvX5tow8wrVo1DNzu3SXtNTJLnQc5DqCJvfcx1ve-JTBjyy9u2miRh9LSsua0QVwdg03HsV79zhhxhRLdlPc7IVJVlhnQNjZ6-RO_JquakDrPhQgGjlmjrAfZbwI8PipSKmEBZwHNAHjwdUdvhkO0kTO_3ZU8oslBhtw19nQ" alt="Panna Meena Stepwell" class="w-full h-full object-cover">
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface font-label text-label-sm">Hidden gem</span>
+            </div>
+            <div class="p-gutter-md flex flex-col gap-gutter-xs flex-1 justify-between">
+              <div>
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Panna Stepwell</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary">5 min from Amber</p>
+              </div>
+              <button type="button" class="mt-gutter-xs w-full py-gutter-xs rounded-full bg-lime-accent text-on-lime-accent flex items-center justify-center gap-gutter-xs">
+                <span class="material-symbols-outlined text-body-lg" aria-hidden="true">add</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Quick add</span>
+              </button>
+            </div>
+          </article>
+
+          <article class="bg-light-surface-container-lowest rounded-xl border border-light-outline-variant overflow-hidden flex flex-col">
+            <div class="relative h-28">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDIg_0njGrbBK13BwU4MmHRpIjDregHGaFB37QYj23E8z4YVoXzWR7OFH1xONPOksBDHo6c8L4BjbbIt7zkTTiDfaD8JEWrF0Ur1qFJjD_eGvcLWx3WSDC_EkmatDhaKP13GIqTuZITzBgANvQe1As1ef_2I6JzP9JqvbbH9KuDmAzuCu6oITDkJWCEl7wpL1AnoWn6pgZbfr8j7ibO4N4a1Qallmf_34FuhW3XgyWlFxnntIYH" alt="Heritage Courtyard Cafe" class="w-full h-full object-cover">
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface font-label text-label-sm">Food &amp; cafes</span>
+            </div>
+            <div class="p-gutter-md flex flex-col gap-gutter-xs flex-1 justify-between">
+              <div>
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Bar Palladio</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary">Narain Niwas · Jaipur</p>
+              </div>
+              <button type="button" class="mt-gutter-xs w-full py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface flex items-center justify-center gap-gutter-xs">
+                <span class="material-symbols-outlined text-body-lg" aria-hidden="true">bookmark_add</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Save place</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+
+</body></html>

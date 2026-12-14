@@ -25,6 +25,7 @@ import {
 } from './dto/workspace.dto';
 import { TripBudgetService } from './trip-budget.service';
 import { TripItineraryService } from './trip-itinerary.service';
+import { BoardItineraryPushService } from './board-itinerary-push.service';
 
 @Controller('boards/:id')
 export class TravelWorkspaceController {
@@ -32,6 +33,7 @@ export class TravelWorkspaceController {
     private readonly itinerary: TripItineraryService,
     private readonly budgets: TripBudgetService,
     private readonly gateway: BoardsGateway,
+    private readonly itineraryPush: BoardItineraryPushService,
   ) {}
 
   private changed(type: BoardChangeType, boardId: string, user: AuthUser) {
@@ -79,6 +81,7 @@ export class TravelWorkspaceController {
     @Body() dto: GenerateItineraryDto,
   ) {
     const result = await this.itinerary.generate(id, user, dto);
+    this.itineraryPush.updated(id, user.id, user.name);
     this.changed('itinerary:changed', id, user);
     if (!dto.settings.respectOrder || dto.settings.scheduleUnassigned)
       this.changed('board:updated', id, user);
@@ -92,6 +95,7 @@ export class TravelWorkspaceController {
     @Body() dto: EditItineraryDto,
   ) {
     const result = await this.itinerary.edit(id, user, dto);
+    this.itineraryPush.updated(id, user.id, user.name);
     this.changed('itinerary:changed', id, user);
     return result;
   }

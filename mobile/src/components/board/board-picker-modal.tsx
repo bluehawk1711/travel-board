@@ -1,6 +1,8 @@
 import { AppSheet } from '@/components/ui/app-sheet';
 import { Ionicons } from '@/components/ui/brand-icons';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { LoadingSection } from '@/components/ui/loading-section';
+import { EmptySection } from '@/components/ui/empty-section';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -44,15 +46,13 @@ export function BoardPickerModal({
 
   return (
     <AppSheet visible={visible} title={heading} onClose={onClose}>
-      {loading ? <ActivityIndicator color={theme.chatAccent} style={styles.empty} /> : error ? (
+      {loading ? <LoadingSection for="boards" /> : error ? (
         <View style={styles.empty}>
           <ThemedText type="small" accessibilityRole="alert" style={{ color: theme.danger }}>{error}</ThemedText>
           {onRetry ? <Pressable onPress={onRetry} style={styles.row}><ThemedText type="smallBold">{UI_MESSAGES.COMMON.RETRY}</ThemedText></Pressable> : null}
         </View>
       ) : boards.length === 0 ? (
-        <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-          {emptyText}
-        </ThemedText>
+        <EmptySection icon="albums-outline" title={emptyText} />
       ) : (
         <View>
           {boards.map((board) => (

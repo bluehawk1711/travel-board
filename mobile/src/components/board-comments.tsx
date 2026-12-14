@@ -13,6 +13,7 @@ import { track } from '@/lib/analytics';
 
 import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
+import { LoadingSection } from '@/components/ui/loading-section';
 import { Spacing } from '@/constants/theme';
 import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
@@ -167,7 +168,7 @@ export function BoardComments({ boardId }: { boardId: string }) {
       ) : null}
 
       {query.isLoading ? (
-        <ActivityIndicator color={theme.textSecondary} />
+        <LoadingSection for="comments" compact />
       ) : comments.length === 0 ? (
         <ThemedText type="small" themeColor="textSecondary">
           No comments yet.

@@ -1,5 +1,5 @@
 /** Mirrors backend `BoardsService.findOne` response + gateway event shapes. */
-import type { BoardPlaceMetadata, JournalMetadata, TripCoverCredit, VisitDetails } from "@travel-board/shared";
+import type { BoardMemberPermissions, BoardPlaceMetadata, JournalMetadata, TripCoverCredit, VisitDetails } from "@travel-board/shared";
 
 export interface BoardOwner {
   id: string;
@@ -133,6 +133,8 @@ export interface BoardDetail {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: 'ITINERARY' | 'FREEFORM';
+  experienceType?: 'TRIP' | 'HANGOUT' | 'DATE' | 'HIKING' | 'NIGHT_OUT' | 'CUSTOM';
+  activityPreferences?: string[];
   category: {
     id: string;
     name: string;
@@ -143,6 +145,8 @@ export interface BoardDetail {
   visibility: 'PUBLIC' | 'PRIVATE';
   startDate: string | null;
   endDate: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
   /** Set when the owner archived the trip (hidden from discovery/public). */
   archivedAt: string | null;
   completedAt: string | null;
@@ -151,6 +155,7 @@ export interface BoardDetail {
   owner: BoardOwner;
   sections: BoardSection[];
   role: 'OWNER' | 'EDITOR' | 'VIEWER' | null;
+  permissions?: BoardMemberPermissions | null;
   memberCount: number;
   itemCount: number;
   likeCount: number;
@@ -175,6 +180,9 @@ export type BoardChangeType =
   | 'items:moved'
   | 'itinerary:changed'
   | 'budget:changed'
+  | 'checklist:changed'
+  | 'announcement:changed'
+  | 'note:changed'
   | 'canvas:nodes';
 
 /** Server → client `board:change` payload (see backend BoardsGateway). */

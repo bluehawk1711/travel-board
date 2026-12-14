@@ -1,0 +1,10 @@
+{
+  "registry": "https://panelui.dev/r",
+  "aliases": {
+    "components": "@/components/panelui",
+    "lib": "@/lib/panelui",
+    "hooks": "@/hooks/panelui"
+  },
+  "css": "src/global.css",
+  "theme": "src/panelui-theme.css"
+}

@@ -1,6 +1,7 @@
 import { authFetch } from "./api";
 import type { BoardDetail, BoardItem, BoardSection } from "./board-types";
-import { createTravelWorkspaceClient, type BoardDrive, type DrivePlaces, type TravelMode, type TripCoverCredit, type VisitPlacement } from "@travel-board/shared";
+import { createTravelWorkspaceClient, type BoardDrive, type BoardMemberPermissions, type DrivePlaces, type TravelMode, type TripCoverCredit, type VisitPlacement } from "@travel-board/shared";
+import type { ExperienceType } from "@travel-board/shared";
 
 export const workspaceApi = createTravelWorkspaceClient(authFetch);
 
@@ -29,6 +30,8 @@ export interface MyBoard {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: "ITINERARY" | "FREEFORM";
+  experienceType: ExperienceType;
+  activityPreferences: string[];
   category: {
     id: string;
     name: string;
@@ -44,6 +47,7 @@ export interface MyBoard {
   createdAt: string;
   updatedAt: string;
   role: "OWNER" | "EDITOR" | "VIEWER" | null;
+  permissions?: BoardMemberPermissions | null;
   memberCount: number;
   itemCount: number;
   likeCount: number;
@@ -59,10 +63,14 @@ export interface CreateBoardPayload {
   description?: string;
   destination?: string;
   boardType?: "ITINERARY" | "FREEFORM";
+  experienceType?: ExperienceType;
+  activityPreferences?: string[];
   categoryId?: string | null;
   visibility?: "PUBLIC" | "PRIVATE";
   startDate?: string | null;
   endDate?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
   coverImageUrl?: string;
   /** Only sent when editing: archive (true) or restore (false). */
   archived?: boolean;
@@ -73,15 +81,24 @@ export interface UpdateBoardPayload {
   description?: string;
   destination?: string;
   boardType?: "ITINERARY" | "FREEFORM";
+  experienceType?: ExperienceType;
+  activityPreferences?: string[];
   categoryId?: string | null;
   visibility?: "PUBLIC" | "PRIVATE";
   startDate?: string | null;
   endDate?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
   coverImageUrl?: string;
 }
 
 export function fetchMyBoards(): Promise<MyBoard[]> {
   return authFetch("/boards/mine");
+}
+
+/** Public or still-visible boards the signed-in user has saved. */
+export function fetchSavedBoards(): Promise<MyBoard[]> {
+  return authFetch("/boards/saved");
 }
 
 export function createBoard(

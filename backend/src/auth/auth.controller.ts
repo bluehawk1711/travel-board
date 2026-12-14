@@ -134,7 +134,7 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('google/mobile')
   async googleMobile(@Body() dto: GoogleMobileDto): Promise<TokensResponse> {
-    return this.authService.googleMobileSignIn(dto.idToken);
+    return this.authService.googleMobileSignIn(dto.idToken, dto);
   }
 
   @Public()

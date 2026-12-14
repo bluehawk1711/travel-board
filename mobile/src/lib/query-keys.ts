@@ -10,11 +10,18 @@ export const queryKeys = {
   me: () => ['me'] as const,
   /** Account settings (never persisted to disk). */
   settings: () => ['me', 'settings'] as const,
+  myFollowRequests: (userId?: string) => ['me', userId ?? 'current', 'follow-requests'] as const,
 
   /** One board (detail, sections and items). */
   board: (id: string) => ['board', id] as const,
   boardBudget: (id: string) => ['board', id, 'budget'] as const,
   boardItinerary: (id: string) => ['board', id, 'itinerary'] as const,
+  /** User-scoped because checklist responses can contain private groups. */
+  boardChecklists: (id: string, viewerId?: string) =>
+    (viewerId ? (['board', id, 'checklists', viewerId] as const) : (['board', id, 'checklists'] as const)),
+  boardAnnouncements: (id: string) => ['board', id, 'announcements'] as const,
+  boardNotes: (id: string, viewerId?: string) =>
+    (viewerId ? (['board', id, 'notes', viewerId] as const) : (['board', id, 'notes'] as const)),
   /** Members of one board — child of `board`. */
   boardMembers: (id: string) => ['board', id, 'members'] as const,
 
@@ -26,6 +33,9 @@ export const queryKeys = {
   },
   /** Boards the user saved (feed of saved boards). */
   savedBoards: () => ['savedBoards'] as const,
+  /** Private place bookmarks (distinct from saved boards). */
+  savedPlaces: () => ['savedPlaces'] as const,
+  savedPlaceIds: () => ['savedPlaceIds'] as const,
 
   /** Home feed — `scope` is the tab, `cursor` the feed page, `theme` the filter. */
   home: (scope: string, cursor = '', theme = '') =>
@@ -36,11 +46,11 @@ export const queryKeys = {
   followingFeed: () => ['followingFeed'] as const,
 
   /** Public profile of a user. */
-  profile: (id: string) => ['profile', id] as const,
-  /** Boards of a user. */
-  userBoards: (id: string) => ['userBoards', id] as const,
-  followers: (id: string) => ['followers', id] as const,
-  following: (id: string) => ['following', id] as const,
+  profile: (id: string, viewerId?: string) => ['profile', id, viewerId ?? 'anonymous'] as const,
+  /** Privacy-filtered data must be scoped to the current viewer. */
+  userBoards: (id: string, viewerId?: string) => ['userBoards', id, viewerId ?? 'anonymous'] as const,
+  followers: (id: string, viewerId?: string) => ['followers', id, viewerId ?? 'anonymous'] as const,
+  following: (id: string, viewerId?: string) => ['following', id, viewerId ?? 'anonymous'] as const,
 
   /** Notifications. */
   notifications: () => ['notifications'] as const,

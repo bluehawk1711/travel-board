@@ -25,8 +25,8 @@ export class UsersController {
 
   /** Find someone to start a DM with (chat UI). */
   @Get('search')
-  search(@Query('q') q = '') {
-    return this.usersService.search(q);
+  search(@Query('q') q = '', @CurrentUser() user: AuthUser) {
+    return this.usersService.search(q, user.id);
   }
 
   @Patch('me')
@@ -69,11 +69,17 @@ export class UsersController {
   @Get(':id/boards')
   boards(
     @Param('id') id: string,
+    @CurrentUser() user?: AuthUser,
     @Query('limit') limit = '20',
     @Query('offset') offset = '0',
   ) {
     const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 50);
     const parsedOffset = Math.max(parseInt(offset, 10) || 0, 0);
-    return this.usersService.userBoards(id, parsedLimit, parsedOffset);
+    return this.usersService.userBoards(
+      id,
+      parsedLimit,
+      parsedOffset,
+      user?.id,
+    );
   }
 }

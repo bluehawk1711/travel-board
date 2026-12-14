@@ -11,6 +11,8 @@ import {
 } from '@travel-board/shared';
 import { AppSheet } from '@/components/ui/app-sheet';
 import { LoadingSection } from '@/components/ui/loading-section';
+import { WeekStrip } from '@/components/panelui/week-strip';
+import { calendarValue } from '@/components/ui/calendar-field';
 import { Chip, PillButton } from '@/components/ui/pill-button';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
@@ -256,6 +258,9 @@ export function TravelItinerary({ board, edit, onItem, onLegacy }: {
   const current = document.data;
   const plan = current?.plan ?? nativeSourcePlan(board);
   const dayId = plan.days.some((day) => day.id === chosenDay) ? chosenDay : '';
+  const dated = new Map(plan.days.flatMap((day) => day.date ? [[day.date.slice(0, 10), day] as const] : []));
+  const firstDate = dated.keys().next().value;
+  const selectedDate = plan.days.find((day) => day.id === dayId)?.date?.slice(0, 10);
   const displayed = dayId ? { ...plan, days: plan.days.filter((day) => day.id === dayId), warnings: plan.warnings.filter((warning) => warning.dayId === dayId) } : plan;
   const close = () => setEditor(undefined);
   const refresh = () => { close(); void client.invalidateQueries({ queryKey: queryKeys.board(board.id) }); };
@@ -273,7 +278,26 @@ export function TravelItinerary({ board, edit, onItem, onLegacy }: {
       <PillButton compact variant="secondary" label="Manage days and items" onPress={onLegacy} />
     </View>}
     {plan.days.length > 0 && <>
-      <TripChoices label="Trip days" value={dayId} onChange={setChosenDay} options={[{ value: '', label: 'All days' }, ...plan.days.map((day, index) => ({ value: day.id, label: 'Day ' + (index + 1) }))]} />
+      {firstDate && dated.size === plan.days.length ? (
+        <View style={tripStyles.stack}>
+          <View style={tripStyles.split}>
+            <ThemedText type="smallBold">Trip days</ThemedText>
+            {dayId ? <PillButton compact variant="ghost" label="Show all days" onPress={() => setChosenDay('')} /> : null}
+          </View>
+          <WeekStrip
+            scroll
+            start={new Date(firstDate + 'T12:00:00')}
+            length={plan.days.length}
+            value={selectedDate ? new Date(selectedDate + 'T12:00:00') : null}
+            disabled={(date) => !dated.has(calendarValue(date))}
+            marks={(date) => {
+              const day = dated.get(calendarValue(date));
+              return day?.entries.length ? { dots: ['primary'] } : undefined;
+            }}
+            onValueChange={(date) => setChosenDay(dated.get(calendarValue(date))?.id ?? '')}
+          />
+        </View>
+      ) : <TripChoices label="Trip days" value={dayId} onChange={setChosenDay} options={[{ value: '', label: 'All days' }, ...plan.days.map((day, index) => ({ value: day.id, label: 'Day ' + (index + 1) }))]} />}
       <TripChoices label="Itinerary detail" value={compact ? 'compact' : 'detailed'} onChange={(value) => setCompact(value === 'compact')}
         options={[{ value: 'compact', label: 'Compact' }, { value: 'detailed', label: 'Detailed' }]} />
     </>}

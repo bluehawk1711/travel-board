@@ -1,0 +1,274 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Outcasts — Add Destination</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'lime-accent': '#B7F633',
+        'on-lime-accent': '#131F00',
+        'forest-green': '#1A3A2C',
+        'on-forest-green': '#FFFFFF',
+        'success': '#1A6B42',
+        'on-success': '#FFFFFF',
+        'warning': '#9E6200',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#032418',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1A3A2C',
+        'light-on-primary-container': '#82A492',
+        'light-secondary': '#625E53',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E9E2D3',
+        'light-on-secondary-container': '#4A473C',
+        'light-tertiary': '#162300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#273A00',
+        'light-on-tertiary-container': '#7BAC00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF9F5',
+        'light-on-background': '#1B1C1A',
+        'light-surface': '#FAF9F5',
+        'light-surface-dim': '#DBDAD6',
+        'light-surface-bright': '#FAF9F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F4F0',
+        'light-surface-container': '#EFEEEA',
+        'light-surface-container-high': '#E9E8E4',
+        'light-surface-container-highest': '#E3E2DF',
+        'light-on-surface': '#1B1C1A',
+        'light-surface-variant': '#DDE4DE',
+        'light-on-surface-variant': '#414844',
+        'light-outline': '#727974',
+        'light-outline-variant': '#C1C8C2',
+        'light-inverse-surface': '#2F312E',
+        'light-inverse-on-surface': '#F2F1ED',
+        'light-inverse-primary': '#ABCFBB',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#ABCFBB',
+        'dark-on-primary': '#163628',
+        'dark-primary-container': '#1A3A2C',
+        'dark-on-primary-container': '#82A492',
+        'dark-secondary': '#CCC6B8',
+        'dark-on-secondary': '#333027',
+        'dark-secondary-container': '#4A473C',
+        'dark-on-secondary-container': '#BBB5A7',
+        'dark-tertiary': '#9CD902',
+        'dark-on-tertiary': '#243600',
+        'dark-tertiary-container': '#273A00',
+        'dark-on-tertiary-container': '#7BAC00',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#121412',
+        'dark-on-background': '#E3E2DF',
+        'dark-surface': '#121412',
+        'dark-surface-dim': '#121412',
+        'dark-surface-bright': '#383937',
+        'dark-surface-container-lowest': '#0D0F0D',
+        'dark-surface-container-low': '#1B1C1A',
+        'dark-surface-container': '#1F201E',
+        'dark-surface-container-high': '#292A28',
+        'dark-surface-container-highest': '#343533',
+        'dark-on-surface': '#E3E2DF',
+        'dark-surface-variant': '#414844',
+        'dark-on-surface-variant': '#C1C8C2',
+        'dark-outline': '#8B928D',
+        'dark-outline-variant': '#414844',
+        'dark-inverse-surface': '#E3E2DF',
+        'dark-inverse-on-surface': '#2F312E',
+        'dark-inverse-primary': '#456555',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Raleway"', 'sans-serif'],
+        'title': ['"Raleway"', 'sans-serif'],
+        'body': ['"Raleway"', 'sans-serif'],
+        'label': ['"Raleway"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.75px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.15px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '180ms',
+        'canvas-spring': '320ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'canvas-spring': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'canvas-spring': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;family=Raleway:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface flex flex-col pb-section" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="px-page-margin pt-gutter-lg pb-gutter-md flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant">
+      <div class="flex items-center gap-gutter-sm">
+        <button type="button" aria-label="Close" class="w-9 h-9 rounded-full bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+        </button>
+        <div>
+          <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Add place</h1>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Pin to Day 1 · Jaipur</p>
+        </div>
+      </div>
+      <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface whitespace-nowrap">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Custom pin</span>
+      </button>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Search Input -->
+      <div class="relative flex items-center">
+        <span class="material-symbols-outlined text-light-secondary absolute left-gutter-md" aria-hidden="true">search</span>
+        <input type="search" value="Jaipur heritage" aria-label="Search destinations in Jaipur" class="w-full pl-11 pr-gutter-lg py-gutter-md rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-body-md text-light-on-surface focus:outline-none focus:border-forest-green">
+      </div>
+
+      <!-- Category Filter Chips -->
+      <div class="flex items-center gap-gutter-sm overflow-x-auto pb-1">
+        <button type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-forest-green text-on-forest-green whitespace-nowrap">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">All</span>
+        </button>
+        <button type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface whitespace-nowrap">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Heritage</span>
+        </button>
+        <button type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface whitespace-nowrap">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Food &amp; cafes</span>
+        </button>
+        <button type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface whitespace-nowrap">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Hidden gems</span>
+        </button>
+      </div>
+
+      <!-- Nearby Recommendations List -->
+      <section aria-label="Suggested destinations" class="flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Popular in Jaipur</h2>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">3 matches</span>
+        </div>
+
+        <article class="flex items-center gap-gutter-md p-gutter-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBPK8Lv7T83gUmSwFvuz37uBMZ8pOf3YhFNugKymKwDP-pJHuSiW667bYe6PEw3TA72JST0MHOvX5tow8wrVo1DNzu3SXtNTJLnQc5DqCJvfcx1ve-JTBjyy9u2miRh9LSsua0QVwdg03HsV79zhhxhRLdlPc7IVJVlhnQNjZ6-RO_JquakDrPhQgGjlmjrAfZbwI8PipSKmEBZwHNAHjwdUdvhkO0kTO_3ZU8oslBhtw19nQ" alt="Panna Meena ka Kund" class="w-16 h-16 rounded-lg object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-forest-green">Hidden gem · 5 min from Amber</span>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Panna Meena ka Kund</h3>
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">Est. 45m · Free entry</p>
+          </div>
+          <button type="button" class="px-gutter-md py-gutter-sm rounded-full bg-lime-accent text-on-lime-accent shrink-0 whitespace-nowrap">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Add</span>
+          </button>
+        </article>
+
+        <article class="flex items-center gap-gutter-md p-gutter-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrD1iQ-9n4ZA9eBzQAevLkpfKkudXgEvWy8w7JRZ8l4KIS1bJzU_ZWU6bkkJA7AD25-KI228u_sNxlEpVRyHD9a7HoLD1lxt0ADL0OW878hqfSPo051lFJDQs7dpCax44_H-P0qKlST-tSGvrv8Q_WHYUNzEFINk-0itVPUjdYkY0lI3EathYzkNA2JC_uK_ad8zYPItRTBIk9KRlRPwJCUiNSzgpebVQks-j02Zp3ExOwT2_Oj_" alt="Bar Palladio Jaipur" class="w-16 h-16 rounded-lg object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-forest-green">Food &amp; drinks · Narain Niwas</span>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Bar Palladio Jaipur</h3>
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">Est. 1h 30m · ₹1,600</p>
+          </div>
+          <button type="button" class="px-gutter-md py-gutter-sm rounded-full bg-lime-accent text-on-lime-accent shrink-0 whitespace-nowrap">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Add</span>
+          </button>
+        </article>
+
+        <article class="flex items-center gap-gutter-md p-gutter-md rounded-xl bg-light-surface-container-lowest border border-light-outline-variant">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDy4FWXECCq2rvupxbMzcyj8pc0OvaTis-p6xZbt_ZXqLdwFe6-aQZohMFv9_XYf35-drlJoXYmDH6VgDyBzAG_fqTJaYySU7Jxn-0vNJBF1qO8SvjgxgPUPa6i0etyOEf7KZR0pR6Mesh8BJH0IqhDeH7f-Q9wlKH-i-RH7aj_B47-oOOSbHjXCZiCvvslxhm-OHwwVrfCmyL97T2lIvyfA6O5iI68uDoc4AxzDarKa6c" alt="Nahargarh Sunset Point" class="w-16 h-16 rounded-lg object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-forest-green">Viewpoint · Aravalli Ridge</span>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface truncate">Nahargarh Fort</h3>
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">Est. 2h · ₹200</p>
+          </div>
+          <button type="button" class="px-gutter-md py-gutter-sm rounded-full bg-light-surface-container text-light-on-surface shrink-0 whitespace-nowrap">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Added</span>
+          </button>
+        </article>
+      </section>
+
+      <!-- Quick Day Target Selector -->
+      <section aria-label="Target day" class="p-gutter-md rounded-xl bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between">
+        <div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Assign to</span>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary">Places will appear on your board</p>
+        </div>
+        <button type="button" class="inline-flex items-center gap-1 px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Day 1</span>
+          <span class="material-symbols-outlined text-body-lg" aria-hidden="true">expand_more</span>
+        </button>
+      </section>
+
+    </main>
+  </div>
+
+
+</body></html>

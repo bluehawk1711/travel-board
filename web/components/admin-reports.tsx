@@ -19,9 +19,12 @@ type Outcome = Exclude<Status, "OPEN">;
 
 type Report = {
   id: string;
+  reportType: "BOARD" | "USER";
   boardId: string | null;
   boardTitle: string | null;
   boardVisibility: "PUBLIC" | "PRIVATE" | null;
+  targetUserId: string | null;
+  targetUserName: string | null;
   reason: ReportReason;
   details: string;
   createdAt: string;
@@ -60,7 +63,7 @@ function ReviewReport({ report }: { report: Report }) {
     }}>
       <SheetTrigger asChild><Button size="sm" variant="outline">Review</Button></SheetTrigger>
       <SheetContent className="w-full overflow-y-auto p-6 sm:max-w-md">
-        <SheetTitle className="pr-6 text-xl">Review board report</SheetTitle>
+        <SheetTitle className="pr-6 text-xl">Review {report.reportType.toLowerCase()} report</SheetTitle>
         <SheetDescription>{report.boardTitle ?? "Deleted board"} · {REPORT_REASONS[report.reason]}</SheetDescription>
         {report.details ? <p className="whitespace-pre-wrap break-words rounded-xl bg-muted p-4 text-sm">{report.details}</p> : null}
         <div className="space-y-2">
@@ -98,7 +101,7 @@ export function AdminReports() {
   return (
     <section aria-labelledby="reports-heading" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 id="reports-heading" className="text-xl font-bold tracking-tight">Board reports</h2>
+        <h2 id="reports-heading" className="text-xl font-bold tracking-tight">Reports</h2>
         <div role="group" aria-label="Report status" className="flex flex-wrap gap-1 rounded-full bg-muted p-1">
           {(Object.entries(statusLabels) as [Status, string][]).map(([value, label]) => (
             <Button key={value} size="sm" aria-pressed={status === value}
@@ -125,7 +128,9 @@ export function AdminReports() {
                   <div className="min-w-0 space-y-1">
                     <Badge variant="secondary">{REPORT_REASONS[report.reason]}</Badge>
                     <h3 className="break-words font-bold">
-                      {report.boardId && report.boardVisibility === "PUBLIC" ? (
+                      {report.reportType === "USER" ? (
+                        report.targetUserId && report.targetUserName ? <Link className="hover:underline" href={`/u/${report.targetUserId}`}>{report.targetUserName}</Link> : "Deleted account"
+                      ) : report.boardId && report.boardVisibility === "PUBLIC" ? (
                         <Link className="hover:underline" href={`/boards/${report.boardId}`}>{report.boardTitle}</Link>
                       ) : report.boardTitle ?? "Deleted board"}
                     </h3>

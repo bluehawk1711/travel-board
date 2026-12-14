@@ -27,6 +27,7 @@ import {
 } from '../db/schema';
 import { BoardsService, type BoardTransaction } from './boards.service';
 import type { InviteBoardTravelersDto } from './dto/collaboration-invitations.dto';
+import { PushService } from '../push/push.service';
 
 const INVITE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -35,6 +36,7 @@ export class CollaborationInvitationsService {
   constructor(
     @Inject(PG_CONNECTION) private readonly db: NodePgDatabase<typeof schema>,
     private readonly boardsService: BoardsService,
+    private readonly pushService: PushService,
   ) {}
 
   async list(userId: string): Promise<CollaborationInvitation[]> {
@@ -77,7 +79,7 @@ export class CollaborationInvitationsService {
     if (Boolean(dto.groupId) === Boolean(dto.userIds?.length)) {
       throw new BadRequestException(MESSAGES.INVITATIONS.TARGET_REQUIRED);
     }
-    return this.db.transaction(async (tx) => {
+    const { invited, boardTitle } = await this.db.transaction(async (tx) => {
       const { board } = await this.boardsService.requireWorkspaceMember(
         boardId,
         actor,
@@ -111,7 +113,7 @@ export class CollaborationInvitationsService {
         tx,
         selected.filter((id) => !existing.has(id)),
       );
-      return this.createInvitations(
+      const invited = await this.createInvitations(
         tx,
         eq(invitations.boardId, boardId),
         recipients.map((recipientId) => ({
@@ -121,7 +123,16 @@ export class CollaborationInvitationsService {
           role: dto.role,
         })),
       );
+      return { invited, boardTitle: board.title };
     });
+    this.sendInvitationPush(
+      invited.map(({ recipientId }) => recipientId),
+      'Board invitation',
+      `${actor.name} invited you to ${boardTitle}`,
+      boardId,
+      'BOARD',
+    );
+    return invited;
   }
 
   async inviteToGroup(
@@ -129,7 +140,7 @@ export class CollaborationInvitationsService {
     actorId: string,
     userIds: string[],
   ) {
-    return this.db.transaction(async (tx) => {
+    const invited = await this.db.transaction(async (tx) => {
       const group = await this.lockGroup(tx, conversationId);
       if (group.createdBy !== actorId)
         throw new ForbiddenException(MESSAGES.CHAT.GROUP_ADMIN_ONLY);
@@ -152,6 +163,14 @@ export class CollaborationInvitationsService {
         })),
       );
     });
+    this.sendInvitationPush(
+      invited.map(({ recipientId }) => recipientId),
+      'Group invitation',
+      'You have been invited to join a group chat',
+      conversationId,
+      'CONVERSATION',
+    );
+    return invited;
   }
 
   async respond(
@@ -270,5 +289,25 @@ export class CollaborationInvitationsService {
       .values(entries.map((entry) => ({ ...entry, expiresAt })))
       .onConflictDoNothing()
       .returning({ recipientId: invitations.recipientId });
+  }
+
+  private sendInvitationPush(
+    recipientIds: string[],
+    title: string,
+    body: string,
+    targetId: string,
+    targetType: 'BOARD' | 'CONVERSATION',
+  ): void {
+    if (recipientIds.length === 0) return;
+    void this.pushService.sendToUsers(recipientIds, {
+      title,
+      body,
+      preference: 'boardInvitations',
+      data: {
+        type: 'COLLABORATION_INVITATION',
+        targetId,
+        targetType,
+      },
+    });
   }
 }

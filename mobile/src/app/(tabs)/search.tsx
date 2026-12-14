@@ -3,14 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DiscoveryBanner } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
 import { DiscoverySearchField } from '@/components/discovery/discovery-search-field';
 import { PlacePhotoCard } from '@/components/discovery/place-photo-card';
-import { ScaleCarousel } from '@/components/reacticx/scale-carousel';
+import { ScaleCarousel } from '@/shared/components/molecules/scale-carousel';
 import { ThemedText } from '@/components/themed-text';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { PillButton } from '@/components/ui/pill-button';
@@ -56,6 +56,25 @@ export default function SearchScreen() {
   };
   cityPhotos.sort((left, right) => cityOrder(left.city.name) - cityOrder(right.city.name));
   const openPlace = (id: string) => router.push({ pathname: '/catalog', params: { place: id } });
+  const catalogFallback = places.isSuccess ? [
+    { place: 'Rohtang Pass', title: 'Escape the Cold, Find Your Winter', description: 'Snowy trails, high mountain air and unforgettable escapes.', badge: 'Winter outings', icon: 'winter' as const },
+    { place: 'Jaisalmer Fort', title: 'Chase the Golden Hour', description: 'Desert forts, old streets and slow evenings in Rajasthan.', badge: 'Desert escapes', icon: 'desert' as const },
+    { place: 'Palolem Beach', title: 'Take the Scenic Way to the Sea', description: 'Quiet coves, coastal trails and unhurried beach days.', badge: 'Coastal days', icon: 'coast' as const },
+  ].flatMap((entry, index) => {
+    const place = catalog.find((candidate) => candidate.name.toLowerCase() === entry.place.toLowerCase());
+    return place?.primaryImageUrl ? [{
+      id: `catalog-fallback-${index}`,
+      title: entry.title,
+      description: entry.description,
+      badge: entry.badge,
+      icon: entry.icon,
+      citySlug: place.city.slug,
+      imageUrl: place.primaryImageUrl,
+      position: index,
+      active: true,
+    }] : [];
+  }) : [];
+  const bannersForDisplay = banners.data?.length ? banners.data : catalogFallback;
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
@@ -72,7 +91,7 @@ export default function SearchScreen() {
       >
         {!input.trim() ? (
           <>
-            {banners.data?.length ? <BannerCarousel banners={banners.data} onSelect={(city) => router.push({ pathname: '/catalog', params: { city } })} /> : null}
+            {bannersForDisplay.length ? <BannerCarousel key={bannersForDisplay.map((banner) => banner.id).join(':')} banners={bannersForDisplay} onSelect={(city) => router.push({ pathname: '/catalog', params: { city } })} /> : null}
             {banners.isError ? <View style={styles.inset}><PillButton compact variant="ghost" label="Retry featured collections" onPress={() => void banners.refetch()} /></View> : null}
             {cityPhotos.length > 0 ? (
               <View style={styles.section}>
@@ -118,6 +137,7 @@ function BannerCarousel({ banners, onSelect }: { banners: DiscoveryBanner[]; onS
   const { width } = useWindowDimensions();
   const theme = useTheme();
   const [selected, setSelected] = useState(0);
+  const reducedMotion = useReducedMotion();
   const data = banners.map((item) => ({ ...item, image: { uri: item.imageUrl } }));
   const active = Math.min(selected, banners.length - 1);
   return (
@@ -125,8 +145,8 @@ function BannerCarousel({ banners, onSelect }: { banners: DiscoveryBanner[]; onS
       <ScaleCarousel
         data={data}
         keyExtractor={(item) => item.id}
-        itemWidth={Math.min(width - 22, 420)}
-        itemHeight={178}
+        itemWidth={Math.min(width - 20, 440)}
+        itemHeight={Math.min(232, Math.max(210, width * 0.62))}
         spacing={5}
         scaleRange={[1.13, 1, 1.13]}
         rotationRange={[0, 0, 0]}
@@ -139,21 +159,52 @@ function BannerCarousel({ banners, onSelect }: { banners: DiscoveryBanner[]; onS
             </View>
             <ThemedText accessibilityRole="header" style={styles.bannerTitle} numberOfLines={2}>{item.title}</ThemedText>
             {item.description ? <ThemedText type="small" style={styles.bannerDescription} numberOfLines={2}>{item.description}</ThemedText> : null}
-            <ThemedText type="smallBold" style={styles.bannerAction}>Explore collection ?</ThemedText>
+            <View style={styles.bannerAction}>
+              <ThemedText type="smallBold" style={styles.bannerActionText}>Explore collection</ThemedText>
+              <Ionicons name="arrow-forward" size={13} color="#15171A" />
+            </View>
           </Pressable>
         )}
       />
-      <View style={styles.pagination} accessibilityLabel={`Collection ${active + 1} of ${banners.length}`}>
-        {banners.map((banner, index) => index === active ? (
-          <Animated.View key={`active-${banner.id}`} entering={ZoomIn.springify()} style={styles.page}>
-            <Ionicons name={bannerIcons[banner.icon]} size={16} color={theme.text} />
+      <View style={styles.pagination} accessible accessibilityLiveRegion="polite"
+        accessibilityLabel={`Collection ${active + 1} of ${banners.length}, ${banners[active].title}`}>
+        <View style={[styles.pageSide, styles.pageLeft]} importantForAccessibility="no-hide-descendants">
+          {Array.from({ length: Math.floor(banners.length / 2) }, (_, index) =>
+            <View key={index} style={[styles.dot, { backgroundColor: theme.textSecondary }]} />)}
+        </View>
+        <View style={styles.page} importantForAccessibility="no-hide-descendants">
+          <Animated.View key={banners[active].id} entering={reducedMotion ? undefined : ZoomIn.duration(200)}>
+            <AnimatedBannerIcon icon={banners[active].icon} color={theme.text} />
           </Animated.View>
-        ) : (
-          <Animated.View key={banner.id} entering={FadeIn} style={styles.page}><View style={[styles.dot, { backgroundColor: theme.textSecondary }]} /></Animated.View>
-        ))}
+        </View>
+        <View style={styles.pageSide} importantForAccessibility="no-hide-descendants">
+          {Array.from({ length: Math.ceil(banners.length / 2) - 1 }, (_, index) =>
+            <View key={index} style={[styles.dot, { backgroundColor: theme.textSecondary }]} />)}
+        </View>
       </View>
     </View>
   );
+}
+
+function AnimatedBannerIcon({ icon, color }: { icon: DiscoveryBanner['icon']; color: string }) {
+  const progress = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
+  useEffect(() => {
+    if (reducedMotion) {
+      progress.value = 0;
+      return;
+    }
+    progress.value = withRepeat(withTiming(1, { duration: icon === 'winter' ? 2600 : 1500 }), -1, true);
+    return () => cancelAnimation(progress);
+  }, [icon, progress, reducedMotion]);
+  const motion = useAnimatedStyle(() => {
+    if (reducedMotion) return {};
+    if (icon === 'winter') return { transform: [{ rotate: `${(progress.value - 0.5) * 30}deg` }] };
+    if (icon === 'desert') return { transform: [{ scale: 0.92 + progress.value * 0.12 }] };
+    if (icon === 'coast') return { transform: [{ translateY: (progress.value - 0.5) * 4 }] };
+    return { transform: [{ rotate: `${(progress.value - 0.5) * 12}deg` }] };
+  });
+  return <Animated.View style={motion}><Ionicons name={bannerIcons[icon]} size={19} color={color} /></Animated.View>;
 }
 
 const styles = StyleSheet.create({
@@ -167,14 +218,17 @@ const styles = StyleSheet.create({
   results: { gap: Spacing.three, paddingHorizontal: 12 },
   person: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   personName: { flex: 1 },
-  banners: { paddingLeft: 5, gap: 3 },
+  banners: { gap: 3 },
   banner: { ...StyleSheet.absoluteFill, margin: 5, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center', alignItems: 'flex-start', gap: 4, borderRadius: 20, backgroundColor: '#11111158' },
   bannerBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fffe', gap: 4, paddingHorizontal: 7, borderRadius: 8 },
   badgeText: { color: '#111', fontSize: 10 },
-  bannerTitle: { color: '#fff', fontSize: 23, lineHeight: 26, fontWeight: '800', maxWidth: '78%' },
+  bannerTitle: { color: '#fff', fontSize: 25, lineHeight: 29, fontWeight: '800', maxWidth: '78%' },
   bannerDescription: { color: '#fff', maxWidth: '76%' },
-  bannerAction: { paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#fff', color: '#111', borderRadius: 9, overflow: 'hidden' },
-  pagination: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  page: { width: 17, height: 20, alignItems: 'center', justifyContent: 'center' },
+  bannerAction: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: '#fff', borderRadius: 9, overflow: 'hidden' },
+  bannerActionText: { color: '#15171A' },
+  pagination: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
+  page: { width: 32, height: 28, alignItems: 'center', justifyContent: 'center' },
+  pageSide: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pageLeft: { justifyContent: 'flex-end' },
   dot: { width: 5, height: 5, borderRadius: 3, opacity: 0.5 },
 });

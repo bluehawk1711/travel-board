@@ -9,8 +9,8 @@
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
-    "start:dev": "nest start --watch",
-    "start:debug": "nest start --debug --watch",
+    "start:dev": "nest start --watch --path tsconfig.dev.json",
+    "start:debug": "nest start --debug --watch --path tsconfig.dev.json",
     "start:prod": "node dist/backend/src/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest && jest --config ./test/jest-e2e.json",
@@ -22,6 +22,7 @@
     "db:generate": "drizzle-kit generate --config=./src/db/drizzle.config.ts",
     "db:check": "tsx scripts/db-check.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "db:seed-banners": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-discovery-banners.cjs",
     "db:reset": "tsx scripts/reset.ts && pnpm db:migrate && pnpm db:seed",
     "test:api": "tsx scripts/test-api.ts"
   },

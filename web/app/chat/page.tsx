@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 export default async function ChatPage({
   searchParams,
 }: {
-  searchParams: Promise<{ user?: string }>;
+  searchParams: Promise<{ user?: string; conversation?: string }>;
 }) {
   const params = await searchParams;
-  return <ChatView initialTargetUserId={params.user} />;
+  return <ChatView initialTargetUserId={params.user} initialConversationId={params.conversation} />;
 }

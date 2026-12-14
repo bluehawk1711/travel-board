@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing, TouchTarget } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { hapticFeedback } from '@/lib/haptics';
 
 export type PillVariant = 'primary' | 'secondary' | 'ghost';
 
@@ -22,6 +23,8 @@ export function PillButton({
   compact = false,
   icon,
   style,
+  backgroundColor,
+  textColor,
 }: {
   label: string;
   onPress: () => void;
@@ -33,26 +36,34 @@ export function PillButton({
   /** Optional trailing icon rendered after the label (e.g. an arrow). */
   icon?: ReactNode;
   style?: object;
+  /** Optional brand accent for flows whose primary action uses a contextual color. */
+  backgroundColor?: string;
+  textColor?: string;
 }) {
   const theme = useTheme();
   const inactive = disabled || loading;
 
-  const background =
+  const background = backgroundColor ?? (
     variant === 'primary'
       ? theme.primary
       : variant === 'secondary'
         ? theme.backgroundElement
-        : 'transparent';
-  const color =
+        : 'transparent'
+  );
+  const color = textColor ?? (
     variant === 'primary'
       ? theme.onPrimary
       : variant === 'secondary'
         ? theme.text
-        : theme.text;
+        : theme.text
+  );
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        if (variant === 'primary') hapticFeedback('light');
+        onPress();
+      }}
       disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -91,6 +102,7 @@ export function Chip({
   active,
   onPress,
   accent,
+  onAccent,
   disabled = false,
 }: {
   label: string;
@@ -98,15 +110,19 @@ export function Chip({
   onPress: () => void;
   /** Optional active tint (e.g. tertiary for "confirmed"). */
   accent?: string;
+  onAccent?: string;
   disabled?: boolean;
 }) {
   const theme = useTheme();
   const background = active ? (accent ?? theme.text) : theme.surfaceCard;
-  const color = active ? (accent ? theme.text : theme.background) : theme.textSecondary;
+  const color = active ? (accent ? onAccent ?? theme.text : theme.background) : theme.textSecondary;
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        hapticFeedback('selection');
+        onPress();
+      }}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ selected: active, disabled }}

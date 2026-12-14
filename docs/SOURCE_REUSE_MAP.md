@@ -4,7 +4,7 @@
 
 | Feature | Verified source at `ca19ee82ee4ae29da5892f97452ec0b60549d65a` | Destination | Adaptation |
 |---|---|---|---|
-| Banner motion | ReactiCX `src/components/molecules/scale-carousel` | `mobile/src/components/reacticx/scale-carousel` | MIT. Snap to each banner and report the selected index. Use the configured activity icon in pagination. |
+| Banner motion | ReactiCX `src/components/molecules/scale-carousel` | `mobile/src/shared/components/molecules/scale-carousel` | MIT; added with `pnpm dlx reacticx add scale-carousel`, then adapted for reduced motion, snapped index callbacks and haptics. Used by Search with seasonal animated pagination. |
 | Search focus | ReactiCX `src/components/base/scrollable-search` | `mobile/src/components/reacticx/scrollable-search` | MIT. Use the inline search variant in Search and the Explore map. React Native Reanimated, Worklets and Expo Blur. |
 | Toasts and board QR | ReactiCX `src/components/molecules/Toast`, `src/components/base/qr-code` | `mobile/src/components/reacticx/Toast`, `mobile/src/components/reacticx/qr-code` | MIT. Use the global feedback store and share the registered `travelboard` scheme. QR uses `react-native-qrcode-styled` and `react-native-svg`. |
 | Parallax | ReactiCX `src/components/templates/parallax-header` | `mobile/src/components/reacticx/parallax-header` | MIT. Use the animated image header on place detail. |

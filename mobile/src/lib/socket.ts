@@ -26,6 +26,7 @@ export async function getBoardSocket(): Promise<Socket> {
 
   socket = io(getApiUrl(), {
     auth: { token },
+    extraHeaders: { 'ngrok-skip-browser-warning': '1' },
     reconnection: true,
     reconnectionDelay: 750,
     reconnectionDelayMax: 5_000,

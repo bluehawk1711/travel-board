@@ -1,3 +1,5 @@
+import type { BoardMemberPermissions, ExperienceType } from '@travel-board/shared';
+
 /** Admin-curated board/trip theme (`GET /board-categories`). */
 export interface BoardCategory {
   id: string;
@@ -52,6 +54,7 @@ export interface MyBoard {
   coverImageUrl: string | null;
   destination: string | null;
   boardType: 'ITINERARY' | 'FREEFORM';
+  experienceType?: ExperienceType;
   category: BoardCategoryRef | null;
   visibility: 'PUBLIC' | 'PRIVATE';
   startDate: string | null;
@@ -61,6 +64,7 @@ export interface MyBoard {
   createdAt: string;
   updatedAt: string;
   role: 'OWNER' | 'EDITOR' | 'VIEWER' | null;
+  permissions?: BoardMemberPermissions | null;
   memberCount: number;
   itemCount: number;
   likeCount: number;
@@ -74,6 +78,7 @@ export interface AuthUser {
   avatarUrl: string | null;
   bannerUrl?: string | null;
   bio: string | null;
+  privateProfile: boolean;
 }
 
 export interface TokensResponse {
@@ -92,14 +97,18 @@ export interface PublicProfile {
   id: string;
   name: string;
   avatarUrl: string | null;
-  bannerUrl?: string | null;
+  bannerUrl: string | null;
   bio: string | null;
   createdAt: string;
-  followerCount: number;
-  followingCount: number;
-  publicBoardCount: number;
+  followerCount: number | null;
+  followingCount: number | null;
+  publicBoardCount: number | null;
+  isPrivateProfile: boolean;
+  canViewContent: boolean;
+  followRequestPending: boolean;
   isFollowing: boolean | null;
   isMe: boolean;
+  blockedByMe: boolean;
 }
 
 export interface UserBoardFeedItem {
@@ -125,10 +134,79 @@ export interface FollowListResult<T> {
   total: number;
 }
 
+export interface FollowRequestUser extends SearchUser {
+  requestedAt: string;
+}
+
+export interface BoardAnnouncement {
+  id: string;
+  boardId: string;
+  title: string;
+  content: string;
+  pinned: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  author: { id: string; name: string; avatarUrl: string | null };
+  readAt: string | null;
+  readCount: number;
+}
+
+export type BoardNoteVisibility = 'SHARED' | 'PRIVATE';
+
+export interface BoardNote {
+  id: string;
+  boardId: string;
+  title: string;
+  content: string;
+  visibility: BoardNoteVisibility;
+  relatedItemId: string | null;
+  sectionId: string | null;
+  placeTitle: string | null;
+  dayTitle: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  author: { id: string; name: string; avatarUrl: string | null };
+}
+
 export interface BoardMember {
   userId: string;
   role: 'OWNER' | 'EDITOR' | 'VIEWER';
+  permissions: BoardMemberPermissions;
   user: { id: string; name: string; email: string; avatarUrl: string | null };
+}
+
+export type ChecklistVisibility = 'SHARED' | 'PRIVATE';
+export type ChecklistPriority = 'LOW' | 'NORMAL' | 'HIGH';
+
+export interface BoardChecklistTask {
+  id: string;
+  groupId: string;
+  title: string;
+  description: string | null;
+  assignedTo: string | null;
+  dueAt: string | null;
+  priority: ChecklistPriority;
+  completed: boolean;
+  completedAt: string | null;
+  completedBy: string | null;
+  position: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BoardChecklistGroup {
+  id: string;
+  boardId: string;
+  title: string;
+  visibility: ChecklistVisibility;
+  position: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  tasks: BoardChecklistTask[];
 }
 
 export interface CatalogPlace {
@@ -143,6 +221,31 @@ export interface CatalogPlace {
   region?: { name: string; slug: string };
   country?: { name: string; slug: string; isoCode: string };
   category: { name: string; slug: string };
+}
+
+export interface SavedPlaceSnapshot {
+  name: string;
+  slug: string;
+  latitude: number;
+  longitude: number;
+  shortDescription: string | null;
+  formattedAddress: string | null;
+  primaryImageUrl: string | null;
+  city: { name: string; slug: string };
+  region: { name: string; slug: string };
+  country: { name: string; slug: string; isoCode: string };
+  category: { name: string; slug: string };
+}
+
+export interface SavedPlace {
+  placeId: string;
+  snapshot: SavedPlaceSnapshot;
+  savedAt: string;
+}
+
+export interface SavedPlacesPage {
+  items: SavedPlace[];
+  nextOffset: number | null;
 }
 
 export interface CatalogDestination {
@@ -261,6 +364,7 @@ export interface ConversationSummary {
 // ── Notifications ─────────────────────────────────────────────
 
 export type NotificationType =
+  | 'FOLLOW_REQUEST'
   | 'NEW_FOLLOWER'
   | 'NEW_BOARD_FOLLOWER'
   | 'NEW_COMMENT'
@@ -268,6 +372,7 @@ export type NotificationType =
   | 'NEW_SAVE'
   | 'NEW_CHAT_MESSAGE'
   | 'TRIP_REMINDER'
+  | 'BOARD_ANNOUNCEMENT'
   | 'MENTION';
 
 export interface NotificationItem {

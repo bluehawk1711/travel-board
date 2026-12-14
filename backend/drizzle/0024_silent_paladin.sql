@@ -1,0 +1,1 @@
+ALTER TABLE "user_settings" ADD COLUMN "notification_preferences" jsonb DEFAULT '{"boardActivity":true,"boardInvitations":true,"messages":true,"mentions":true,"announcements":true,"polls":true,"checklistAssignments":true,"placeChanges":true,"itineraryUpdates":true,"tripReminders":true,"socialFollows":true}'::jsonb NOT NULL;

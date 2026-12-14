@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Uniwind } from 'uniwind';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { ToastViewport } from '@/components/toast';
@@ -48,6 +49,7 @@ export default function RootLayout() {
     PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
   });
   const colorScheme = useResolvedScheme();
+  const themeMode = useThemeStore((state) => state.mode);
   const theme = useTheme();
   const navigation = colorScheme === 'dark' ? DarkTheme : DefaultTheme;
   const status = useAuthStore((state) => state.status);
@@ -62,6 +64,10 @@ export default function RootLayout() {
     void hydrateTheme();
     void hydrateTips();
   }, [hydrate, hydrateOnboarding, hydrateTheme, hydrateTips]);
+
+  useEffect(() => {
+    Uniwind.setTheme(themeMode === 'SYSTEM' ? 'system' : colorScheme);
+  }, [colorScheme, themeMode]);
 
   // Route guard: redirects between the auth and app groups based on session.
   useAuthGuard();
@@ -113,6 +119,7 @@ export default function RootLayout() {
             {/* Full-height chat keeps the composer inside the keyboard-resized
                 screen. Back navigation preserves the board underneath. */}
             <Stack.Screen name="chat/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />
+            <Stack.Screen name="chat/[id]/details" options={{ presentation: 'card', animation: 'slide_from_right' }} />
             <Stack.Screen name="notifications" />
           </Stack>
         </ThemeProvider>

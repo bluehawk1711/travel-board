@@ -70,6 +70,7 @@ export function useLiveConversations(myId: string | undefined): void {
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    if (!myId) return;
     let cancelled = false;
     let socket: Socket | null = null;
 
@@ -100,7 +101,10 @@ export function useLiveConversations(myId: string | undefined): void {
       }
     };
 
-    const onConversationsChanged = () => void queryClient.invalidateQueries({ queryKey: queryKeys.conversations() });
+    const onConversationsChanged = () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.conversations() }, { cancelRefetch: false });
+      void queryClient.invalidateQueries({ queryKey: ['conversation'] }, { cancelRefetch: false });
+    };
     const onInvitationsChanged = () => void queryClient.invalidateQueries({ queryKey: queryKeys.invitations() });
     const reconnect = () => { onConversationsChanged(); onInvitationsChanged(); };
 

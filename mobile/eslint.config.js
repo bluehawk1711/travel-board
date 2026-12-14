@@ -25,6 +25,14 @@ module.exports = defineConfig([
     },
   },
   {
-    ignores: ["dist/*"],
+    // Registry source is checked by TypeScript and Metro. It uses Reanimated
+    // conventions that the app's React Compiler lint rules flag.
+    ignores: [
+      'dist/*',
+      'src/components/panelui/**',
+      'src/lib/panelui/**',
+      'src/hooks/panelui/**',
+      '!src/components/panelui/skeleton.tsx',
+    ],
   }
 ]);

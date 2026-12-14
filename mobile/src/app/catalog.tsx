@@ -1,6 +1,12 @@
 import { LoadingSection } from '@/components/ui/loading-section';
+import { EmptySection } from '@/components/ui/empty-section';
 import { Ionicons } from '@/components/ui/brand-icons';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -17,6 +23,9 @@ import { SearchField } from '@/components/ui/search-field';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, asPlaceResult } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
+import { queryKeys } from '@/lib/query-keys';
+import { hapticFeedback } from '@/lib/haptics';
 
 export default function CatalogScreen() {
   const { city, place, date } = useLocalSearchParams<{ city?: string; place?: string; date?: string }>();
@@ -106,8 +115,34 @@ function CatalogList({ city }: { city?: string }) {
 }
 
 function PlaceDetail({ id, date }: { id: string; date?: string }) {
+  const theme = useTheme();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const viewerId = useAuthStore((state) => state.user?.id);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [linkFailed, setLinkFailed] = useState(false);
+  const savedIds = useQuery({
+    queryKey: queryKeys.savedPlaceIds(),
+    queryFn: ({ signal }) => api.getSavedPlaceIds(signal),
+    enabled: Boolean(viewerId),
+  });
+  const saved = savedIds.data?.placeIds.includes(id) ?? false;
+  const toggleSaved = useMutation({
+    mutationFn: () =>
+      saved ? api.removeSavedPlace(id) : api.savePlace(id),
+    onSuccess: () => {
+      hapticFeedback('success');
+      void queryClient.invalidateQueries({ queryKey: queryKeys.savedPlaceIds() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.savedPlaces() });
+    },
+  });
+  const savePlace = () => {
+    if (!viewerId) {
+      router.push('/(auth)/sign-in');
+      return;
+    }
+    toggleSaved.mutate();
+  };
   const place = useQuery({ queryKey: ['catalog', 'place', id], queryFn: ({ signal }) => api.getCatalogPlace(id, signal) });
   const photos = useQuery({ queryKey: ['catalog', 'photos', id], queryFn: ({ signal }) => api.getCatalogPhotos(id, signal) });
   const item = place.data;
@@ -127,19 +162,41 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
           headerMaxHeight={item.primaryImageUrl ? 230 : 1}
           contentContainerStyle={styles.list}
         >
-          <ThemedText type="title" accessibilityRole="header" style={styles.title}>{item.name}</ThemedText>
-          <ThemedText type="smallBold">{item.city.name} · {item.category.name}</ThemedText>
-          {item.description || item.shortDescription ? <ThemedText>{item.description ?? item.shortDescription}</ThemedText> : null}
-          {item.formattedAddress ? <ThemedText themeColor="textSecondary">{item.formattedAddress}</ThemedText> : null}
-          {item.tags?.length ? <ThemedText type="small" themeColor="textSecondary">{item.tags.join(' · ')}</ThemedText> : null}
-          <View style={styles.section}>
-            <ThemedText type="smallBold" accessibilityRole="header">Opening hours</ThemedText>
+          <View style={styles.placeHeading}>
+            <ThemedText type="title" accessibilityRole="header" style={styles.title}>{item.name}</ThemedText>
+            <View style={styles.locationLine}>
+              <Ionicons name="location-outline" size={17} color={theme.textSecondary} />
+              <ThemedText type="smallBold" themeColor="textSecondary">{item.formattedAddress ?? `${item.city.name}, ${item.category.name}`}</ThemedText>
+            </View>
+            <View style={styles.tagRow}>
+              <View style={[styles.categoryTag, { backgroundColor: theme.primaryContainer }]}>
+                <ThemedText type="smallBold">{item.category.name}</ThemedText>
+              </View>
+              {item.city.name ? <View style={[styles.categoryTag, { backgroundColor: theme.backgroundElement }]}><ThemedText type="small">{item.city.name}</ThemedText></View> : null}
+              {item.tags?.slice(0, 3).map((tag) => <View key={tag} style={[styles.categoryTag, { backgroundColor: theme.backgroundElement }]}><ThemedText type="small">{tag}</ThemedText></View>)}
+            </View>
+          </View>
+          {item.description || item.shortDescription ? (
+            <View style={[styles.detailCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+              <ThemedText type="smallBold">About this place</ThemedText>
+              <ThemedText themeColor="textSecondary">{item.description ?? item.shortDescription}</ThemedText>
+            </View>
+          ) : null}
+          <View style={[styles.detailCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+            <View style={styles.detailTitle}>
+              <View style={[styles.detailIcon, { backgroundColor: theme.primaryContainer }]}><Ionicons name="time-outline" size={19} color={theme.primary} /></View>
+              <ThemedText type="smallBold" accessibilityRole="header">Opening hours</ThemedText>
+            </View>
             <ThemedText type="small" themeColor="textSecondary">{item.openingHours ?? 'Verified opening hours are unavailable.'}</ThemedText>
           </View>
-          <View style={styles.cities}>
-            <PillButton label="Save to board" onPress={() => setPickerOpen(true)} />
-            <PillButton variant="ghost" label="Open directions" onPress={() => void openLink(item.navigationUrl)} />
+          <View style={styles.actionRow}>
+            <View style={styles.actionGrow}><PillButton label="Save to board" onPress={() => setPickerOpen(true)} /></View>
+            <View style={styles.actionGrow}><PillButton variant="secondary" label={saved ? 'Saved' : 'Save place'} loading={toggleSaved.isPending} onPress={savePlace} /></View>
           </View>
+          <View style={styles.actionRow}>
+            <View style={styles.actionGrow}><PillButton variant="secondary" label="Directions" onPress={() => void openLink(item.navigationUrl)} /></View>
+          </View>
+          {toggleSaved.isError ? <ThemedText accessibilityRole="alert" themeColor="danger">Couldn’t update saved places. Try again.</ThemedText> : null}
           <PlacePlanning id={id} initialDate={date} />
           {primaryPhoto ? (
             <View style={styles.credits}>
@@ -166,7 +223,7 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
 function CatalogStatus({ loading, failed, retry, empty }: { loading: boolean; failed: boolean; retry: () => void; empty: string }) {
   if (failed) return <PillButton label="Retry places" variant="ghost" onPress={retry} />;
   if (loading) return <LoadingSection for="places" />;
-  return <ThemedText themeColor="textSecondary">{empty}</ThemedText>;
+  return <EmptySection icon="location-outline" title={empty} />;
 }
 
 function CatalogRow({ name, subtitle, image, onPress }: { name: string; subtitle: string; image: string | null; onPress: () => void }) {
@@ -195,5 +252,14 @@ const styles = StyleSheet.create({
   thumbnail: { width: 72, height: 60, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   hero: { width: '100%', aspectRatio: 1.45, borderRadius: Radius.lg },
   title: { fontSize: 34, lineHeight: 40 },
+  placeHeading: { gap: Spacing.two },
+  locationLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
+  categoryTag: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, borderRadius: Radius.full },
+  detailCard: { padding: Spacing.three, borderRadius: Radius.lg, borderWidth: 1, gap: Spacing.two },
+  detailTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  detailIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.md },
+  actionRow: { flexDirection: 'row', gap: Spacing.two },
+  actionGrow: { flex: 1 },
   credits: { gap: Spacing.two },
 });

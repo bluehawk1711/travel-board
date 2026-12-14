@@ -91,11 +91,14 @@ export function SaveToBoardButton({
   source,
   variant = "outline",
   iconOnly = false,
+  label,
   className,
 }: {
   source: Source;
-  variant?: "outline" | "ghost";
+  variant?: "outline" | "ghost" | "brand";
   iconOnly?: boolean;
+  /** Compact label for dense cards; defaults to “Save to board”. */
+  label?: string;
   className?: string;
 }) {
   const signedIn = useSignedIn();
@@ -242,7 +245,7 @@ export function SaveToBoardButton({
           aria-label={iconOnly ? "Save " + title + " to a board" : undefined}
           className={className ?? "shadow-none"}
         >
-          <Bookmark aria-hidden /> {!iconOnly && "Save to board"}
+          <Bookmark aria-hidden /> {!iconOnly && (label ?? "Save to board")}
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
@@ -259,7 +262,7 @@ export function SaveToBoardButton({
             <div className="space-y-3" role="status">
               <p>Saved to {added.section}.</p>
               <Button asChild>
-                <Link href={`/boards/${added.boardId}`}>Open board</Link>
+                <Link href={`/boards/${added.boardId}?editor=1`}>Open board</Link>
               </Button>
             </div>
           ) : boardList.isError && !boardList.data ? (

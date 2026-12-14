@@ -1,0 +1,353 @@
+{
+  "version": 2,
+  "files": {
+    "src/components/panelui/date-time-picker.tsx": {
+      "item": "date-time-picker",
+      "digest": "sha256:c53f840ad8e87afda3fb2fc36ec5ceb8319160fb06c61d05157028cc558494b3"
+    },
+    "src/components/panelui/button.tsx": {
+      "item": "button",
+      "digest": "sha256:88be2fab1d0ff220af085fecae49bb65ec010420d4f3f27a956cf45ff5fb7646"
+    },
+    "src/components/panelui/animated-pressable.tsx": {
+      "item": "animated-pressable",
+      "digest": "sha256:0bfea64bc9734b1590a9f51dae2f6d78ae924b8d3f5fb630ee4b13d4f95e1dc0"
+    },
+    "src/components/panelui/refs.ts": {
+      "item": "refs",
+      "digest": "sha256:a0133f298e05bdb5632304b3916f9970da4cda80dc9c932223b171fc83b73166"
+    },
+    "src/lib/panelui/cn.ts": {
+      "item": "cn",
+      "digest": "sha256:9304a861c8673bee09e0f12de31773abbde503b02e59dfd74763ddec2e37cf05"
+    },
+    "src/components/panelui/icons.tsx": {
+      "item": "icons",
+      "digest": "sha256:1523aadf25d84bbf3b02903178c188ef1f9ea6b6fc21ffcf4d5e69bd5e417973"
+    },
+    "src/hooks/panelui/use-direction.ts": {
+      "item": "use-direction",
+      "digest": "sha256:9202d8550abaed8720af42d0320acf51e227fbf23f649b5636fd26475b849867"
+    },
+    "src/lib/panelui/native.ts": {
+      "item": "native",
+      "digest": "sha256:2e8ee72380ebd67def7da6760855a4bda7729d924e95767e50f6dad15689ee28"
+    },
+    "src/lib/panelui/native-host.tsx": {
+      "item": "native",
+      "digest": "sha256:4d3293f55d550639e6a05401b5f2b96aed1c073a14c699edb8c5c51c81db608d"
+    },
+    "src/hooks/panelui/use-theme.ts": {
+      "item": "use-theme",
+      "digest": "sha256:41472f2135c4835265c545c4f85fe4aed8d68b6243185ff8872b2652193ba16d"
+    },
+    "src/components/panelui/spinner.tsx": {
+      "item": "spinner",
+      "digest": "sha256:0cabd59ba126afb9f4721001e55e8fa87ab5f1f93e0062b83a1ae490b3c0aa4f"
+    },
+    "src/components/panelui/text.tsx": {
+      "item": "text",
+      "digest": "sha256:135e462e7d0888dc88c204c3fa37b60e32553595ea8ca099816a2cdf036c7633"
+    },
+    "src/components/panelui/calendar.tsx": {
+      "item": "calendar",
+      "digest": "sha256:56adae321fba00e6cecff18f4dee848d18a8d7e88fb6c29a7e2ebfcb2ae69a93"
+    },
+    "src/lib/panelui/date.ts": {
+      "item": "date",
+      "digest": "sha256:f61a21bf7c712781f4e7e5fc9239b1e3cff04399c9fef7ea083b0e5d5a8b14f5"
+    },
+    "src/components/panelui/popover.tsx": {
+      "item": "popover",
+      "digest": "sha256:7408336945556ec5c8277dba9c6a234124a126c70e387d57953859b647bd02d9"
+    },
+    "src/components/panelui/bottom-sheet.tsx": {
+      "item": "bottom-sheet",
+      "digest": "sha256:c8ba41acc8013558bdb1313baa45cab5bc1abb2ff2043f811296ad6409cda91d"
+    },
+    "src/lib/panelui/haptics.ts": {
+      "item": "haptics",
+      "digest": "sha256:aad3c62bb6b9039ef5db86da4f161e415f3f459e25b192a192ae325997733e41"
+    },
+    "src/components/panelui/portal.tsx": {
+      "item": "portal",
+      "digest": "sha256:d1837c0924618564eb6dbd9b5798d21a95042665ea3f09bab4a7588070663890"
+    },
+    "src/components/panelui/focus-restoration-store.ts": {
+      "item": "focus-restoration-store",
+      "digest": "sha256:cd47b2ec6b440f1073e831912037677aaca12330f33a8aea335d67a46980a7a9"
+    },
+    "src/components/panelui/modal-isolation-store.ts": {
+      "item": "modal-isolation-store",
+      "digest": "sha256:346301f0da15175f23a8918834d0c6e9bbdb096e3c130fa92bc9640dc3500c70"
+    },
+    "src/components/panelui/portal-store.ts": {
+      "item": "portal-store",
+      "digest": "sha256:2b5d2ec9b313dc6cea151888b2a97d3de288bfd10863950ea3f93f218af8eeb8"
+    },
+    "src/components/panelui/scrim.tsx": {
+      "item": "scrim",
+      "digest": "sha256:2742f19543d2567c103be984179f2ae84e836c95ed1336dd529debd62bd9e382"
+    },
+    "src/hooks/panelui/use-back-handler.ts": {
+      "item": "use-back-handler",
+      "digest": "sha256:7c45197c64beb13d8ab1f386758e07e2d83bdb6d02e5d83e27153afbdfa686e1"
+    },
+    "src/components/panelui/dialog.tsx": {
+      "item": "dialog",
+      "digest": "sha256:c7f8ffbc4d264f738b076904f6a8bb2efb2e3566a1b737e5bbf866c19630a6d1"
+    },
+    "src/lib/panelui/time.ts": {
+      "item": "time",
+      "digest": "sha256:5852ab78d7c53e3184b65efad0f4bc690ca3addf163a45fe4b0471d4ca7763e2"
+    },
+    "src/components/panelui/accessibility.ts": {
+      "item": "time-picker",
+      "digest": "sha256:c72e1453d70b6aa31791b5937b10b4ef36f60871b3fc8486b0945f7dbfab7b72"
+    },
+    "src/components/panelui/time-picker.tsx": {
+      "item": "time-picker",
+      "digest": "sha256:ec4a097c17bf0e86fb493a8fa96a894558519f05969f7acdbaa4fa1b0e196793"
+    },
+    "src/components/panelui/ruler-window.ts": {
+      "item": "time-picker",
+      "digest": "sha256:12a559e51d54818c98404fa60b642ef98f617f0fb670dfb2047f8cb8c7284091"
+    },
+    "src/components/panelui/empty-state.tsx": {
+      "item": "empty-state",
+      "digest": "sha256:7ecf6a0a6975524eadfc62de002893d89998d4a2625cb97f717b5984dab28f56"
+    },
+    "src/components/panelui/select.tsx": {
+      "item": "select",
+      "digest": "sha256:8fec4b1f7518c7d8578c2aa0cf052e955d9e9dd345771efb116682125805a887"
+    },
+    "src/components/panelui/native-select-contract.ts": {
+      "item": "select",
+      "digest": "sha256:c04f9fb7c2a3595fe5e5eb2471cd09c9e2d3ffa86eb70dbf4326ea9185f8e9c9"
+    },
+    "src/components/panelui/input-group.tsx": {
+      "item": "input-group",
+      "digest": "sha256:7fde9a084ba03fc3b11b4690328d0ce4616edf135f72f9ede2f9da3a8419879d"
+    },
+    "src/components/panelui/input-group-measurements.ts": {
+      "item": "input-group",
+      "digest": "sha256:4cb3a9b85ad33fe1f42e6b1a3236fd1bc1a78aac321c78cb15ad2daf03a58389"
+    },
+    "src/components/panelui/input.tsx": {
+      "item": "input",
+      "digest": "sha256:929590e9571bcf176016bd73db5432b202230cb64602ee25e328d1dee45ca351"
+    },
+    "src/components/panelui/input-content-padding.ts": {
+      "item": "input",
+      "digest": "sha256:3b948993b1bd50d9dfe012ce17aaa3a062fee261ce04b183a27a7bbdf5d985cf"
+    },
+    "src/components/panelui/keyboard-avoider.tsx": {
+      "item": "keyboard-avoider",
+      "digest": "sha256:4f3ef986f0c8aad12496a05c9bbebe139d25cbf9fd2d4f6039ce73c148bbfe99"
+    },
+    "src/hooks/panelui/use-keyboard-avoidance.ts": {
+      "item": "use-keyboard-avoidance",
+      "digest": "sha256:f424e9601a0aece844387248dca35fc9d8c7a9f81732ff3fbc995acfae7b94a3"
+    },
+    "src/components/panelui/label.tsx": {
+      "item": "label",
+      "digest": "sha256:b7a33d61b341671c5f1b277d783b5fe22b43365961c220a55ec07c88b00d25a4"
+    },
+    "src/components/panelui/week-strip.tsx": {
+      "item": "week-strip",
+      "digest": "sha256:2338070b369d4aac0b6a26dc184b65d71753fbc3e566a72096c0e4f617f03abe"
+    },
+    "src/components/panelui/sortable.tsx": {
+      "item": "sortable",
+      "digest": "sha256:2a11bf7cad60592dc3547c93a9245756bf7eb05f4e294495f0c6785e6a836a65"
+    },
+    "src/components/panelui/reorder.ts": {
+      "item": "sortable",
+      "digest": "sha256:46373bc263bb7e4071894fc40c6c2ab1a87544e84a0a147380edf09dc154b03c"
+    },
+    "src/components/panelui/web-deps.ts": {
+      "item": "web-deps",
+      "digest": "sha256:7e907e530947f7359349e1ed261fa580fb8790028be9340efa651a65c1b813c5"
+    },
+    "src/components/panelui/page-header.tsx": {
+      "item": "page-header",
+      "digest": "sha256:00683859cd2f77183179b28c2ab9b04e455e0fc7ec7cb89fc48d52dd9808fd0e"
+    },
+    "src/components/panelui/avatar-group.ts": {
+      "item": "avatar",
+      "digest": "sha256:9cab4776348235db66b883cc0696ed93b2230e1bd21ed74bdf8ef39d1f5059ed"
+    },
+    "src/components/panelui/avatar-source.ts": {
+      "item": "avatar",
+      "digest": "sha256:c40e0901a74d1f31baa29e6d9b180016d43fe95eeb92c542eaf1f4e7d73b1dcd"
+    },
+    "src/components/panelui/avatar.tsx": {
+      "item": "avatar",
+      "digest": "sha256:c6c258fd5bb4227758d5d7d4293ca4b9cb83d34fa10e975e8ff0bf8bb7a66bc8"
+    },
+    "src/components/panelui/countdown-time.ts": {
+      "item": "countdown",
+      "digest": "sha256:5c8dd57cdc374c1b200d9d42b19ff2dd3cc392ac5a64af45f563c3c190cfb684"
+    },
+    "src/components/panelui/countdown.tsx": {
+      "item": "countdown",
+      "digest": "sha256:7c8e259036f3940697b468bb9ab4e32eb8b96e2724b4d64452f73a3529bfae70"
+    },
+    "src/components/panelui/flow-accessibility.ts": {
+      "item": "flow",
+      "digest": "sha256:61a12706a1d028a66ba57aed56277bea9e6e9c32014a206d4ce4eb8a3a84de4e"
+    },
+    "src/components/panelui/flow-identifiers.ts": {
+      "item": "flow",
+      "digest": "sha256:4537e481e776cae866a96beb99604449bbc3f9994611a50f83e3f534201e3690"
+    },
+    "src/components/panelui/flow-paths.ts": {
+      "item": "flow",
+      "digest": "sha256:80c2164940247936791db2ec1442522e2e39eb58059cba39ad27bdbbafd00f14"
+    },
+    "src/components/panelui/flow.tsx": {
+      "item": "flow",
+      "digest": "sha256:0325fed2b234b090ad6bf6436dca145be86f1d23fa4ae393db9a744e7a0f04c1"
+    },
+    "src/components/panelui/camera-model.ts": {
+      "item": "camera",
+      "digest": "sha256:0850a338d43779d6791b8e8005fb3dd384879cc88fbe5156226d5fe1a8a26743"
+    },
+    "src/components/panelui/camera.tsx": {
+      "item": "camera",
+      "digest": "sha256:b9e98cc84f411156df2e65d77e3a50eedc868f8427c7e7829593b5bab48534a1"
+    },
+    "src/components/panelui/controllable-state.ts": {
+      "item": "controllable-state",
+      "digest": "sha256:07587394974bbd8eebdc9af5b890ab1fa6f07494c06e0c5b71a88854a7bbf787"
+    },
+    "src/components/panelui/skeleton.tsx": {
+      "item": "skeleton",
+      "digest": "sha256:0608f70b804d99d512d3fece5f37b840364b4328a854405fbe935abb968e1a2c"
+    },
+    "src/panelui-theme.css": {
+      "item": "theme",
+      "digest": "sha256:4711905d08804f8d666921e80a28bff3ea44c05db4d5ac1d7d712ca2f482f91c"
+    }
+  },
+  "roots": {
+    "date-time-picker": [
+      "date-time-picker",
+      "button",
+      "animated-pressable",
+      "refs",
+      "cn",
+      "icons",
+      "use-direction",
+      "native",
+      "use-theme",
+      "spinner",
+      "text",
+      "calendar",
+      "date",
+      "popover",
+      "bottom-sheet",
+      "haptics",
+      "portal",
+      "focus-restoration-store",
+      "modal-isolation-store",
+      "portal-store",
+      "scrim",
+      "use-back-handler",
+      "dialog",
+      "time",
+      "time-picker"
+    ],
+    "empty-state": [
+      "empty-state",
+      "refs",
+      "text",
+      "use-direction"
+    ],
+    "select": [
+      "select",
+      "bottom-sheet",
+      "cn",
+      "haptics",
+      "icons",
+      "use-direction",
+      "native",
+      "use-theme",
+      "portal",
+      "focus-restoration-store",
+      "modal-isolation-store",
+      "portal-store",
+      "scrim",
+      "text",
+      "refs",
+      "use-back-handler",
+      "input-group",
+      "input",
+      "keyboard-avoider",
+      "use-keyboard-avoidance",
+      "label"
+    ],
+    "week-strip": [
+      "week-strip",
+      "cn",
+      "date",
+      "refs",
+      "text",
+      "use-direction"
+    ],
+    "sortable": [
+      "sortable",
+      "cn",
+      "haptics",
+      "icons",
+      "use-direction",
+      "web-deps"
+    ],
+    "page-header": [
+      "page-header",
+      "animated-pressable",
+      "refs",
+      "avatar",
+      "cn",
+      "text",
+      "use-direction",
+      "icons"
+    ],
+    "countdown": [
+      "countdown",
+      "cn",
+      "refs",
+      "text",
+      "use-direction"
+    ],
+    "flow": [
+      "flow",
+      "animated-pressable",
+      "refs",
+      "cn",
+      "icons",
+      "use-direction",
+      "text"
+    ],
+    "camera": [
+      "camera",
+      "animated-pressable",
+      "refs",
+      "cn",
+      "controllable-state",
+      "haptics",
+      "icons",
+      "use-direction",
+      "text"
+    ],
+    "skeleton": [
+      "skeleton",
+      "cn"
+    ],
+    "theme": [
+      "theme"
+    ]
+  },
+  "legacyFiles": [],
+  "registry": "https://panelui.dev/r"
+}

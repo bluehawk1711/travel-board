@@ -28,6 +28,39 @@ export const APP = {
   },
 } as const;
 
+/** First-run signup choices are stored with the account for onboarding analytics. */
+export const ONBOARDING_PLAN_LABELS = {
+  VACATION_TRIP: 'Vacation Trip',
+  CITY_EXPLORATION: 'City Exploration',
+  GROUP_ADVENTURE: 'Group Adventure',
+  JUST_EXPLORING: 'Just Exploring',
+} as const;
+
+export type OnboardingPlan = keyof typeof ONBOARDING_PLAN_LABELS;
+
+export const ONBOARDING_PLAN_DESCRIPTIONS = {
+  VACATION_TRIP: 'Short trips & quick getaways',
+  CITY_EXPLORATION: 'Cafes, culture & local gems',
+  GROUP_ADVENTURE: 'Multi-day routes & shared itineraries',
+  JUST_EXPLORING: 'Saving cool spots for later',
+} as const satisfies Record<OnboardingPlan, string>;
+
+export const ONBOARDING_INTEREST_LABELS = {
+  CAFE_HIDDEN_GEMS: 'Cafe & Hidden gems',
+  OUTDOOR_TRAILS: 'Outdoor Trails',
+  SCENIC_VIEWPOINTS: 'Scenic Viewpoints',
+  ART_DESIGN: 'Art & Design',
+  ICONIC_LANDMARKS: 'Iconic Landmarks',
+  LOCAL_STREET_FOOD: 'Local Street Food',
+} as const;
+
+export type OnboardingInterest = keyof typeof ONBOARDING_INTEREST_LABELS;
+
+export interface OnboardingProfileInput {
+  onboardingPlan?: OnboardingPlan | null;
+  onboardingInterests?: OnboardingInterest[];
+}
+
 export * from './driving';
 export * from './journal';
 export * from './trip';
@@ -74,25 +107,25 @@ export interface DiscoveryBanner {
  */
 export const BRAND_COLORS = {
   /** Ink, logo mark and body text. */
-  charcoal: '#111111',
+  charcoal: '#191919',
   /** Secondary nature tone — success, presence, map accents. */
   sage: '#7A8F7A',
-  /** Warm paper surface for cards, sheets and empty states. */
-  sand: '#EDE6D9',
-  /** Brand accent — primary actions, active tabs, highlights. */
-  terracotta: '#E58B68',
-  /** Canvas — warm parchment page background. */
-  background: '#FAF8F3',
+  /** Warm neutral surface for cards, sheets and empty states. */
+  sand: '#F1F0EC',
+  /** Brand accent — primary confirmation, active states, highlights. */
+  terracotta: '#ED5E39',
+  /** Canvas — soft off-white page background. */
+  background: '#FAF9F6',
   /** Primary text — charcoal. */
-  text: '#111111',
+  text: '#191919',
   /** Primary action colour. */
-  primary: '#E58B68',
-  primaryDark: '#C9714F',
-  primaryContainer: '#F9E4DA',
+  primary: '#ED5E39',
+  primaryDark: '#D94E2C',
+  primaryContainer: '#FDE7E0',
   /** Confirmed/success green (trip status, live presence). */
-  tertiary: '#5F7A62',
+  tertiary: '#237A4B',
   /** Destructive / error red. */
-  danger: '#BA1A1A',
+  danger: '#C62828',
 } as const;
 
 /**
@@ -106,37 +139,38 @@ export const BRAND_COLORS = {
  */
 export const THEME = {
   colors: {
-    /** Page/screen background — warm parchment (Sand-adjacent). */
-    background: { light: '#FAF8F3', dark: '#121110' },
+        /** Page/screen background — warm off-white. */
+    background: { light: '#FAF9F6', dark: '#121212' },
     /** Primary foreground text — Charcoal. */
-    foreground: { light: '#111111', dark: '#F5F1E8' },
+    foreground: { light: '#191919', dark: '#F5F5F5' },
     /** Card/popover surface. */
-    surface: { light: '#FFFFFF', dark: '#1B1A18' },
+    surface: { light: '#FFFFFF', dark: '#1C1C1E' },
     /** Slightly elevated surface (nested cards, inputs). */
-    surfaceElevated: { light: '#F3EEE4', dark: '#232120' },
-    /** Primary actions and links — Terracotta with charcoal ink. */
-    primary: { light: '#E58B68', dark: '#F0A283' },
+    surfaceElevated: { light: '#F1F0EC', dark: '#252527' },
+    /** Brand accent — primary confirmations and active states. */
+    primary: { light: '#ED5E39', dark: '#F07859' },
     /** Deeper terracotta — hover/pressed states, gradient bottoms. */
-    primaryDark: { light: '#C9714F', dark: '#F5BBA3' },
-    primaryForeground: { light: '#1A0F0A', dark: '#2A1209' },
+    primaryDark: { light: '#D94E2C', dark: '#FF9275' },
+    primaryForeground: { light: '#262626', dark: '#171717' },
     /** Primary container (tinted terracotta for hover/selected). */
-    primaryContainer: { light: '#F9E4DA', dark: '#3A241B' },
-    /** Secondary/muted surface — Sand. */
-    secondary: { light: '#EDE6D9', dark: '#242220' },
-    secondaryForeground: { light: '#111111', dark: '#F5F1E8' },
+    primaryContainer: { light: '#FDE7E0', dark: '#3A2420' },
+    /** Secondary/muted surface — warm neutral. */
+    secondary: { light: '#F1F0EC', dark: '#252527' },
+    secondaryForeground: { light: '#191919', dark: '#F5F5F5' },
     /** Muted text / placeholder. */
-    muted: { light: '#F3EEE4', dark: '#242220' },
-    mutedForeground: { light: '#6B6660', dark: '#B4ADA3' },
+    muted: { light: '#F1F0EC', dark: '#252527' },
+    mutedForeground: { light: '#717171', dark: '#A3A3A3' },
     /** Accent (hover/selected tinted terracotta). */
-    accent: { light: '#F9E4DA', dark: '#3A241B' },
-    accentForeground: { light: '#A9542F', dark: '#F5BBA3' },
+    accent: { light: '#FDE7E0', dark: '#3A2420' },
+    accentForeground: { light: '#A53D22', dark: '#FFB39F' },
     /** Destructive/red. */
-    destructive: { light: '#BA1A1A', dark: '#FFB4AB' },
+    destructive: { light: '#C62828', dark: '#FFB4AB' }
+,
     destructiveForeground: { light: '#FFFFFF', dark: '#690005' },
     /** Success/presence — Sage, darkened for AA contrast on cream. */
-    success: { light: '#5F7A62', dark: '#9DB79B' },
-    successForeground: { light: '#FFFFFF', dark: '#15240F' },
-    successContainer: { light: '#E4EDE3', dark: '#1E2A1E' },
+    success: { light: '#237A4B', dark: '#8BD5AE' },
+    successForeground: { light: '#FFFFFF', dark: '#102A1D' },
+    successContainer: { light: '#E5F4EC', dark: '#1E2A1E' },
     /** Messaging surfaces: calm neutrals with a clear green send action. */
     chatAccent: { light: '#16764D', dark: '#8BD5AE' },
     chatOnAccent: { light: '#FFFFFF', dark: '#102A1D' },
@@ -152,11 +186,11 @@ export const THEME = {
     /** Pure white for text/icons composited over photography. */
     onImage: { light: '#FFFFFF', dark: '#FFFFFF' },
     /** Hairline borders / dividers. */
-    border: { light: '#E4DCCD', dark: '#302D29' },
+    border: { light: '#E6E4DF', dark: '#333335' },
     /** Input background. */
-    input: { light: '#EFE9DD', dark: '#302D29' },
-    /** Focus ring — Terracotta. */
-    ring: { light: '#E58B68', dark: '#F0A283' },
+    input: { light: '#F1F0EC', dark: '#252527' },
+    /** Focus ring — brand accent. */
+    ring: { light: '#ED5E39', dark: '#F07859' },
     /** Overlay/scrim on top of photography. */
     scrim: { light: 'rgba(17, 17, 17, 0.55)', dark: 'rgba(0, 0, 0, 0.62)' },
   },
@@ -238,10 +272,44 @@ export const THEME = {
 export const THEME_MODES = ['SYSTEM', 'LIGHT', 'DARK'] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
 
+export const NOTIFICATION_PREFERENCE_KEYS = [
+  'boardActivity',
+  'boardInvitations',
+  'messages',
+  'mentions',
+  'announcements',
+  'polls',
+  'checklistAssignments',
+  'placeChanges',
+  'itineraryUpdates',
+  'tripReminders',
+  'socialFollows',
+] as const;
+export type NotificationPreferenceKey =
+  (typeof NOTIFICATION_PREFERENCE_KEYS)[number];
+export type NotificationPreferences = Record<
+  NotificationPreferenceKey,
+  boolean
+>;
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  boardActivity: true,
+  boardInvitations: true,
+  messages: true,
+  mentions: true,
+  announcements: true,
+  polls: true,
+  checklistAssignments: true,
+  placeChanges: true,
+  itineraryUpdates: true,
+  tripReminders: true,
+  socialFollows: true,
+};
+
 /** Server-side settings shape shared by API, web and mobile. */
 export interface UserSettings {
   themeMode: ThemeMode;
   notificationsEnabled: boolean;
+  notificationPreferences: NotificationPreferences;
   emailUpdates: boolean;
   /** Currency code used for budget display (e.g. "USD"). */
   currency: string;
@@ -265,9 +333,25 @@ export const REPORT_REASONS = {
 export type ReportReason = keyof typeof REPORT_REASONS;
 
 export const UI_MESSAGES = {
+  SOCIAL: {
+    BLOCK: 'Block account',
+    UNBLOCK: 'Unblock account',
+    BLOCK_TITLE: 'Block this account?',
+    BLOCK_DESCRIPTION:
+      'They will not be able to follow you, message you, or find your profile. Neither of you will see the other’s public boards.',
+    BLOCKED: 'Account blocked.',
+    UNBLOCKED: 'Account unblocked.',
+    REPORT_USER: 'Report account',
+    REPORT_USER_DESCRIPTION:
+      'Tell the moderation team what should be reviewed on this account.',
+    REPORT_SENT: 'Report sent for review.',
+    REPORT_FAILED: 'The report could not be sent. Try again.',
+  },
   REPORTS: {
-    TITLE: 'Report board',
+    TITLE: 'Report',
     DESCRIPTION: 'Choose what the moderation team should review.',
+    BOARD_TITLE: 'Report board',
+    USER_TITLE: 'Report account',
     REASON: 'Reason',
     DETAILS: 'Details (optional)',
     SEND: 'Send report',
@@ -290,7 +374,8 @@ export const UI_MESSAGES = {
     SEND: 'Send',
   },
   COMMON: {
-    API_TUNNEL_OFFLINE: 'The backend tunnel is offline. Start start-dev.bat on your computer, then try again. You can also update the API address in Settings > Connection.',
+    API_TUNNEL_OFFLINE: 'The development backend is unreachable. Start start-dev.bat on your computer, then try again. You can also update the API address in Settings > Connection.',
+    API_UNAVAILABLE: 'The server is temporarily unavailable. Please try again shortly.',
     GENERIC_ERROR: 'Something went wrong - try again',
     NETWORK_ERROR: 'Check your connection and try again',
     /** Title for the route-level error boundary (any page load failure). */
@@ -362,6 +447,7 @@ export const UI_MESSAGES = {
     CANVAS_SAVING: 'Saving layout…',
     CANVAS_SYNCED: 'Layout synced',
     TITLE_REQUIRED: 'Board title is required',
+    INVALID_TRIP_CLOCKS: 'For an overnight plan, set the end date to the next day.',
     ITEM_TITLE_REQUIRED: 'Item title is required',
     SAVE_FAILED: 'Could not save changes',
     SAVE_ITEM_FAILED: 'Could not save item',
@@ -546,6 +632,17 @@ export const UI_MESSAGES = {
   ONBOARDING: {
     SKIP: 'Skip',
     CONTINUE: 'Continue',
+    GET_STARTED: 'Get started',
+    INTRO_TITLE: 'Welcome, Explorer!',
+    INTRO_BODY: 'Choose your kind of adventure and a few interests. We’ll use them to shape your Outscout experience.',
+    PLAN_TITLE: 'What are you planning first?',
+    PLAN_BODY: 'Pick what feels closest. You can change this anytime.',
+    INTERESTS_TITLE: 'What do you love exploring?',
+    INTERESTS_BODY: 'Choose up to 3 interests. You can update them anytime.',
+    INTERESTS_LIMIT: 'Choose up to 3 interests.',
+    INTEREST_COUNT: (count: number): string => `${count}/3 selected`,
+    PREFERENCES_LATER: 'You can change these preferences later.',
+    SKIP_FOR_NOW: 'Skip for now',
     LOG_IN: 'Log In',
     BACK: 'Go back',
     /** Slide counter shown next to the dots on the final slide ("4 / 4"). */
@@ -583,6 +680,144 @@ export const UI_MESSAGES = {
   },
 } as const;
 export * from './collaboration';
+export * from './board-overview';
+export * from './chat-mentions';
+export * from './checklist-templates';
+
+export const EXPERIENCE_TYPES = [
+  'TRIP',
+  'HANGOUT',
+  'DATE',
+  'HIKING',
+  'NIGHT_OUT',
+  'CUSTOM',
+] as const;
+
+export type ExperienceType = (typeof EXPERIENCE_TYPES)[number];
+
+/**
+ * Activity ideas shown in the create flow and board forms. The first entries
+ * stay deliberately broad so checklist templates and legacy boards keep
+ * working; the rest add the richer vocabulary from the premium UI brief.
+ */
+export const EXPERIENCE_ACTIVITIES: Record<ExperienceType, readonly string[]> = {
+  TRIP: [
+    'Sightseeing', 'Heritage', 'Beaches', 'Mountains', 'Museums', 'Road trips',
+    'Shopping', 'Local food', 'Photography', 'Resorts', 'Adventure',
+    'Cultural experiences',
+  ],
+  HANGOUT: [
+    'Gaming zones', 'Bowling', 'Arcades', 'Cafes', 'Movies', 'Escape rooms',
+    'Amusement parks', 'Water parks', 'Karaoke', 'Sports', 'Shopping',
+    'Board game cafes', 'Go-karting', 'Trampoline parks', 'Picnics',
+    'Creative workshops',
+  ],
+  DATE: [
+    'Romantic restaurants', 'Cozy cafes', 'Rooftop dining', 'Sunset points',
+    'Movies', 'Picnics', 'Scenic drives', 'Pottery workshops', 'Art galleries',
+    'Bookstores', 'Dessert cafes', 'Stargazing', 'Cooking together',
+    'Live music', 'Long walks',
+  ],
+  HIKING: [
+    'Trekking', 'Camping', 'Waterfalls', 'Forest trails', 'Mountain trails',
+    'Sunrise hikes', 'Photography', 'Wildlife', 'Stargazing', 'Nature walks',
+    'Scenic viewpoints',
+  ],
+  NIGHT_OUT: [
+    'Rooftop lounges', 'Live music', 'Concerts', 'Night markets',
+    'Late-night cafes', 'Street food', 'Night drives', 'Comedy shows',
+    'Nightlife venues', 'Late-night gaming',
+  ],
+  CUSTOM: [],
+};
+
+/**
+ * Contextual visual language for each experience. The design system keeps the
+ * component geometry, type and navigation identical; only these tokens change.
+ * Clients map `image` to their local asset directory (`/experience/...` on web,
+ * `assets/experience/...` on Expo).
+ */
+export interface ExperienceTheme {
+  /** Human label used on chips and accessible names. */
+  label: string;
+  /** Editorial headline used on the experience card. */
+  kicker: string;
+  /** One-line promise shown beneath the headline. */
+  description: string;
+  /** Contextual title suggestion for the final step. */
+  defaultTitle: string;
+  /** Local image filename without a platform prefix. */
+  image: string;
+  /** Primary contextual accent. */
+  accent: string;
+  /** Secondary tint used for soft fills and selected chips. */
+  soft: string;
+  /** Warm page wash for the creation flow. */
+  surface: string;
+  /** Contextual ink for text on soft surfaces. */
+  ink: string;
+  /** Text/icon color on the primary accent. */
+  onAccent: string;
+  /** Optional supporting tint. */
+  highlight: string;
+  /** Night-out keeps a deep surface during the creation flow. */
+  dark: boolean;
+  /** Editorial serif headline moment. */
+  editorial: boolean;
+  /** Short success message shown after creation. */
+  success: string;
+}
+
+export const EXPERIENCE_THEMES: Record<ExperienceType, ExperienceTheme> = {
+  TRIP: {
+    label: 'Trip', kicker: 'Somewhere new',
+    description: 'A getaway, vacation or adventure.',
+    defaultTitle: 'Rajasthan Escape', image: 'trip.jpg',
+    accent: '#496B57', soft: '#A8B9A2', surface: '#F0E9DC', ink: '#252B26',
+    onAccent: '#FFFFFF', highlight: '#F0E9DC', dark: false, editorial: false,
+    success: 'Your next adventure starts here.',
+  },
+  HANGOUT: {
+    label: 'Hangout', kicker: 'Better together',
+    description: 'Plans with your favorite people.',
+    defaultTitle: 'The Weekend Crew', image: 'hangout.jpg',
+    accent: '#C99A4A', soft: '#E9B89A', surface: '#FFF6E8', ink: '#29241F',
+    onAccent: '#191919', highlight: '#FFF6E8', dark: false, editorial: false,
+    success: 'Good times are on the way.',
+  },
+  DATE: {
+    label: 'Date', kicker: 'Just the two of us',
+    description: 'Make a little time for someone special.',
+    defaultTitle: 'Just Us', image: 'date.jpg',
+    accent: '#713849', soft: '#C17E91', surface: '#F9E9EC', ink: '#35272B',
+    onAccent: '#FFFFFF', highlight: '#F9E9EC', dark: false, editorial: true,
+    success: 'Make it memorable.',
+  },
+  HIKING: {
+    label: 'Hiking', kicker: 'Into the wild',
+    description: 'Take the scenic route.',
+    defaultTitle: 'Into the Mountains', image: 'hiking.jpg',
+    accent: '#395746', soft: '#83936A', surface: '#DDD9CE', ink: '#252B26',
+    onAccent: '#FFFFFF', highlight: '#DDD9CE', dark: false, editorial: false,
+    success: 'The trail is calling.',
+  },
+  NIGHT_OUT: {
+    label: 'Night Out', kicker: 'After hours',
+    description: 'The night is still young.',
+    defaultTitle: 'After Hours', image: 'night-out.jpg',
+    accent: '#9272DD', soft: '#B6A4D9', surface: '#171525', ink: '#F6F3FC',
+    onAccent: '#171525', highlight: '#2B2245', dark: true, editorial: false,
+    success: 'Tonight has potential.',
+  },
+  CUSTOM: {
+    label: 'Custom Outing', kicker: 'Your kind of plan',
+    description: 'Whatever you have in mind.',
+    defaultTitle: 'Something Worth Remembering', image: 'custom.jpg',
+    accent: '#ED5E39', soft: '#F1F0EC', surface: '#FAF9F6', ink: '#191919',
+    onAccent: '#262626', highlight: '#E6E4DF', dark: false, editorial: false,
+    success: "Let's make it happen.",
+  },
+};
 
 export interface PlaceForecast {
   date: string;

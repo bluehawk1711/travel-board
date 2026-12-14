@@ -14,7 +14,7 @@ import type {
   ScaleCarouselProps,
 } from "./types";
 import { scheduleOnRN } from "react-native-worklets";
-import { impactAsync, ImpactFeedbackStyle } from "expo-haptics";
+import { hapticFeedback } from "../../../lib/haptics";
 
 const { width, height } = Dimensions.get("window");
 
@@ -103,7 +103,7 @@ const ScaleCarousel = <ItemT extends ScaleCarouselItem>({
       scrollX.value = event.contentOffset.x / itemWidth;
     },
     onEndDrag: () => {
-      scheduleOnRN(impactAsync, ImpactFeedbackStyle.Rigid);
+      scheduleOnRN(hapticFeedback, "selection");
     },
   });
 

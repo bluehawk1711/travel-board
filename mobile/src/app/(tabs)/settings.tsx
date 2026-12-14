@@ -13,6 +13,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,7 +32,12 @@ import { BUILD_DEFAULT_API_URL, normalizeApiUrl, useApiUrl, useApiUrlStore } fro
 import { useAuthStore } from '@/lib/auth-store';
 import { disconnectSocket } from '@/lib/socket';
 import { useThemeStore } from '@/lib/theme-store';
-import { UI_MESSAGES } from '@travel-board/shared';
+import {
+  hapticFeedback,
+  loadHapticsPreference,
+  setHapticsPreference,
+} from '@/lib/haptics';
+import { UI_MESSAGES, type NotificationPreferenceKey } from '@travel-board/shared';
 import { queryKeys } from '@/lib/query-keys';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
@@ -120,6 +126,7 @@ export default function SettingsScreen() {
   const [panel, setPanel] = useState<SettingsPanel | null>(null);
   const [name, setName] = useState(user?.name ?? '');
   const [bio, setBio] = useState(user?.bio ?? '');
+  const [privateProfile, setPrivateProfile] = useState(user?.privateProfile ?? false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { pickAvatar, pickBanner, uploading, error: avatarError } = useAvatarUpload();
@@ -130,6 +137,7 @@ export default function SettingsScreen() {
       seededRef.current = true;
       setName(user.name);
       setBio(user.bio ?? '');
+      setPrivateProfile(user.privateProfile ?? false);
     }
   }, [user]);
 
@@ -138,10 +146,11 @@ export default function SettingsScreen() {
   }, []);
 
   const profileMutation = useMutation({
-    mutationFn: (patch: { name: string; bio?: string }) => api.updateMyProfile(patch),
+    mutationFn: (patch: { name: string; bio?: string; privateProfile?: boolean }) => api.updateMyProfile(patch),
     onSuccess: async () => {
       setSaved(true);
       await queryClient.invalidateQueries({ queryKey: queryKeys.me() });
+      if (user) await queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
       savedTimerRef.current = setTimeout(() => setSaved(false), 2000);
     },
     onError: (err: Error) => {
@@ -156,8 +165,8 @@ export default function SettingsScreen() {
       return;
     }
     setError(null);
-    profileMutation.mutate({ name: name.trim(), bio: bio.trim() });
-  }, [name, bio, profileMutation]);
+    profileMutation.mutate({ name: name.trim(), bio: bio.trim(), privateProfile });
+  }, [name, bio, privateProfile, profileMutation]);
 
   const handleAvatarUpload = pickAvatar;
 
@@ -191,6 +200,18 @@ export default function SettingsScreen() {
   const settingsQuery = useQuery({ queryKey: queryKeys.settings(), queryFn: api.getSettings });
   const settings = settingsQuery.data;
   const [settingsSaved, setSettingsSaved] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [hapticsEnabled, setHapticsEnabled] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    void loadHapticsPreference().then((enabled) => {
+      if (mounted) setHapticsEnabled(enabled);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Appearance: apply the mode locally first (instant, survives restarts via
   // AsyncStorage), then mirror it to the server-side settings row.
@@ -214,10 +235,13 @@ export default function SettingsScreen() {
     mutationFn: (patch: NonNullable<Parameters<typeof api.updateSettings>[0]>) => api.updateSettings(patch),
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKeys.settings(), updated);
+      setSettingsError(null);
       setSettingsSaved(true);
       savedTimerRef.current = setTimeout(() => setSettingsSaved(false), 2000);
     },
-    onError: () => {},
+    onError: (err: Error) => {
+      setSettingsError(err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR);
+    },
   });
   const settingsSaving = settingsMutation.isPending;
 
@@ -375,6 +399,20 @@ export default function SettingsScreen() {
                   onChangeText={setName}
                 />
               </View>
+
+              <View style={[styles.privacyRow, { borderColor: theme.borderSubtle, backgroundColor: theme.backgroundElement }]}>
+                <View style={styles.privacyCopy}>
+                  <ThemedText type="smallBold">Private profile</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">Only approved followers can see your profile details, follower lists and public boards. Existing followers keep access.</ThemedText>
+                </View>
+                <Switch
+                  accessibilityLabel="Private profile"
+                  value={privateProfile}
+                  onValueChange={setPrivateProfile}
+                  trackColor={{ false: theme.borderSubtle, true: theme.primary }}
+                  thumbColor={theme.surfaceCard}
+                />
+              </View>
               <View style={styles.field}>
                 <ThemedText type="smallBold" themeColor="textSecondary" style={styles.fieldLabel}>
                   BIO
@@ -450,6 +488,42 @@ export default function SettingsScreen() {
                 />
               ))}
             </View>
+            <View style={[styles.hr, { backgroundColor: theme.borderSubtle }]} />
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: hapticsEnabled }}
+              onPress={() => {
+                const next = !hapticsEnabled;
+                setHapticsEnabled(next);
+                void setHapticsPreference(next);
+                if (next) hapticFeedback('success');
+              }}
+              style={styles.toggleRow}
+            >
+              <View style={styles.toggleLabel}>
+                <IconTile name="phone-portrait-outline" tint={theme.textSecondary} bg={theme.backgroundElement} />
+                <View>
+                  <ThemedText type="smallBold">Haptic feedback</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
+                    Touch feedback for key actions
+                  </ThemedText>
+                </View>
+              </View>
+              <View
+                style={[
+                  styles.toggle,
+                  { backgroundColor: hapticsEnabled ? theme.primary : theme.backgroundElement },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.toggleKnob,
+                    hapticsEnabled && styles.toggleKnobOn,
+                    { backgroundColor: hapticsEnabled ? theme.onPrimary : theme.textSecondary },
+                  ]}
+                />
+              </View>
+            </Pressable>
             {settingsSaved ? (
               <View style={styles.savedRow}>
                 <Ionicons name="checkmark-circle" size={15} color={theme.tertiary} />
@@ -496,6 +570,80 @@ export default function SettingsScreen() {
                 </Pressable>
               </View>
             ))}
+            <View style={[styles.hr, { backgroundColor: theme.borderSubtle }]} />
+            <ThemedText type="smallBold" style={styles.notificationGroupTitle}>
+              Push categories
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
+              These switches control push alerts. Inbox notifications remain available in the app.
+            </ThemedText>
+            {([
+              { key: 'boardActivity', label: 'Board activity', hint: 'Likes, saves and comments' },
+              { key: 'boardInvitations', label: 'Board invitations', hint: 'Invitations to collaborate' },
+              { key: 'messages', label: 'Messages', hint: 'New group and direct messages' },
+              { key: 'mentions', label: 'Mentions', hint: 'When someone mentions you' },
+              { key: 'announcements', label: 'Announcements', hint: 'Pinned and important board updates' },
+              { key: 'polls', label: 'Polls', hint: 'New polls and voting activity' },
+              { key: 'checklistAssignments', label: 'Checklists', hint: 'Shared checklist changes' },
+              { key: 'placeChanges', label: 'Place changes', hint: 'Places added or updated' },
+              { key: 'itineraryUpdates', label: 'Itinerary updates', hint: 'Schedule changes' },
+              { key: 'tripReminders', label: 'Trip reminders', hint: 'Upcoming trip dates' },
+              { key: 'socialFollows', label: 'Social follows', hint: 'New followers and board followers' },
+            ] satisfies { key: NotificationPreferenceKey; label: string; hint: string }[]).map(({ key, label, hint }, index) => {
+              const enabled = settings?.notificationPreferences?.[key] ?? true;
+              return (
+                <View key={key}>
+                  {index > 0 ? <View style={[styles.hr, { backgroundColor: theme.borderSubtle }]} /> : null}
+                  <Pressable
+                    onPress={() => settings && void saveSettings({
+                      notificationPreferences: {
+                        [key]: !enabled,
+                      },
+                    })}
+                    disabled={settingsSaving || !settings || !settings.notificationsEnabled}
+                    style={[styles.toggleRow, !settings?.notificationsEnabled && { opacity: 0.55 }]}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: enabled, disabled: !settings?.notificationsEnabled }}
+                  >
+                    <View style={styles.toggleLabel}>
+                      <View>
+                        <ThemedText type="smallBold">{label}</ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
+                          {hint}
+                        </ThemedText>
+                      </View>
+                    </View>
+                    <View
+                      style={[
+                        styles.toggle,
+                        { backgroundColor: enabled && settings?.notificationsEnabled ? theme.primary : theme.backgroundElement },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.toggleKnob,
+                          enabled && settings?.notificationsEnabled && styles.toggleKnobOn,
+                          { backgroundColor: enabled && settings?.notificationsEnabled ? theme.onPrimary : theme.textSecondary },
+                        ]}
+                      />
+                    </View>
+                  </Pressable>
+                </View>
+              );
+            })}
+            {settingsError ? (
+              <ThemedText accessibilityRole="alert" style={{ color: theme.danger }}>
+                {settingsError}
+              </ThemedText>
+            ) : null}
+            {settingsSaved ? (
+              <View style={styles.savedRow}>
+                <Ionicons name="checkmark-circle" size={15} color={theme.tertiary} />
+                <ThemedText type="small" style={{ color: theme.tertiary }}>
+                  Preferences saved
+                </ThemedText>
+              </View>
+            ) : null}
           </SectionCard> : null}
 
           {panel === 'connection' ? <>
@@ -713,6 +861,8 @@ const styles = StyleSheet.create({
 
   field: { gap: Spacing.one },
   fieldLabel: { letterSpacing: 0.6, fontSize: 10 },
+  privacyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderWidth: 1, borderRadius: Radius.lg, padding: Spacing.three },
+  privacyCopy: { flex: 1, gap: Spacing.half },
   input: {
     borderWidth: 1,
     borderRadius: Radius.md + 2,
@@ -740,6 +890,11 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
   },
   hr: { height: StyleSheet.hairlineWidth },
+  notificationGroupTitle: {
+    marginTop: Spacing.one,
+    marginBottom: -Spacing.half,
+    letterSpacing: 0.2,
+  },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',

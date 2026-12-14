@@ -1,59 +1,95 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { Skeleton, SkeletonGroup } from '@/components/panelui/skeleton';
+import { Spacing } from '@/constants/theme';
 
-import { Ionicons } from '@/components/ui/brand-icons';
-import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+const labels = {
+  places: 'Loading places', destinations: 'Loading destinations', place: 'Loading place details',
+  board: 'Loading board', boards: 'Loading boards', members: 'Loading collaborators',
+  following: 'Loading feed', map: 'Loading map', drive: 'Loading route', profile: 'Loading profile',
+  chat: 'Loading messages', chats: 'Loading conversations', notifications: 'Loading notifications',
+  weather: 'Loading forecast', reviews: 'Loading reviews', session: 'Restoring your session',
+  form: 'Loading board details',
+  comments: 'Loading comments',
+  reactions: 'Loading reactions',
+  feed: 'Loading inspiration',
+};
 
-const states = {
-  places: { icon: 'location-outline', title: 'Finding places', detail: 'Looking up places and photos for this view.' },
-  destinations: { icon: 'map-outline', title: 'Finding destinations', detail: 'Loading the destination guide.' },
-  place: { icon: 'location-outline', title: 'Opening this place', detail: 'Loading details and photo credits.' },
-  board: { icon: 'calendar-outline', title: 'Opening your itinerary', detail: 'Loading trip days and saved stops.' },
-  boards: { icon: 'calendar-outline', title: 'Loading boards', detail: 'Getting your trips and shared plans.' },
-  members: { icon: 'people-outline', title: 'Loading collaborators', detail: 'Getting board members and their access.' },
-  following: { icon: 'people-outline', title: 'Loading your feed', detail: 'Looking up boards from travelers you follow.' },
-  map: { icon: 'map-outline', title: 'Preparing the map', detail: 'Getting the stops and their locations.' },
-  drive: { icon: 'car-outline', title: 'Calculating the drive', detail: 'Finding road connections between stops.' },
-  profile: { icon: 'person-outline', title: 'Opening profile', detail: 'Loading this traveler’s profile.' },
-  chat: { icon: 'chatbubbles-outline', title: 'Opening conversation', detail: 'Loading messages and participants.' },
-  chats: { icon: 'chatbubbles-outline', title: 'Loading conversations', detail: 'Getting your direct, group and board chats.' },
-  notifications: { icon: 'notifications-outline', title: 'Loading notifications', detail: 'Checking for activity on your trips.' },
-  weather: { icon: 'cloud-outline', title: 'Checking the forecast', detail: 'Looking up weather for the selected date.' },
-  reviews: { icon: 'star-outline', title: 'Loading traveler reviews', detail: 'Looking up ratings and recent reviews.' },
-  session: { icon: 'compass-outline', title: 'Opening Outscout', detail: 'Restoring your session.' },
-} as const satisfies Record<string, { icon: keyof typeof Ionicons.glyphMap; title: string; detail: string }>;
-
-export function LoadingSection({ for: target, style }: {
-  for: keyof typeof states; style?: StyleProp<ViewStyle>;
+export function LoadingSection({ for: target, style, compact = false, grid = false }: {
+  for: keyof typeof labels; style?: StyleProp<ViewStyle>; compact?: boolean; grid?: boolean;
 }) {
-  const theme = useTheme();
-  const reducedMotion = useReducedMotion();
-  const item = states[target];
-
+  let placeholders;
+  if (compact) {
+    placeholders = <Rows count={1} avatar />;
+  } else if (target === 'chat') {
+    placeholders = ['57%', '43%', '66%', '47%'].map((width, index) => (
+      <Skeleton key={width} style={[styles.bubble, { width: width as `${number}%`, alignSelf: index % 2 ? 'flex-end' : 'flex-start' }]} />
+    ));
+  } else if (grid || target === 'boards' || target === 'following' || target === 'destinations') {
+    placeholders = <View style={styles.grid}>
+      {[0, 1, 2, 3].map((index) => <Skeleton key={index} style={styles.tile} />)}
+    </View>;
+  } else if (target === 'feed') {
+    placeholders = <><Skeleton style={styles.hero} /><Skeleton style={styles.hero} /></>;
+  } else if (target === 'profile' || target === 'place' || target === 'map') {
+    placeholders = <>
+      <Skeleton style={styles.hero} />
+      {target === 'profile' ? <Skeleton style={styles.portrait} /> : null}
+      <Skeleton style={styles.heading} />
+      <Lines />
+    </>;
+  } else if (target === 'board' || target === 'form') {
+    placeholders = <>
+      <Skeleton style={styles.heading} />
+      <Skeleton style={styles.toolbar} />
+      {target === 'board' ? <Skeleton style={styles.canvas} /> : null}
+      <Rows count={3} avatar={target === 'board'} />
+    </>;
+  } else if (target === 'drive' || target === 'weather' || target === 'reviews' || target === 'session') {
+    placeholders = <Rows count={1} avatar />;
+  } else {
+    placeholders = <Rows count={3} avatar />;
+  }
   return (
-    <Animated.View
-      entering={reducedMotion ? undefined : FadeIn.duration(180)}
+    <SkeletonGroup
       accessibilityRole="progressbar"
-      accessibilityLabel={item.title}
+      accessibilityLabel={labels[target]}
       accessibilityState={{ busy: true }}
-      accessibilityLiveRegion="polite"
-      style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }, style]}
+      style={[styles.section, style]}
     >
-      <View style={[styles.icon, { backgroundColor: theme.primaryContainer }]}>
-        <Ionicons name={item.icon} color={theme.primaryDark} size={24} />
-      </View>
-      <View style={styles.content}>
-        <ThemedText type="smallBold">{item.title}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">{item.detail}</ThemedText>
-      </View>
-    </Animated.View>
+      {placeholders}
+    </SkeletonGroup>
   );
 }
 
+function Lines() {
+  return <View style={styles.lines}>
+    <Skeleton style={styles.line} />
+    <Skeleton style={[styles.line, styles.short]} />
+  </View>;
+}
+
+function Rows({ count, avatar }: { count: number; avatar: boolean }) {
+  return Array.from({ length: count }, (_, index) => (
+    <View key={index} style={styles.row}>
+      {avatar ? <Skeleton style={styles.thumb} /> : null}
+      <Lines />
+    </View>
+  ));
+}
+
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: Spacing.three, padding: Spacing.three, borderRadius: Radius.lg, borderWidth: 1 },
-  icon: { width: 46, height: 46, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
-  content: { flex: 1, gap: Spacing.half },
+  section: { width: '100%', alignSelf: 'stretch', gap: Spacing.three, paddingVertical: Spacing.two },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
+  tile: { width: '48%', height: 124, borderRadius: 16 },
+  hero: { height: 152, borderRadius: 20 },
+  portrait: { width: 72, height: 72, borderRadius: 36, marginTop: -40, marginLeft: 10 },
+  heading: { width: '54%', height: 25 },
+  toolbar: { height: 44, borderRadius: 12 },
+  canvas: { height: 190, borderRadius: 20 },
+  bubble: { height: 48, borderRadius: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 50 },
+  thumb: { width: 50, height: 50, borderRadius: 12 },
+  lines: { flex: 1, gap: Spacing.two, alignSelf: 'stretch', justifyContent: 'center' },
+  line: { width: '78%', height: 12 },
+  short: { width: '55%', height: 9 },
 });

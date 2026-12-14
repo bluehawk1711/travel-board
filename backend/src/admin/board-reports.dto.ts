@@ -29,6 +29,16 @@ export class SubmitBoardReportDto {
   details!: string;
 }
 
+export class SubmitUserReportDto {
+  @IsIn(boardReportReasonEnum.enumValues)
+  reason!: BoardReport['reason'];
+
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  details!: string;
+}
+
 export class BoardReportQueueDto {
   @IsIn(boardReportStatusEnum.enumValues)
   status: BoardReport['status'] = 'OPEN';

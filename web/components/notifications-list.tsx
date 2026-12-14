@@ -14,8 +14,6 @@ import type { NotificationItem } from "@/lib/types";
 import { initials } from "@/lib/utils";
 import { UI_MESSAGES } from "@travel-board/shared";
 
-const PAGE_SIZE = 30;
-
 function timeAgo(iso: string): string {
   const seconds = Math.max(
     0,
@@ -46,6 +44,8 @@ function notificationSentence(item: NotificationItem): string {
       : null;
 
   switch (item.type) {
+    case "FOLLOW_REQUEST":
+      return `${name} requested to follow you`;
     case "NEW_FOLLOWER":
       return `${name} started following you`;
     case "NEW_BOARD_FOLLOWER":
@@ -68,6 +68,8 @@ function notificationSentence(item: NotificationItem): string {
       return excerpt ?? "You have a new message";
     case "TRIP_REMINDER":
       return boardTitle ? `${boardTitle} is coming up` : "Your trip is coming up";
+    case "BOARD_ANNOUNCEMENT":
+      return `${name} posted a board announcement`;
     case "MENTION":
     default:
       return `${name} mentioned you`;
@@ -77,6 +79,8 @@ function notificationSentence(item: NotificationItem): string {
 /** Destination for a tapped notification (web routes). */
 function notificationHref(item: NotificationItem): string | null {
   switch (item.type) {
+    case "FOLLOW_REQUEST":
+      return item.targetId ? `/u/${item.targetId}?tab=requests` : null;
     case "NEW_FOLLOWER":
       return `/u/${item.actor.id}`;
     case "NEW_CHAT_MESSAGE":
@@ -87,6 +91,7 @@ function notificationHref(item: NotificationItem): string | null {
     case "NEW_LIKE":
     case "NEW_SAVE":
     case "TRIP_REMINDER":
+    case "BOARD_ANNOUNCEMENT":
       return item.targetId ? `/boards/${item.targetId}` : null;
     default:
       return null;

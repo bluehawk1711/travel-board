@@ -44,6 +44,8 @@ jobs:
           pnpm check:native apple
           pnpm test:pdf
           pnpm test:canvas
+          pnpm test:api
+          pnpm test:notifications
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1

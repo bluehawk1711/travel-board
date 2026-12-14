@@ -50,8 +50,13 @@ export function TripCoverPicker({ value, onChange, onPending }: {
         const file = event.dataTransfer.files[0];
         if (file && !cover.isPending) cover.mutate(file);
       }}>
-        <Label htmlFor="trip-cover-file"><ImagePlus className="size-4" aria-hidden /> Upload or drop a cover image</Label>
-        <Input id="trip-cover-file" type="file" disabled={cover.isPending} accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label htmlFor="trip-cover-file" className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 text-sm font-semibold transition-colors hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+            <ImagePlus className="size-4" aria-hidden /> {cover.isPending ? "Preparing…" : "Choose a photo"}
+          </Label>
+          <span className="text-xs text-muted-foreground">or drop an image here</span>
+        </div>
+        <Input id="trip-cover-file" className="sr-only" type="file" disabled={cover.isPending} accept="image/jpeg,image/png,image/webp" onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) cover.mutate(file);
         }} />

@@ -5,7 +5,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import { and, count, desc, eq, ilike, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  notInArray,
+  sql,
+} from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
@@ -14,6 +24,8 @@ import {
   boardItems,
   boards,
   follows,
+  followRequests,
+  notifications,
   users,
 } from '../db/schema';
 import { MESSAGES } from '../common/messages';
@@ -23,6 +35,7 @@ import { UpdateSettingsDto } from './dto/update-settings.dto';
 import type { DeleteMyAccountDto } from './dto/delete-account.dto';
 import { BoardsService } from '../boards/boards.service';
 import { BoardsGateway } from '../boards/boards.gateway';
+import { BlocksService } from '../social/blocks.service';
 
 export interface SearchUser {
   id: string;
@@ -37,12 +50,16 @@ export interface PublicProfile {
   bannerUrl: string | null;
   bio: string | null;
   createdAt: string;
-  followerCount: number;
-  followingCount: number;
-  publicBoardCount: number;
+  followerCount: number | null;
+  followingCount: number | null;
+  publicBoardCount: number | null;
+  isPrivateProfile: boolean;
+  canViewContent: boolean;
+  followRequestPending: boolean;
   /** Set when the requester is signed in and not viewing themselves. */
   isFollowing: boolean | null;
   isMe: boolean;
+  blockedByMe: boolean;
 }
 
 export interface UserBoardFeedItem {
@@ -71,6 +88,7 @@ export class UsersService {
     private readonly countersService: CountersService,
     private readonly boardService: BoardsService,
     private readonly boardGateway: BoardsGateway,
+    private readonly blocks: BlocksService,
   ) {}
 
   async deleteAccount(userId: string, dto: DeleteMyAccountDto) {
@@ -160,7 +178,7 @@ export class UsersService {
     dto: UpdateSettingsDto,
   ): Promise<schema.UserSettingsRow> {
     // Ensure the row exists before updating.
-    await this.getSettings(userId);
+    const current = await this.getSettings(userId);
 
     const [updated] = await this.db
       .update(schema.userSettings)
@@ -168,6 +186,14 @@ export class UsersService {
         ...(dto.themeMode !== undefined ? { themeMode: dto.themeMode } : {}),
         ...(dto.notificationsEnabled !== undefined
           ? { notificationsEnabled: dto.notificationsEnabled }
+          : {}),
+        ...(dto.notificationPreferences !== undefined
+          ? {
+              notificationPreferences: {
+                ...current.notificationPreferences,
+                ...dto.notificationPreferences,
+              },
+            }
           : {}),
         ...(dto.emailUpdates !== undefined
           ? { emailUpdates: dto.emailUpdates }
@@ -183,17 +209,22 @@ export class UsersService {
   }
 
   /** Find an active user by name or by exact email without returning addresses. */
-  async search(query: string): Promise<{ users: SearchUser[] }> {
+  async search(
+    query: string,
+    viewerId?: string,
+  ): Promise<{ users: SearchUser[] }> {
     const q = query.trim();
     if (!q) {
       return { users: [] };
     }
+    const blockedIds = viewerId ? await this.blocks.blockedIds(viewerId) : [];
     const rows = await this.db
       .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
       .from(users)
       .where(
         and(
           isNull(users.suspendedAt),
+          blockedIds.length > 0 ? notInArray(users.id, blockedIds) : undefined,
           q.includes('@')
             ? eq(users.email, q.toLowerCase())
             : ilike(users.name, `%${q}%`),
@@ -210,8 +241,15 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException(MESSAGES.AUTH.USER_NOT_FOUND);
     }
+    const blockState =
+      viewerId && viewerId !== userId
+        ? await this.blocks.state(viewerId, userId)
+        : { blockedByMe: false, blockedByThem: false };
+    if (blockState.blockedByThem) {
+      throw new NotFoundException(MESSAGES.AUTH.USER_NOT_FOUND);
+    }
 
-    const [followerRow, followingRow, boardRow, followingSelf] =
+    const [followerRow, followingRow, boardRow, followingSelf, pendingRequest] =
       await Promise.all([
         this.db
           .select({ total: count() })
@@ -245,20 +283,41 @@ export class UsersService {
               ),
             })
           : Promise.resolve(null),
+        viewerId && viewerId !== userId
+          ? this.db.query.followRequests.findFirst({
+              columns: { requesterId: true },
+              where: and(
+                eq(followRequests.requesterId, viewerId),
+                eq(followRequests.targetId, userId),
+                eq(followRequests.status, 'PENDING'),
+              ),
+            })
+          : Promise.resolve(null),
       ]);
+
+    const canViewContent =
+      !blockState.blockedByMe &&
+      (!user.privateProfile || viewerId === userId || Boolean(followingSelf));
 
     return {
       id: user.id,
       name: user.name,
       avatarUrl: user.avatarUrl,
-      bannerUrl: user.bannerUrl,
-      bio: user.bio,
+      bannerUrl: canViewContent ? user.bannerUrl : null,
+      bio: canViewContent ? user.bio : null,
       createdAt: user.createdAt.toISOString(),
-      followerCount: Number(followerRow[0]?.total ?? 0),
-      followingCount: Number(followingRow[0]?.total ?? 0),
-      publicBoardCount: Number(boardRow[0]?.total ?? 0),
-      isFollowing: followingSelf ? true : null,
+      followerCount: canViewContent ? Number(followerRow[0]?.total ?? 0) : null,
+      followingCount: canViewContent
+        ? Number(followingRow[0]?.total ?? 0)
+        : null,
+      publicBoardCount: canViewContent ? Number(boardRow[0]?.total ?? 0) : null,
+      isPrivateProfile: user.privateProfile,
+      canViewContent,
+      followRequestPending: Boolean(pendingRequest),
+      isFollowing:
+        viewerId && viewerId !== userId ? Boolean(followingSelf) : null,
       isMe: viewerId === userId,
+      blockedByMe: blockState.blockedByMe,
     };
   }
 
@@ -267,7 +326,34 @@ export class UsersService {
     userId: string,
     limit: number,
     offset: number,
+    viewerId?: string,
   ): Promise<{ items: UserBoardFeedItem[]; hasMore: boolean }> {
+    const owner = await this.db.query.users.findFirst({
+      columns: { id: true, privateProfile: true },
+      where: eq(users.id, userId),
+    });
+    if (!owner) throw new NotFoundException(MESSAGES.AUTH.USER_NOT_FOUND);
+    if (viewerId && viewerId !== userId) {
+      const blocked = await this.blocks.state(viewerId, userId);
+      if (blocked.blockedByThem)
+        throw new NotFoundException(MESSAGES.AUTH.USER_NOT_FOUND);
+      if (blocked.blockedByMe) return { items: [], hasMore: false };
+    }
+    if (
+      owner.privateProfile &&
+      viewerId !== userId &&
+      (!viewerId ||
+        !(await this.db.query.follows.findFirst({
+          columns: { followerId: true },
+          where: and(
+            eq(follows.followerId, viewerId),
+            eq(follows.targetType, 'USER'),
+            eq(follows.targetId, userId),
+          ),
+        })))
+    ) {
+      return { items: [], hasMore: false };
+    }
     const rows = await this.db.query.boards.findMany({
       where: and(
         eq(boards.ownerId, userId),
@@ -350,27 +436,53 @@ export class UsersService {
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
-    const { name, bio, avatarUrl, bannerUrl } = dto;
-    const [updated] = await this.db
-      .update(users)
-      .set({
-        name,
-        // An empty string means "clear the bio" — store NULL, not ''.
-        // `undefined` keeps Drizzle's skip-undefined behavior for partials.
-        bio: bio === undefined ? undefined : bio === '' ? null : bio,
-        avatarUrl,
-        bannerUrl,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userId))
-      .returning({
-        id: users.id,
-        email: users.email,
-        name: users.name,
-        avatarUrl: users.avatarUrl,
-        bannerUrl: users.bannerUrl,
-        bio: users.bio,
-      });
+    const { name, bio, avatarUrl, bannerUrl, privateProfile } = dto;
+    const updated = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(users)
+        .set({
+          name,
+          // An empty string means "clear the bio" — store NULL, not ''.
+          // `undefined` keeps Drizzle's skip-undefined behavior for partials.
+          bio: bio === undefined ? undefined : bio === '' ? null : bio,
+          avatarUrl,
+          bannerUrl,
+          privateProfile,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userId))
+        .returning({
+          id: users.id,
+          email: users.email,
+          name: users.name,
+          avatarUrl: users.avatarUrl,
+          bannerUrl: users.bannerUrl,
+          bio: users.bio,
+          privateProfile: users.privateProfile,
+        });
+      if (!row) throw new NotFoundException(MESSAGES.AUTH.USER_NOT_FOUND);
+      if (privateProfile === false) {
+        await tx
+          .delete(followRequests)
+          .where(
+            and(
+              eq(followRequests.targetId, userId),
+              eq(followRequests.status, 'PENDING'),
+            ),
+          );
+        await tx
+          .update(notifications)
+          .set({ read: true })
+          .where(
+            and(
+              eq(notifications.userId, userId),
+              eq(notifications.type, 'FOLLOW_REQUEST'),
+              eq(notifications.read, false),
+            ),
+          );
+      }
+      return row;
+    });
     return { user: updated };
   }
 }

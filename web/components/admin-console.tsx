@@ -36,6 +36,12 @@ import { ApiError, authFetch } from "@/lib/api";
 import { useMe } from "@/lib/queries";
 import { initials } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  ONBOARDING_INTEREST_LABELS,
+  ONBOARDING_PLAN_LABELS,
+  type OnboardingInterest,
+  type OnboardingPlan,
+} from "@travel-board/shared";
 
 type Overview = {
   accounts: number;
@@ -47,6 +53,9 @@ type Catalog = "boards" | "accounts" | "staff";
 type AccountRow = AccountControlsRecord & {
   name: string;
   bio: string | null;
+  onboardingPlan: string | null;
+  onboardingInterests: string[];
+  onboardingCompletedAt: string | null;
   createdAt: string;
 };
 type BoardRow = {
@@ -260,6 +269,23 @@ function Directory({
                         <p className="mt-1 break-all text-xs text-muted-foreground">
                           {row.id}
                         </p>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Onboarding plan: {row.onboardingPlan
+                            ? ONBOARDING_PLAN_LABELS[row.onboardingPlan as OnboardingPlan] ?? row.onboardingPlan
+                            : "Not selected"}
+                        </p>
+                        <p className="mt-1 whitespace-normal text-xs text-muted-foreground">
+                          Interests: {row.onboardingInterests.length
+                            ? row.onboardingInterests
+                                .map((interest) => ONBOARDING_INTEREST_LABELS[interest as OnboardingInterest] ?? interest)
+                                .join(", ")
+                            : "Not selected"}
+                        </p>
+                        {row.onboardingCompletedAt ? (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Onboarding completed {formatDate(row.onboardingCompletedAt)}
+                          </p>
+                        ) : null}
                         {(row.bootstrapAdmin ||
                           row.adminStaff ||
                           row.suspendedAt) && (

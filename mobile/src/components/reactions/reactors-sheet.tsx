@@ -1,9 +1,11 @@
 import { AppSheet } from '@/components/ui/app-sheet';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { useQuery } from '@tanstack/react-query';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
+import { LoadingSection } from '@/components/ui/loading-section';
+import { EmptySection } from '@/components/ui/empty-section';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -40,7 +42,9 @@ export function ReactorsSheet({
   return (
     <AppSheet visible={visible} title="Reactions" onClose={onClose}>
       {query.isPending ? (
-        <ActivityIndicator color={theme.textSecondary} style={styles.loader} />
+        <LoadingSection for="reactions" compact />
+      ) : query.isError ? (
+        <EmptySection icon="cloud-offline-outline" title="Couldn't load reactions" action="Try again" onAction={() => void query.refetch()} />
       ) : groups.length === 0 ? (
         <View style={styles.empty}>
           <Ionicons name="happy-outline" size={24} color={theme.textSecondary} />
@@ -81,7 +85,6 @@ export function ReactorsSheet({
 }
 
 const styles = StyleSheet.create({
-  loader: { paddingVertical: Spacing.four },
   empty: { alignItems: 'center', gap: Spacing.one, paddingVertical: Spacing.four },
   group: { gap: Spacing.one, marginBottom: Spacing.two },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },

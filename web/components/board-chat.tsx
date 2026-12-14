@@ -259,6 +259,7 @@ export function BoardChat({ board, onClose }: BoardChatProps) {
             <ChatMsgSent
               key={view.id}
               selectedChat={view}
+              currentUserId={currentUserId}
               sending={sending}
               onSendMessage={handleSend}
 

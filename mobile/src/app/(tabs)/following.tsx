@@ -2,7 +2,7 @@ import { LoadingSection } from '@/components/ui/loading-section';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BoardCard, type BoardCardModel } from '@/components/board-card';
@@ -100,7 +100,7 @@ export default function FollowingScreen() {
           }
           ListFooterComponent={
             query.isFetchingNextPage ? (
-              <ActivityIndicator style={styles.footer} color={theme.textSecondary} />
+              <LoadingSection for="following" compact style={styles.footer} />
             ) : null
           }
         />

@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { hapticFeedback } from '@/lib/haptics';
 import { UI_MESSAGES } from '@travel-board/shared';
 
 /**
@@ -85,7 +86,7 @@ function TabItem({
   onPress: () => void;
 }) {
   const theme = useTheme();
-  const color = focused ? theme.text : theme.textSecondary;
+  const color = focused || !destination.route ? theme.primaryDark : theme.textSecondary;
 
   const progress = useSharedValue(focused ? 1 : 0);
   useEffect(() => {
@@ -113,7 +114,7 @@ function TabItem({
       onPress={onPress}
       style={({ pressed }) => [styles.item, pressed && styles.pressed]}
     >
-      <Animated.View pointerEvents="none" style={[styles.selection, { backgroundColor: theme.backgroundElement }, selectionStyle]} />
+      <Animated.View pointerEvents="none" style={[styles.selection, { backgroundColor: theme.primaryContainer }, selectionStyle]} />
       <Animated.View style={iconStyle}>
         <Ionicons
           name={focused ? destination.icon.active : destination.icon.inactive}
@@ -144,6 +145,7 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
   const handlePress = (destination: Destination) => {
     // Create is an action, not a route.
     if (!destination.route) {
+      hapticFeedback('light');
       router.push('/board/create');
       return;
     }
@@ -155,6 +157,7 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
       canPreventDefault: true,
     });
     if (!event.defaultPrevented) {
+      if (activeName !== route.name) hapticFeedback('selection');
       navigation.navigate(route.name);
     }
   };

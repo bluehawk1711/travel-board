@@ -3,11 +3,10 @@ import { Ionicons } from '@/components/ui/brand-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -15,7 +14,11 @@ import {
 import { ImageEditSheet } from '@/components/image-edit-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { CalendarField } from '@/components/ui/calendar-field';
-import { Chip } from '@/components/ui/pill-button';
+import { ClockField } from '@/components/ui/clock-field';
+import { Chip, PillButton } from '@/components/ui/pill-button';
+import { AppSelect } from '@/components/ui/app-select';
+import { CoverCamera } from '@/components/board/cover-camera';
+import { hasCamera } from '@/components/panelui/camera';
 import { PlaceCoverSearch, TripMemberPicker } from '@/components/board/trip-pickers';
 import { GlassSurface } from '@/components/premium/glass';
 import { boardCoverPlaceholder } from '@/constants/board-cover';
@@ -25,7 +28,7 @@ import { api, ApiError } from '@/lib/api';
 import type { EditableImage } from '@/lib/image-edit';
 import { prepareImageForUpload } from '@/lib/image-upload';
 import { queryKeys } from '@/lib/query-keys';
-import { MAX_TRIP_DAYS, TRIP_CURRENCIES, tripDateCount, UI_MESSAGES, type TripCoverCredit } from '@travel-board/shared';
+import { EXPERIENCE_ACTIVITIES, EXPERIENCE_THEMES, EXPERIENCE_TYPES, MAX_TRIP_DAYS, TRIP_CURRENCIES, tripDateCount, validTripClocks, UI_MESSAGES, type ExperienceType, type TripCoverCredit } from '@travel-board/shared';
 import type { SearchUser } from '@/lib/types';
 
 export type BoardVisibility = 'PUBLIC' | 'PRIVATE';
@@ -37,10 +40,14 @@ export interface BoardFormValues {
   description?: string;
   visibility: BoardVisibility;
   boardType: BoardType;
+  experienceType: ExperienceType;
+  activityPreferences: string[];
   /** Admin-curated trip theme; null clears it. */
   categoryId?: string | null;
   startDate?: string | null;
   endDate?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
   coverImageUrl?: string;
   coverCredit?: TripCoverCredit | null;
   dayCount?: number;
@@ -100,6 +107,13 @@ export function BoardForm({
   onSubmit,
   saving = false,
   manageSettings = true,
+  lockExperience = false,
+  coverPlaceholder = boardCoverPlaceholder,
+  titlePlaceholder = 'Give your plan a name',
+  showCoverPreview = true,
+  planLocation,
+  initialMembers,
+  onDraftChange,
   error,
 }: {
   initialValues?: Partial<BoardFormValues>;
@@ -107,6 +121,14 @@ export function BoardForm({
   onSubmit: (values: BoardFormValues) => void | Promise<void>;
   saving?: boolean;
   manageSettings?: boolean;
+  /** Hide the plan-type picker when a staged create flow already asked. */
+  lockExperience?: boolean;
+  coverPlaceholder?: number;
+  titlePlaceholder?: string;
+  showCoverPreview?: boolean;
+  planLocation?: string;
+  initialMembers?: SearchUser[];
+  onDraftChange?: (values: BoardFormValues, members: SearchUser[]) => void;
   error?: string | null;
 }) {
   const theme = useTheme();
@@ -119,10 +141,14 @@ export function BoardForm({
   );
   const [startDate, setStartDate] = useState(initialValues?.startDate ?? '');
   const [endDate, setEndDate] = useState(initialValues?.endDate ?? '');
+  const [startTime, setStartTime] = useState(initialValues?.startTime ?? '');
+  const [endTime, setEndTime] = useState(initialValues?.endTime ?? '');
   const [visibility, setVisibility] = useState<BoardVisibility>(
     initialValues?.visibility ?? 'PUBLIC',
   );
   const boardType: BoardType = initialValues?.boardType ?? 'ITINERARY';
+  const [experienceType, setExperienceType] = useState<ExperienceType>(initialValues?.experienceType ?? 'TRIP');
+  const [activityPreferences, setActivityPreferences] = useState<string[]>(initialValues?.activityPreferences ?? []);
   const [categoryId, setCategoryId] = useState<string | null>(
     initialValues?.categoryId ?? null,
   );
@@ -135,14 +161,15 @@ export function BoardForm({
   const [coverCredit, setCoverCredit] = useState<TripCoverCredit | null>(initialValues?.coverCredit ?? null);
   const [selectingCover, setSelectingCover] = useState(false);
   const minimumDays = Math.max(1, initialValues?.dayCount ?? 0);
-  const [days, setDays] = useState(String(canArchive ? minimumDays : 7));
+  const [days, setDays] = useState(String(initialValues?.dayCount ?? (canArchive ? minimumDays : 7)));
   const [currency, setCurrency] = useState(initialValues?.currency ?? 'INR');
-  const [reminder, setReminder] = useState<number | null>(canArchive ? initialValues?.reminderDays ?? null : 3);
+  const [reminder, setReminder] = useState<number | null>(initialValues?.reminderDays === undefined ? canArchive ? null : 3 : initialValues.reminderDays);
   const [customReminder, setCustomReminder] = useState(reminder !== null && ![1, 3, 9].includes(reminder));
-  const [members, setMembers] = useState<SearchUser[]>([]);
+  const [members, setMembers] = useState<SearchUser[]>(initialMembers ?? []);
   const datedDays = tripDateCount(startDate, endDate);
   const dayCount = datedDays ?? Number(days);
   const invalidDays = boardType === 'ITINERARY' && (!Number.isInteger(dayCount) || dayCount > MAX_TRIP_DAYS || dayCount < 1);
+  const invalidClocks = !validTripClocks(startDate, endDate, startTime, endTime);
   const { data: categories } = useQuery({
     queryKey: queryKeys.boardCategories(),
     queryFn: ({ signal }) => api.getBoardCategories(signal),
@@ -151,6 +178,7 @@ export function BoardForm({
   const [localError, setLocalError] = useState<string | null>(null);
   /** Cover photo waiting for the in-app crop/rotate step (Phase 2.5). */
   const [editImage, setEditImage] = useState<EditableImage | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   // Cover upload runs through a React Query mutation.
   const coverMutation = useMutation({
@@ -210,39 +238,40 @@ export function BoardForm({
     [coverMutation],
   );
 
-  const submit = useCallback(() => {
-    if (invalidDays || selectingCover || uploadingCover) return;
-    if (!title.trim()) {
-      setLocalError(UI_MESSAGES.BOARDS.TITLE_REQUIRED);
-      return;
-    }
-    setLocalError(null);
-    void onSubmit({
-      title: title.trim(),
-      destination: destination.trim() || undefined,
-      description: description.trim() || undefined,
+  const values = useMemo<BoardFormValues>(() => ({
+      title,
+      destination: planLocation ?? destination,
+      description,
       visibility,
       boardType,
+      experienceType,
+      activityPreferences,
       categoryId,
       startDate: startDate || null,
       endDate: endDate || null,
+      startTime: startTime || null,
+      endTime: endTime || null,
       coverImageUrl: coverImageUrl ?? undefined,
       coverCredit,
       currency,
       reminderDays: reminder,
-      ...(boardType === 'ITINERARY' && dayCount <= MAX_TRIP_DAYS ? { dayCount } : {}),
+      ...(boardType === 'ITINERARY' && !invalidDays ? { dayCount } : {}),
       ...(!canArchive ? { memberIds: members.map((user) => user.id) } : {}),
       ...(canArchive ? { archived } : {}),
-    });
-  }, [
+    }), [
     title,
     destination,
     description,
     visibility,
     boardType,
+    experienceType,
+    activityPreferences,
     categoryId,
     startDate,
     endDate,
+    startTime,
+    endTime,
+    planLocation,
     coverImageUrl,
     coverCredit,
     currency,
@@ -250,12 +279,26 @@ export function BoardForm({
     dayCount,
     members,
     invalidDays,
-    selectingCover,
-    uploadingCover,
     canArchive,
     archived,
-    onSubmit,
   ]);
+
+  useEffect(() => { onDraftChange?.(values, members); }, [members, onDraftChange, values]);
+
+  const submit = () => {
+    if (invalidDays || invalidClocks || selectingCover || uploadingCover) return;
+    if (!title.trim()) {
+      setLocalError(UI_MESSAGES.BOARDS.TITLE_REQUIRED);
+      return;
+    }
+    setLocalError(null);
+    void onSubmit({
+      ...values,
+      title: values.title.trim(),
+      destination: values.destination?.trim() || (canArchive ? '' : undefined),
+      description: values.description?.trim() || (canArchive ? '' : undefined),
+    });
+  };
 
   const inputStyle = [
     styles.input,
@@ -270,53 +313,12 @@ export function BoardForm({
   return (
     <>
     <View style={styles.form}>
-      {/* Cover hero picker */}
-      <Pressable
-        onPress={() => void pickCover()}
-        style={({ pressed }) => [
-          styles.cover,
-          { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
-          pressed && styles.pressed,
-        ]}
-      >
-        <Image
-          source={coverImageUrl ? { uri: coverImageUrl } : boardCoverPlaceholder}
-          placeholder={boardCoverPlaceholder}
-          placeholderContentFit="cover"
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          transition={200}
-        />
-        <View style={[styles.coverScrim, { backgroundColor: theme.overlay }]} />
-        <View style={styles.coverCenter}>
-          <View style={[styles.coverIcon, { backgroundColor: theme.overlay }]}>
-            {uploadingCover ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <Ionicons
-                name={coverImageUrl ? 'image-outline' : 'camera-outline'}
-                size={20}
-                color="#fff"
-              />
-            )}
-          </View>
-          <ThemedText type="smallBold" style={{ color: '#fff' }}>
-            {uploadingCover
-              ? 'Uploading…'
-              : coverImageUrl
-                ? 'Change cover image'
-                : 'Add cover image'}
-          </ThemedText>
-        </View>
-      </Pressable>
-      <PlaceCoverSearch onPending={setSelectingCover} onSelect={(url, credit) => { setCoverImageUrl(url); setCoverCredit(credit); }} />
-
       {/* Title */}
       <View style={styles.field}>
         <FieldLabel>TITLE *</FieldLabel>
         <ThemedInput
           style={[...inputStyle, styles.titleInput]}
-          placeholder="e.g. Iceland Ring Road — Photo Spots"
+          placeholder={titlePlaceholder}
           placeholderTextColor={theme.textSecondary}
           value={title}
           onChangeText={setTitle}
@@ -324,7 +326,7 @@ export function BoardForm({
       </View>
 
       {/* Destination */}
-      <View style={styles.field}>
+      {planLocation === undefined ? <View style={styles.field}>
         <FieldLabel>DESTINATION</FieldLabel>
         <View
           style={[
@@ -341,7 +343,7 @@ export function BoardForm({
             onChangeText={setDestination}
           />
         </View>
-      </View>
+      </View> : null}
 
       {/* Description */}
       <View style={styles.field}>
@@ -357,15 +359,33 @@ export function BoardForm({
         />
       </View>
 
+      {!lockExperience && <View style={styles.field}>
+        <AppSelect label="Experience" value={experienceType}
+          options={EXPERIENCE_TYPES.map((type) => ({ value: type, label: EXPERIENCE_THEMES[type].label }))}
+          onChange={(type) => { setExperienceType(type); setActivityPreferences([]); }} />
+        <View style={styles.optionRow}>
+          {[...new Set([...EXPERIENCE_ACTIVITIES[experienceType], ...activityPreferences])].map((activity) => (
+            <Chip key={activity} label={activity} active={activityPreferences.includes(activity)} onPress={() => setActivityPreferences((current) => current.includes(activity) ? current.filter((item) => item !== activity) : current.length < 30 ? [...current, activity] : current)} />
+          ))}
+        </View>
+      </View>}
+
       <View style={styles.field}>
         <FieldLabel>TRIP DATES</FieldLabel>
         <View style={styles.dateRow}>
           <CalendarField label="Start date" value={startDate} onChange={(value) => {
             setStartDate(value);
+            if (!value) setStartTime('');
             if (value && endDate && endDate < value) setEndDate(value);
           }} />
-          <CalendarField label="End date" value={endDate} minimum={startDate} onChange={setEndDate} />
+          <CalendarField label="End date" value={endDate} minimum={startDate} onChange={(value) => {
+            setEndDate(value);
+            if (!value) setEndTime('');
+          }} />
         </View>
+        {startDate ? <ClockField label="Start time" value={startTime} onChange={setStartTime} /> : null}
+        {endDate ? <ClockField label="End time" value={endTime} onChange={setEndTime} /> : null}
+        {invalidClocks ? <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{UI_MESSAGES.BOARDS.INVALID_TRIP_CLOCKS}</ThemedText> : null}
       </View>
       <GlassSurface style={[styles.options, { borderColor: theme.borderSubtle }]}>
         {boardType === 'ITINERARY' ? (
@@ -376,66 +396,39 @@ export function BoardForm({
             {!invalidDays && dayCount < (initialValues?.dayCount ?? 0) && <ThemedText type="small" themeColor="textSecondary">Stops from removed days move to Unscheduled.</ThemedText>}
           </View>
         ) : null}
-        {manageSettings && <View style={styles.field}>
-          <FieldLabel>CURRENCY</FieldLabel>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.themeChips}>
-            {[...new Set([currency, ...TRIP_CURRENCIES])].map((code) => <Chip key={code} label={code} active={currency === code} onPress={() => setCurrency(code)} />)}
-          </ScrollView>
-        </View>}
+        {manageSettings && <AppSelect label="Currency" value={currency} onChange={setCurrency}
+          options={[...new Set([currency, ...TRIP_CURRENCIES])].map((value) => ({ value, label: value }))} />}
         <View style={styles.field}>
-          <FieldLabel>REMINDER</FieldLabel>
-          <View style={styles.optionRow}>
-            {([null, 1, 3, 9] as const).map((value) => <Chip key={String(value)} label={value === null ? 'None' : `${value} ${value === 1 ? 'day' : 'days'}`} active={!customReminder && reminder === value} onPress={() => { setCustomReminder(false); setReminder(value); }} />)}
-            <Chip label="Custom" active={customReminder} onPress={() => { setCustomReminder(true); setReminder(reminder ?? 0); }} />
-          </View>
+          <AppSelect label="Reminder" value={customReminder ? 'custom' : String(reminder ?? 'none')}
+            options={[{ value: 'none', label: 'None' }, { value: '1', label: '1 day before' }, { value: '3', label: '3 days before' }, { value: '9', label: '9 days before' }, { value: 'custom', label: 'Custom' }]}
+            onChange={(value) => { setCustomReminder(value === 'custom'); setReminder(value === 'custom' ? reminder ?? 0 : value === 'none' ? null : Number(value)); }} />
           {customReminder ? <ThemedInput accessibilityLabel="Days before trip" style={inputStyle} keyboardType="number-pad" value={String(reminder ?? 0)} maxLength={2} onChangeText={(value) => setReminder(Math.min(90, Number(value.replace(/\D/g, ''))))} /> : null}
         </View>
         {!canArchive ? <TripMemberPicker selected={members} onChange={setMembers} /> : null}
       </GlassSurface>
 
+      <View style={styles.field}>
+        <ThemedText type="smallBold">Cover photo</ThemedText>
+        <View style={styles.coverActions}>
+          {showCoverPreview && coverImageUrl ? <Image source={coverImageUrl} placeholder={coverPlaceholder}
+            contentFit="cover" style={styles.coverPreview} /> : null}
+          {uploadingCover ? <ActivityIndicator color={theme.primary} /> : null}
+          <PillButton compact variant="secondary" label="Choose photo" disabled={uploadingCover || selectingCover} onPress={() => void pickCover()} />
+          {hasCamera ? <PillButton compact variant="ghost" label="Take photo" disabled={uploadingCover || selectingCover} onPress={() => setCameraOpen(true)} /> : null}
+        </View>
+        <PlaceCoverSearch onPending={setSelectingCover} onSelect={(url, credit) => { setCoverImageUrl(url); setCoverCredit(credit); }} />
+      </View>
+
       {/* Trip theme — admin-curated taxonomy. */}
       {categories && categories.length > 0 ? (
-        <View style={styles.field}>
-          <FieldLabel>TRIP THEME</FieldLabel>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.themeChips}
-          >
-            <Chip
-              label="No theme"
-              active={categoryId === null}
-              onPress={() => setCategoryId(null)}
-            />
-            {categories.map((category) => (
-              <Chip
-                key={category.id}
-                label={category.name}
-                active={categoryId === category.id}
-                onPress={() => setCategoryId(category.id)}
-              />
-            ))}
-          </ScrollView>
-        </View>
+        <AppSelect label="Board category" value={categoryId ?? ''} onChange={(value) => setCategoryId(value || null)}
+          options={[{ value: '', label: 'No category' }, ...categories.map((category) => ({ value: category.id, label: category.name }))]} />
       ) : null}
 
       {/* Visibility */}
       {manageSettings && <View style={styles.field}>
-        <FieldLabel>VISIBILITY</FieldLabel>
-        <View style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>
-          <SegOption
-            active={visibility === 'PUBLIC'}
-            icon="globe-outline"
-            label="Public"
-            onPress={() => setVisibility('PUBLIC')}
-          />
-          <SegOption
-            active={visibility === 'PRIVATE'}
-            icon="lock-closed-outline"
-            label="Private"
-            onPress={() => setVisibility('PRIVATE')}
-          />
-        </View>
+        <AppSelect label="Visibility" value={visibility} onChange={setVisibility}
+          options={[{ value: 'PRIVATE', label: 'Private' }, { value: 'PUBLIC', label: 'Public' }]} />
         <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
           {visibility === 'PUBLIC'
             ? 'Anyone can discover and save this board.'
@@ -475,27 +468,13 @@ export function BoardForm({
         </ThemedText>
       ) : null}
 
-      <Pressable
+      <PillButton
+        label={submitLabel}
         onPress={submit}
-        disabled={saving || invalidDays || selectingCover || uploadingCover}
-        style={[
-          styles.primaryButton,
-          { backgroundColor: theme.primary },
-          !saving && Shadows.fab,
-          saving && styles.disabled,
-        ]}
-      >
-        {saving ? (
-          <ActivityIndicator color={theme.onPrimary} />
-        ) : (
-          <>
-            <Ionicons name="checkmark-circle-outline" size={17} color={theme.onPrimary} />
-            <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>
-              {submitLabel}
-            </ThemedText>
-          </>
-        )}
-      </Pressable>
+        disabled={saving || invalidDays || invalidClocks || selectingCover || uploadingCover}
+        loading={saving}
+        icon={<Ionicons name="arrow-forward" size={18} color={theme.onPrimary} />}
+      />
     </View>
     <ImageEditSheet
       visible={editImage != null}
@@ -503,36 +482,23 @@ export function BoardForm({
       onCancel={() => setEditImage(null)}
       onApply={(edited) => void uploadCover(edited)}
     />
+    {cameraOpen ? <CoverCamera onClose={() => setCameraOpen(false)} onCapture={(asset) => {
+      setCameraOpen(false);
+      setEditImage(asset);
+    }} /> : null}
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  coverActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  coverPreview: { width: 58, height: 40, borderRadius: 8 },
   options: { padding: Spacing.three, gap: Spacing.three, borderWidth: StyleSheet.hairlineWidth },
   optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   form: { gap: Spacing.four },
   field: { gap: Spacing.one + Spacing.half },
   fieldLabel: { letterSpacing: 0.6, fontSize: 10 },
 
-  cover: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coverScrim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.35 },
-  coverCenter: { alignItems: 'center', gap: Spacing.one + Spacing.half },
-  coverIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
 
   input: {
     borderWidth: 1,
@@ -572,17 +538,5 @@ const styles = StyleSheet.create({
   hint: { fontSize: 11, marginTop: -Spacing.one },
 
   dateRow: { flexDirection: 'row', gap: Spacing.two },
-  themeChips: { gap: Spacing.two, paddingRight: Spacing.two },
-  dateInput: { flex: 1 },
 
-  primaryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.one,
-    borderRadius: Radius.full,
-    paddingVertical: Spacing.three + Spacing.half,
-    marginTop: Spacing.one,
-  },
-  disabled: { opacity: 0.5 },
 });

@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-android-production:
@@ -46,6 +46,8 @@ jobs:
           pnpm check:native android
           pnpm test:pdf
           pnpm test:canvas
+          pnpm test:api
+          pnpm test:notifications
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -71,22 +73,21 @@ jobs:
         run: |
           set -euo pipefail
           KS=android/app/release.keystore
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 is empty - cannot produce a signed release AAB"
-            exit 1
-          fi
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$KS"
-          for VAR in STORE_PASS ALIAS KEY_PASS; do
+          for VAR in KEYSTORE_BASE64 STORE_PASS ALIAS KEY_PASS; do
             if [ -z "${!VAR}" ]; then
-              echo "::error::$VAR is empty - set the ANDROID_* secrets in the repo"
+              echo "::error::Missing signing input $VAR. Configure the matching ANDROID_* repository secret."
               exit 1
             fi
           done
-          if ! keytool -list -keystore "$KS" -storepass "$STORE_PASS" -alias "$ALIAS" >/dev/null 2>&1; then
-            echo "::error::Keystore credentials check failed - password or alias does not match"
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KS"
+          if ! keytool -certreq -keystore "$KS" -storepass:env STORE_PASS -keypass:env KEY_PASS -alias "$ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore credentials check failed. Verify the passwords and key alias."
             exit 1
           fi
-          echo "Signing credentials verified (alias: $ALIAS)"
+          digest=$(keytool -exportcert -keystore "$KS" -storepass:env STORE_PASS -alias "$ALIAS" | sha256sum | cut -d ' ' -f 1)
+          printf 'ANDROID_EXPECTED_SIGNER=%s\n' "$digest" >> "$GITHUB_ENV"
+          echo "Signing credentials verified"
           cat >> android/app/build.gradle <<'EOF'
 
           android {
@@ -109,25 +110,43 @@ jobs:
 
       - name: Build Android AAB
         working-directory: mobile/android
+        env:
+          ORG_GRADLE_PROJECT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew bundleRelease \
             -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" \
             -PANDROID_KEYSTORE_FILE="${{ github.workspace }}/mobile/android/app/release.keystore" \
-            -PANDROID_KEYSTORE_PASSWORD="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" \
-            -PANDROID_KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}" \
-            -PANDROID_KEY_PASSWORD="${{ secrets.ANDROID_KEY_PASSWORD }}" \
             --no-daemon --parallel --build-cache
+
+      - name: Verify AAB signature
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          bundles=(android/app/build/outputs/bundle/release/*.aab)
+          if [ "${#bundles[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one release AAB"
+            exit 1
+          fi
+          jarsigner -verify "${bundles[0]}" >/dev/null
+          digest=$(keytool -printcert -rfc -jarfile "${bundles[0]}" | openssl x509 -outform DER | sha256sum | cut -d ' ' -f 1)
+          if [ "$digest" != "$ANDROID_EXPECTED_SIGNER" ]; then
+            echo "::error::Release AAB was signed with a different key"
+            exit 1
+          fi
 
       - name: Remove decoded keystore
         if: always()
-        run: rm -f mobile/android/app/release.keystore
+        run: rm -f android/app/release.keystore
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
         with:
           name: travel-board-android-aab
           path: mobile/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
           retention-days: 30
 
       - name: Summary

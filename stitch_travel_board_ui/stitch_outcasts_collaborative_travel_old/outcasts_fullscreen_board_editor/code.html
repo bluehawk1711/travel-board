@@ -1,0 +1,331 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Outcasts — Fullscreen Board Editor</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'lime-accent': '#B7F633',
+        'on-lime-accent': '#131F00',
+        'forest-green': '#1A3A2C',
+        'on-forest-green': '#FFFFFF',
+        'success': '#1A6B42',
+        'on-success': '#FFFFFF',
+        'warning': '#9E6200',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#032418',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1A3A2C',
+        'light-on-primary-container': '#82A492',
+        'light-secondary': '#625E53',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E9E2D3',
+        'light-on-secondary-container': '#4A473C',
+        'light-tertiary': '#162300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#273A00',
+        'light-on-tertiary-container': '#7BAC00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF9F5',
+        'light-on-background': '#1B1C1A',
+        'light-surface': '#FAF9F5',
+        'light-surface-dim': '#DBDAD6',
+        'light-surface-bright': '#FAF9F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F4F0',
+        'light-surface-container': '#EFEEEA',
+        'light-surface-container-high': '#E9E8E4',
+        'light-surface-container-highest': '#E3E2DF',
+        'light-on-surface': '#1B1C1A',
+        'light-surface-variant': '#DDE4DE',
+        'light-on-surface-variant': '#414844',
+        'light-outline': '#727974',
+        'light-outline-variant': '#C1C8C2',
+        'light-inverse-surface': '#2F312E',
+        'light-inverse-on-surface': '#F2F1ED',
+        'light-inverse-primary': '#ABCFBB',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#ABCFBB',
+        'dark-on-primary': '#163628',
+        'dark-primary-container': '#1A3A2C',
+        'dark-on-primary-container': '#82A492',
+        'dark-secondary': '#CCC6B8',
+        'dark-on-secondary': '#333027',
+        'dark-secondary-container': '#4A473C',
+        'dark-on-secondary-container': '#BBB5A7',
+        'dark-tertiary': '#9CD902',
+        'dark-on-tertiary': '#243600',
+        'dark-tertiary-container': '#273A00',
+        'dark-on-tertiary-container': '#7BAC00',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#121412',
+        'dark-on-background': '#E3E2DF',
+        'dark-surface': '#121412',
+        'dark-surface-dim': '#121412',
+        'dark-surface-bright': '#383937',
+        'dark-surface-container-lowest': '#0D0F0D',
+        'dark-surface-container-low': '#1B1C1A',
+        'dark-surface-container': '#1F201E',
+        'dark-surface-container-high': '#292A28',
+        'dark-surface-container-highest': '#343533',
+        'dark-on-surface': '#E3E2DF',
+        'dark-surface-variant': '#414844',
+        'dark-on-surface-variant': '#C1C8C2',
+        'dark-outline': '#8B928D',
+        'dark-outline-variant': '#414844',
+        'dark-inverse-surface': '#E3E2DF',
+        'dark-inverse-on-surface': '#2F312E',
+        'dark-inverse-primary': '#456555',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Raleway"', 'sans-serif'],
+        'title': ['"Raleway"', 'sans-serif'],
+        'body': ['"Raleway"', 'sans-serif'],
+        'label': ['"Raleway"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.75px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.15px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '180ms',
+        'canvas-spring': '320ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'canvas-spring': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'canvas-spring': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;family=Raleway:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    .dot-grid {
+      background-image: radial-gradient(circle, rgba(27, 28, 26, 0.18) 1.25px, transparent 1.25px);
+      background-size: 22px 22px;
+    }
+  </style>
+</head>
+<body class="bg-light-surface-container-low text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface-container-low dot-grid relative flex flex-col justify-between overflow-hidden" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Compact Fullscreen Top Toolbar -->
+    <header class="sticky top-0 z-20 px-gutter-md pt-gutter-md">
+      <div class="bg-light-surface-container-lowest/95 border border-light-outline-variant rounded-full px-gutter-sm py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <button type="button" aria-label="Exit fullscreen" class="w-8 h-8 rounded-full bg-light-surface-container flex items-center justify-center text-light-on-surface shrink-0">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+          </button>
+          <div class="min-w-0">
+            <h1 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface truncate">Royal Rajasthan</h1>
+            <div class="flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Synced</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" aria-label="Undo" class="w-8 h-8 rounded-full hover:bg-light-surface-container flex items-center justify-center text-light-on-surface">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">undo</span>
+          </button>
+          <button type="button" aria-label="Redo" class="w-8 h-8 rounded-full hover:bg-light-surface-container flex items-center justify-center text-light-outline">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">redo</span>
+          </button>
+          <button type="button" aria-label="Auto-arrange" class="w-8 h-8 rounded-full bg-forest-green text-on-forest-green flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_awesome</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Fullscreen Spatial Canvas Area -->
+    <main class="relative flex-1 min-h-[520px] w-full">
+
+      <!-- Curved SVG Route Connectors -->
+      <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 390 520" fill="none" aria-hidden="true">
+        <path d="M 162 118 C 205 118, 208 164, 224 176" stroke="#1A3A2C" stroke-width="2.2" stroke-linecap="round"></path>
+        <polygon points="222,171 230,178 220,181" fill="#1A3A2C"></polygon>
+        <path d="M 228 260 C 185 282, 148 286, 134 310" stroke="#1A3A2C" stroke-width="2.2" stroke-linecap="round"></path>
+        <polygon points="129,306 130,316 139,311" fill="#1A3A2C"></polygon>
+        <path d="M 164 385 C 198 385, 206 410, 224 416" stroke="#727974" stroke-width="1.75" stroke-dasharray="5 4" stroke-linecap="round"></path>
+      </svg>
+
+      <!-- Route Travel Labels -->
+      <div class="absolute left-[156px] top-[128px] px-gutter-sm py-0.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">18m</span>
+      </div>
+      <div class="absolute left-[146px] top-[274px] px-gutter-sm py-0.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">8m walk</span>
+      </div>
+
+      <!-- Pin 01: Amber Fort -->
+      <article class="absolute left-gutter-lg top-12 w-[152px] bg-light-surface-container-lowest rounded-lg border border-success shadow-sm overflow-hidden">
+        <div class="relative h-20">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBv6hQE6Q9QO9rUwCwNfaCU9RMDNIHbz6dfNuzTZC1j5kdHkEm5KEhsAVRgmKSYfjaqIKbNWJ4Z6Q_TkY-fqgIZB_ZdJHatzaLm-sQFd3y7Poqq5DONvUk76ynHYUGYiOtYtNrUb3wcrmr13ICthSzSdSTOsN5FszZfJQ9UtdXBfW2C-oKZ4K8eP3Zg8LvqGLgJ6HzNLV6khy5uYYxHYFkbDBbYHe93vVH3Tj3pHA3669Rs4A" alt="Amber Fort" class="w-full h-full object-cover">
+          <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-forest-green text-on-forest-green font-mono text-mono-sm tabular-nums">01</span>
+        </div>
+        <div class="p-gutter-sm">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">Amber Fort</h2>
+          <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">08:30 · 2h 30m</p>
+        </div>
+      </article>
+
+      <!-- Pin 02: Hawa Mahal (Dragging / Active State) -->
+      <article class="absolute right-gutter-lg top-[130px] w-[156px] bg-light-surface-container-lowest rounded-lg ring-2 ring-lime-accent border border-forest-green shadow-xl -rotate-1 overflow-hidden">
+        <div class="relative h-20">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrD06QPhEjD4HqrZkXLyyptegeTZ_0u9xYSrRpnBATBV0GB4dYZIECmj1Eue1QhuTCuk3HQ6n-tRdgTEG5JN33DdJ_XJRLO8ZVBrLX_hzBP-_JT2i5TY3t55ut9Ct3ZhSTlJkfCgHIEqadZXtmj2tNxNo0sG99Mga0H32JY9pTRFAYsEvw4gGEA0HOoepx3joXC1nseTGUdnFPD-iH00aBKrSmIyUC54qaq26Pa4dOFul9a2" alt="Hawa Mahal" class="w-full h-full object-cover">
+          <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-lime-accent text-on-lime-accent font-mono text-mono-sm tabular-nums">02</span>
+          <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-forest-green text-on-forest-green font-label text-label-sm">Moving</span>
+        </div>
+        <div class="p-gutter-sm">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">Hawa Mahal</h2>
+          <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">14:30 · 1h 15m</p>
+        </div>
+      </article>
+
+      <!-- Pin 03: City Palace -->
+      <article class="absolute left-gutter-lg top-[308px] w-[152px] bg-light-surface-container-lowest rounded-lg border border-light-outline-variant shadow-sm overflow-hidden">
+        <div class="relative h-20">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDkBYLQq_8SA3RUgTCOyEBD0i0VXDYdzzIojUoJvOaQmWOblm0QdVnldWJRkJswZ0gyzSsheVcfy_csImmG1spu6AVT7swn_r0jYMKL9RBwCDYPUCkA8HAxi8Gp77aIgx4HpIH2v9sFk409oK9OzKRQDJeDNc-6iZWCsWZOkcT3GxIPKAZU_Hbfz5Hgj8zUGm0UL0pBxyeB3ce1U6tlCzfVRaXSCTius1Yr5nElffhv2bWFGWc" alt="City Palace" class="w-full h-full object-cover">
+          <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-forest-green text-on-forest-green font-mono text-mono-sm tabular-nums">03</span>
+        </div>
+        <div class="p-gutter-sm">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">City Palace</h2>
+          <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">16:00 · 1h 30m</p>
+        </div>
+      </article>
+
+      <!-- Pin 04: Jal Mahal -->
+      <article class="absolute right-gutter-lg top-[360px] w-[148px] bg-light-surface-container-lowest rounded-lg border border-light-outline-variant shadow-sm overflow-hidden">
+        <div class="relative h-16">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDy4FWXECCq2rvupxbMzcyj8pc0OvaTis-p6xZbt_ZXqLdwFe6-aQZohMFv9_XYf35-drlJoXYmDH6VgDyBzAG_fqTJaYySU7Jxn-0vNJBF1qO8SvjgxgPUPa6i0etyOEf7KZR0pR6Mesh8BJH0IqhDeH7f-Q9wlKH-i-RH7aj_B47-oOOSbHjXCZiCvvslxhm-OHwwVrfCmyL97T2lIvyfA6O5iI68uDoc4AxzDarKa6c" alt="Jal Mahal" class="w-full h-full object-cover">
+          <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-forest-green text-on-forest-green font-mono text-mono-sm tabular-nums">04</span>
+        </div>
+        <div class="p-gutter-sm">
+          <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface truncate">Jal Mahal</h2>
+          <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary tabular-nums">17:45 · 45m</p>
+        </div>
+      </article>
+
+      <!-- Floating Zoom & Add Controls -->
+      <div class="absolute bottom-gutter-md inset-x-gutter-md flex items-center justify-between">
+        <div class="inline-flex items-center gap-1 p-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+          <button type="button" aria-label="Zoom out" class="w-8 h-8 rounded-full hover:bg-light-surface-container flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">remove</span>
+          </button>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-1 tabular-nums">100%</span>
+          <button type="button" aria-label="Zoom in" class="w-8 h-8 rounded-full hover:bg-light-surface-container flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+          </button>
+          <button type="button" aria-label="Fit all destinations" class="w-8 h-8 rounded-full hover:bg-light-surface-container flex items-center justify-center border-l border-light-outline-variant pl-1">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">fit_screen</span>
+          </button>
+        </div>
+
+        <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-full bg-lime-accent text-on-lime-accent shadow-md">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">add_location_alt</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Add location</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Collapsible Place List Bottom Sheet -->
+    <section aria-label="Place drawer" class="bg-light-surface-container-lowest rounded-t-xl border-t border-light-outline-variant px-page-margin pt-gutter-sm pb-gutter-lg shadow-lg">
+      <div class="w-10 h-1 rounded-full bg-light-outline-variant mx-auto mb-gutter-md"></div>
+      <div class="flex items-center justify-between mb-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Day 1 Places</h2>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-2 py-0.5 rounded-full bg-light-surface-container text-light-secondary tabular-nums">4 stops</span>
+        </div>
+        <button type="button" class="text-forest-green inline-flex items-center gap-1">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Expand</span>
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">expand_less</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-gutter-sm overflow-x-auto pb-1">
+        <div class="shrink-0 flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant">
+          <span class="font-mono text-mono-sm text-forest-green">01</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Amber Fort</span>
+        </div>
+        <div class="shrink-0 flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-full bg-lime-accent/30 border border-forest-green">
+          <span class="font-mono text-mono-sm text-on-lime-accent">02</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">Hawa Mahal</span>
+        </div>
+        <div class="shrink-0 flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant">
+          <span class="font-mono text-mono-sm text-forest-green">03</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface">City Palace</span>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+
+</body></html>

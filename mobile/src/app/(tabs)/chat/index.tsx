@@ -23,11 +23,12 @@ import { ChatInvitations } from '@/components/chat/chat-invitations';
 import { NewChatModal } from '@/components/chat/new-chat-modal';
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
-import { Chip } from '@/components/ui/pill-button';
+import { AppSelect } from '@/components/ui/app-select';
 import { SearchField } from '@/components/ui/search-field';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useLiveConversations } from '@/hooks/use-live-conversations';
 import { useTheme } from '@/hooks/use-theme';
+import { hapticFeedback } from '@/lib/haptics';
 import { api } from '@/lib/api';
 import {
   conversationName,
@@ -116,23 +117,23 @@ export default function ChatListScreen() {
 
   return (
     <SafeAreaView
-      style={[styles.safe, { backgroundColor: theme.chatSurface }]}
+      style={[styles.safe, { backgroundColor: theme.chatBackground }]}
       edges={['top', 'left', 'right']}
     >
       <View style={styles.header}>
         <View style={styles.headerCopy}>
           <ThemedText style={styles.title}>Chats</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Good trips start with a conversation.
-          </ThemedText>
         </View>
         <IconButton
           icon="add"
           label="New chat"
-          onPress={() => setNewChatOpen(true)}
+          onPress={() => {
+            hapticFeedback('light');
+            setNewChatOpen(true);
+          }}
           size={46}
-          backgroundColor={theme.chatAccent}
-          color={theme.chatOnAccent}
+          backgroundColor={theme.primary}
+          color={theme.onPrimary}
         />
       </View>
 
@@ -145,21 +146,15 @@ export default function ChatListScreen() {
       </View>
 
       <View style={styles.filters}>
+        <View style={styles.filterSelect}>
+          <AppSelect label="Filter conversations" hideLabel value={filter} onChange={setFilter}
+            options={[
+              { value: 'all', label: 'All chats' },
+              { value: 'unread', label: unread > 0 ? `Unread (${unread})` : 'Unread' },
+              { value: 'groups', label: 'Groups' },
+            ]} />
+        </View>
         <ChatInvitations />
-        {(
-          [
-            { key: 'all', label: 'All' },
-            { key: 'unread', label: 'Unread', count: unread },
-            { key: 'groups', label: 'Groups' },
-          ] as const
-        ).map((item) => (
-          <Chip
-            key={item.key}
-            label={'count' in item && item.count > 0 ? `${item.label} ${item.count}` : item.label}
-            active={filter === item.key}
-            onPress={() => setFilter(item.key)}
-          />
-        ))}
       </View>
 
       <View style={styles.list}>
@@ -240,6 +235,7 @@ export default function ChatListScreen() {
                 accessibilityLabel={`${name}${count ? `, ${count} unread messages` : ''}`}
                 style={({ pressed }) => [
                   styles.row,
+                  { borderColor: theme.chatBorder, backgroundColor: count ? theme.primaryContainer : theme.chatSurface },
                   pressed && { backgroundColor: theme.chatMuted },
                 ]}
               >
@@ -251,12 +247,7 @@ export default function ChatListScreen() {
                   online={!isGroup && Boolean(other && presence[other.userId])}
                   size={56}
                 />
-                <View
-                  style={[
-                    styles.rowContent,
-                    { borderBottomColor: theme.chatBorder },
-                  ]}
-                >
+                <View style={styles.rowContent}>
                   <View style={styles.rowTop}>
                     <ThemedText numberOfLines={1} style={styles.name}>
                       {name}
@@ -405,6 +396,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 12,
   },
+  filterSelect: { flex: 1, minWidth: 135 },
   list: { flex: 1, minHeight: 0 },
   onlineSection: { paddingTop: 8, paddingBottom: 16 },
   sectionLabel: {
@@ -420,18 +412,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingLeft: 20,
-    paddingRight: 20,
-    minHeight: 88,
+    paddingHorizontal: 14,
+    marginHorizontal: 16,
+    marginVertical: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 20,
+    minHeight: 78,
   },
   rowContent: {
     flex: 1,
     minWidth: 0,
     gap: 6,
     justifyContent: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    minHeight: 88,
-    paddingVertical: 16,
+    minHeight: 78,
+    paddingVertical: 10,
   },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: {

@@ -46,6 +46,8 @@ function notificationSentence(item: NotificationItem): string {
       : null;
 
   switch (item.type) {
+    case 'FOLLOW_REQUEST':
+      return `${name} requested to follow you`;
     case 'NEW_FOLLOWER':
       return `${name} started following you`;
     case 'NEW_BOARD_FOLLOWER':
@@ -68,6 +70,8 @@ function notificationSentence(item: NotificationItem): string {
       return excerpt ?? 'You have a new message';
     case 'TRIP_REMINDER':
       return boardTitle ? `${boardTitle} is coming up` : 'Your trip is coming up';
+    case 'BOARD_ANNOUNCEMENT':
+      return `${name} posted a board announcement`;
     case 'MENTION':
     default:
       return `${name} mentioned you`;
@@ -77,6 +81,10 @@ function notificationSentence(item: NotificationItem): string {
 /** Deep-link target for a tapped notification. */
 function notificationRoute(item: NotificationItem): Href | null {
   switch (item.type) {
+    case 'FOLLOW_REQUEST':
+      return item.targetId
+        ? { pathname: '/user/[id]', params: { id: item.targetId, tab: 'requests' } }
+        : null;
     case 'NEW_FOLLOWER':
       return `/user/${item.actor.id}`;
     case 'NEW_CHAT_MESSAGE':
@@ -86,6 +94,7 @@ function notificationRoute(item: NotificationItem): Href | null {
     case 'NEW_LIKE':
     case 'NEW_SAVE':
     case 'TRIP_REMINDER':
+    case 'BOARD_ANNOUNCEMENT':
       return item.targetId ? `/board/${item.targetId}` : null;
     default:
       return null;

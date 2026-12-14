@@ -17,6 +17,7 @@ import * as schema from '../db/schema';
 import { passwordResetTokens, refreshTokens, users } from '../db/schema';
 import { MESSAGES } from '../common/messages';
 import { MailService } from '../common/mail/mail.service';
+import type { OnboardingProfileInput } from '../../../shared/index';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 
@@ -31,6 +32,7 @@ export interface AuthUser {
   avatarUrl: string | null;
   bannerUrl?: string | null;
   bio: string | null;
+  privateProfile: boolean;
 }
 
 export interface TokensResponse {
@@ -67,9 +69,18 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const hasOnboardingSubmission =
+      dto.onboardingPlan !== undefined || dto.onboardingInterests !== undefined;
     const [user] = await this.db
       .insert(users)
-      .values({ email: dto.email.toLowerCase(), name: dto.name, passwordHash })
+      .values({
+        email: dto.email.toLowerCase(),
+        name: dto.name,
+        passwordHash,
+        onboardingPlan: dto.onboardingPlan ?? null,
+        onboardingInterests: dto.onboardingInterests ?? [],
+        onboardingCompletedAt: hasOnboardingSubmission ? new Date() : null,
+      })
       .returning();
 
     const tokens = await this.issueTokens(user.id);
@@ -150,7 +161,10 @@ export class AuthService {
     }
   }
 
-  async findOrCreateGoogleUser(profile: GoogleProfile): Promise<AuthUser> {
+  async findOrCreateGoogleUser(
+    profile: GoogleProfile,
+    onboarding?: OnboardingProfileInput,
+  ): Promise<AuthUser> {
     const email = profile.email.toLowerCase();
     const existing = await this.db.query.users.findFirst({
       where: eq(users.email, email),
@@ -158,12 +172,18 @@ export class AuthService {
     if (existing) {
       return this.toAuthUser(existing);
     }
+    const hasOnboardingSubmission =
+      onboarding?.onboardingPlan !== undefined ||
+      onboarding?.onboardingInterests !== undefined;
     const [user] = await this.db
       .insert(users)
       .values({
         email,
         name: profile.name,
         avatarUrl: profile.avatarUrl,
+        onboardingPlan: onboarding?.onboardingPlan ?? null,
+        onboardingInterests: onboarding?.onboardingInterests ?? [],
+        onboardingCompletedAt: hasOnboardingSubmission ? new Date() : null,
         // no passwordHash — account can only sign in via Google
       })
       .returning();
@@ -174,7 +194,10 @@ export class AuthService {
    * Mobile Google sign-in: verify the app-supplied id_token against Google,
    * find-or-create the user, then issue the app's own JWT pair.
    */
-  async googleMobileSignIn(idToken: string): Promise<TokensResponse> {
+  async googleMobileSignIn(
+    idToken: string,
+    onboarding?: OnboardingProfileInput,
+  ): Promise<TokensResponse> {
     const clientId = this.configService.getOrThrow<string>('GOOGLE_CLIENT_ID');
     const ticket = await this.oauthClient
       .verifyIdToken({ idToken, audience: clientId })
@@ -191,11 +214,14 @@ export class AuthService {
       throw new UnauthorizedException(MESSAGES.AUTH.GOOGLE_ID_TOKEN_EXPIRED);
     }
 
-    const user = await this.findOrCreateGoogleUser({
-      email,
-      name: payload.name ?? email.split('@')[0],
-      avatarUrl: payload.picture ?? null,
-    });
+    const user = await this.findOrCreateGoogleUser(
+      {
+        email,
+        name: payload.name ?? email.split('@')[0],
+        avatarUrl: payload.picture ?? null,
+      },
+      onboarding,
+    );
     return this.issueTokens(user.id);
   }
 
@@ -388,6 +414,7 @@ export class AuthService {
     avatarUrl: string | null;
     bannerUrl?: string | null;
     bio: string | null;
+    privateProfile: boolean;
   }): AuthUser {
     return {
       id: user.id,
@@ -396,6 +423,7 @@ export class AuthService {
       avatarUrl: user.avatarUrl,
       bannerUrl: user.bannerUrl ?? null,
       bio: user.bio,
+      privateProfile: user.privateProfile,
     };
   }
 }

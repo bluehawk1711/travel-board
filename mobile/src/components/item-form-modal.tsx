@@ -730,7 +730,7 @@ export function ItemFormModal({
               {selectedPlace.formattedAddress ?? 'Address unavailable'}
             </ThemedText>
             {detailsQuery.isLoading ? (
-              <ActivityIndicator size="small" color={theme.textSecondary} />
+              <LoadingSection for="place" compact />
             ) : null}
             {details?.summary ? (
               <ThemedText type="small">{details.summary}</ThemedText>

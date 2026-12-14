@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut, MessagesSquare, Rss, Settings, User, X } from "lucide-react";
-import { Bell, Compass, LayoutGrid, MapPin, Search } from "@/components/ui/brand-icons";
+import { Bell, Bookmark, Compass, LayoutGrid, MapPin, Search } from "@/components/ui/brand-icons";
 import { logoutSession } from "@/lib/auth";
 import { queryKeys, useMe, useUnreadNotificationCount, useUserSearch } from "@/lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
@@ -273,6 +273,11 @@ export function SiteHeader() {
                 <DropdownMenuItem asChild>
                   <Link href={`/u/${me.id}`} className="flex items-center gap-2">
                     <User className="size-4" /> My profile
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/saved-places" className="flex items-center gap-2">
+                    <Bookmark className="size-4" /> Saved places
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>

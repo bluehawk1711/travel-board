@@ -2,9 +2,15 @@ import { ConfigService } from '@nestjs/config';
 import type { INestApplication } from '@nestjs/common';
 import type { Server } from 'node:http';
 import request from 'supertest';
+import { JwtService } from '@nestjs/jwt';
 import { CatalogClient } from '../src/places/catalog-client.service';
 import { CatalogController } from '../src/places/catalog.controller';
-import { createHttpTestApp } from './helpers/http-app';
+import { ProviderRouteController } from '../src/places/provider-route.controller';
+import {
+  createHttpTestApp,
+  TEST_JWT_SECRET,
+  TEST_USER,
+} from './helpers/http-app';
 
 describe('Places catalog proxy (HTTP)', () => {
   let app: INestApplication;
@@ -13,13 +19,14 @@ describe('Places catalog proxy (HTTP)', () => {
 
   beforeAll(async () => {
     app = await createHttpTestApp({
-      controllers: [CatalogController],
+      controllers: [CatalogController, ProviderRouteController],
       providers: [
         CatalogClient,
         {
           provide: ConfigService,
           useValue: new ConfigService({
             PLACES_API_URL: 'http://127.0.0.1:4001',
+            PLACES_API_INTERNAL_KEY: 'catalog-test-key',
             PLACES_API_TIMEOUT_MS: 500,
           }),
         },
@@ -79,5 +86,46 @@ describe('Places catalog proxy (HTTP)', () => {
       .get('/places/catalog/places/11111111-1111-4111-8111-111111111111/photos')
       .expect(404);
     expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires authentication and strips client provider selection on the routed endpoint', async () => {
+    await request(server)
+      .post('/places/catalog/provider/discover')
+      .send({
+        query: 'Jaipur',
+        sessionId: '9d6c795e-8b27-4cb7-9b73-3dfcc74d0302',
+      })
+      .expect(401);
+    expect(upstream).not.toHaveBeenCalled();
+
+    upstream.mockResolvedValueOnce(
+      Response.json({ provider: 'google', items: [] }),
+    );
+    const token = new JwtService({ secret: TEST_JWT_SECRET }).sign({
+      sub: TEST_USER.id,
+      email: TEST_USER.email,
+    });
+    const response = await request(server)
+      .post('/places/catalog/provider/discover')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        query: 'Jaipur',
+        sessionId: '9d6c795e-8b27-4cb7-9b73-3dfcc74d0302',
+        provider: 'google',
+      })
+      .expect(201, { provider: 'google', items: [] });
+
+    expect(response.headers['cache-control']).toBe('no-store');
+    const [url, options] = upstream.mock.calls[0];
+    expect(url).toBeInstanceOf(URL);
+    expect((url as URL).pathname).toBe('/internal/provider-route/discover');
+    expect(new Headers(options?.headers).get('x-outscout-user')).toBe(
+      TEST_USER.id,
+    );
+    const forwardedBody = typeof options?.body === 'string' ? options.body : '';
+    expect(JSON.parse(forwardedBody)).toEqual({
+      query: 'Jaipur',
+      sessionId: '9d6c795e-8b27-4cb7-9b73-3dfcc74d0302',
+    });
   });
 });

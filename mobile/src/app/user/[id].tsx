@@ -1,11 +1,10 @@
 import { LoadingSection } from '@/components/ui/loading-section';
-import { Image } from 'expo-image';
 import { Ionicons } from '@/components/ui/brand-icons';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
@@ -17,10 +16,14 @@ import { ThemedText } from '@/components/themed-text';
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
-import type { PublicProfile, SearchUser, UserBoardFeedItem } from '@/lib/types';
+import type { FollowRequestUser, PublicProfile, SearchUser, UserBoardFeedItem } from '@/lib/types';
 import { queryKeys } from '@/lib/query-keys';
 import { useToastStore } from '@/lib/toast-store';
+import { useAuthStore } from '@/lib/auth-store';
 import { UI_MESSAGES } from '@travel-board/shared';
+import { UserReportSheet } from '@/components/profile/user-report-sheet';
+import { ProfileMasthead } from '@/components/profile/profile-masthead';
+import { hapticFeedback } from '@/lib/haptics';
 
 function toCardModel(board: UserBoardFeedItem): BoardCardModel {
   return {
@@ -36,15 +39,26 @@ function toCardModel(board: UserBoardFeedItem): BoardCardModel {
   };
 }
 
-type Tab = 'boards' | 'followers' | 'following';
+type Tab = 'boards' | 'followers' | 'following' | 'requests';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'boards', label: 'Boards' },
   { key: 'followers', label: 'Followers' },
   { key: 'following', label: 'Following' },
+  { key: 'requests', label: 'Requests' },
 ];
 
-function UserRow({ user, onPress }: { user: SearchUser; onPress?: () => void }) {
+function UserRow({
+  user,
+  onPress,
+  onRemove,
+  removeDisabled = false,
+}: {
+  user: SearchUser;
+  onPress?: () => void;
+  onRemove?: () => void;
+  removeDisabled?: boolean;
+}) {
   const theme = useTheme();
   return (
     <Pressable
@@ -58,53 +72,76 @@ function UserRow({ user, onPress }: { user: SearchUser; onPress?: () => void }) 
       <View style={styles.userInfo}>
         <ThemedText type="smallBold">{user.name}</ThemedText>
       </View>
-      <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+      {onRemove ? (
+        <PillButton
+          label="Remove"
+          variant="secondary"
+          compact
+          disabled={removeDisabled}
+          onPress={onRemove}
+        />
+      ) : (
+        <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+      )}
     </Pressable>
   );
 }
 
 /** Premium profile header: tinted hero band, ringed avatar, stats, actions, tabs. */
-function ProfileHeader({ profile, cover, tab, onTab, onFollow, onChat }: {
-  profile: PublicProfile; cover?: string | null; tab: Tab; onTab: (t: Tab) => void; onFollow: () => void; onChat: () => void;
+function ProfileHeader({ profile, cover, tab, onTab, onFollow, onChat, onBlock, onUnblock, onReport, canModerate }: {
+  profile: PublicProfile; cover?: string | null; tab: Tab; onTab: (t: Tab) => void; onFollow: () => void; onChat: () => void; onBlock: () => void; onUnblock: () => void; onReport: () => void; canModerate: boolean;
 }) {
   const theme = useTheme();
+  const tabs = profile.isMe
+    ? TABS
+    : profile.canViewContent
+      ? TABS.filter((item) => item.key !== 'requests')
+      : TABS.filter((item) => item.key === 'boards');
+  const following = Boolean(profile.isFollowing);
+  const requested = profile.followRequestPending;
+  const followLabel = following
+    ? 'Following'
+    : requested
+      ? 'Requested'
+      : profile.isPrivateProfile
+        ? 'Request to follow'
+        : 'Follow';
   return (
     <View style={styles.headerWrap}>
-      <View style={[styles.heroBand, { backgroundColor: theme.primaryContainer }]}>
-        {cover ? <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-      </View>
-      <View style={styles.headerContent}>
-        <View style={styles.profileControls}>
-          <View style={[styles.ring, { backgroundColor: theme.background, borderColor: theme.background }]}>
-            <Avatar uri={profile.avatarUrl} name={profile.name} size={84} />
-          </View>
-          {!profile.isMe ? (
-            <View style={styles.actionsRow}>
-              <PillButton label={profile.isFollowing ? 'Following' : 'Follow'} variant={profile.isFollowing ? 'secondary' : 'primary'} onPress={onFollow} />
+      <ProfileMasthead
+        name={profile.name}
+        avatar={profile.avatarUrl}
+        cover={profile.canViewContent ? cover : null}
+        bio={profile.canViewContent ? profile.bio : null}
+        actions={!profile.isMe && profile.blockedByMe && canModerate ? (
+            <PillButton label={UI_MESSAGES.SOCIAL.UNBLOCK} variant="secondary" onPress={onUnblock} />
+          ) : !profile.isMe ? (
+            <>
+              <PillButton label={followLabel} variant={following || requested ? 'secondary' : 'primary'} onPress={onFollow} />
               <IconButton icon="chatbox-outline" label="Message" backgroundColor={theme.backgroundElement} onPress={onChat} />
-            </View>
-          ) : null}
-        </View>
-        <View style={styles.profileMeta}>
-          <ThemedText type="subtitle" style={styles.name} numberOfLines={2}>{profile.name}</ThemedText>
-          <View style={styles.statsRow}>
+              {canModerate ? <IconButton icon="flag-outline" label={UI_MESSAGES.SOCIAL.REPORT_USER} backgroundColor={theme.backgroundElement} onPress={onReport} /> : null}
+              {canModerate ? <IconButton icon="ban-outline" label={UI_MESSAGES.SOCIAL.BLOCK} backgroundColor={theme.backgroundElement} onPress={onBlock} /> : null}
+            </>
+          ) : undefined}
+      />
+          {profile.canViewContent ? <View style={styles.statsRow}>
             {([{ label: 'Following', value: profile.followingCount, tab: 'following' }, { label: 'Followers', value: profile.followerCount, tab: 'followers' }] as const).map((item) => (
               <Pressable accessibilityRole="button" key={item.label} onPress={() => onTab(item.tab)} style={styles.statCard}>
-                <ThemedText type="smallBold" style={styles.statValue}>{item.value}</ThemedText>
+                <ThemedText type="smallBold" style={styles.statValue}>{item.value ?? 0}</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">{item.label}</ThemedText>
               </Pressable>
             ))}
-          </View>
-        </View>
-        {profile.bio ? <ThemedText style={styles.bio}>{profile.bio}</ThemedText> : null}
+          </View> : null}
         <View style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>
-          {TABS.map((item) => (
-            <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: tab === item.key }} onPress={() => onTab(item.key)} style={[styles.segmentItem, tab === item.key && { backgroundColor: theme.surfaceCard }]}>
-              <ThemedText type="smallBold" themeColor={tab === item.key ? 'text' : 'textSecondary'}>{item.label}</ThemedText>
+          {tabs.map((item) => (
+            <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: tab === item.key }} onPress={() => {
+              if (tab !== item.key) hapticFeedback('selection');
+              onTab(item.key);
+            }} style={[styles.segmentItem, tab === item.key && { backgroundColor: theme.primaryContainer }]}>
+              <ThemedText type="smallBold" themeColor={tab === item.key ? 'primaryDark' : 'textSecondary'}>{item.label}</ThemedText>
             </Pressable>
           ))}
         </View>
-      </View>
     </View>
   );
 }
@@ -112,44 +149,107 @@ function ProfileHeader({ profile, cover, tab, onTab, onFollow, onChat }: {
 export default function UserProfileScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
+  const viewerId = useAuthStore((state) => state.user?.id);
+  const authStatus = useAuthStore((state) => state.status);
   const { id, tab: requestedTab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const [tab, setTab] = useState<Tab>(() =>
-    requestedTab === 'followers' || requestedTab === 'following'
+    requestedTab === 'followers' || requestedTab === 'following' || requestedTab === 'requests'
       ? requestedTab
       : 'boards',
   );
+  const [reportOpen, setReportOpen] = useState(false);
 
   const profileQuery = useQuery({
-    queryKey: queryKeys.profile(id),
+    queryKey: queryKeys.profile(id ?? '', viewerId),
     queryFn: () => api.getProfile(id ?? ''),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && authStatus !== 'loading',
   });
 
   const boardsQuery = useQuery({
-    queryKey: queryKeys.userBoards(id),
+    queryKey: queryKeys.userBoards(id ?? '', viewerId),
     queryFn: () => api.getUserBoards(id ?? '', 50, 0),
-    enabled: Boolean(id) && tab === 'boards',
+    enabled: Boolean(id) && Boolean(profileQuery.data?.canViewContent) && tab === 'boards',
   });
 
   const followersQuery = useQuery({
-    queryKey: queryKeys.followers(id),
+    queryKey: queryKeys.followers(id, viewerId),
     queryFn: () => api.getUserFollowers(id ?? ''),
-    enabled: Boolean(id) && tab === 'followers',
+    enabled: Boolean(id) && Boolean(profileQuery.data?.canViewContent) && tab === 'followers',
   });
 
   const followingQuery = useQuery({
-    queryKey: queryKeys.following(id),
+    queryKey: queryKeys.following(id, viewerId),
     queryFn: () => api.getUserFollowing(id ?? ''),
-    enabled: Boolean(id) && tab === 'following',
+    enabled: Boolean(id) && Boolean(profileQuery.data?.canViewContent) && tab === 'following',
+  });
+
+  const requestsQuery = useQuery({
+    queryKey: queryKeys.myFollowRequests(viewerId),
+    queryFn: api.getMyFollowRequests,
+    enabled: Boolean(profileQuery.data?.isMe) && tab === 'requests',
+  });
+
+  const requestMutation = useMutation({
+    mutationFn: ({ requesterId, accept }: { requesterId: string; accept: boolean }) =>
+      api.respondToFollowRequest(requesterId, accept),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.myFollowRequests(viewerId) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.profile(id ?? '', viewerId) });
+    },
+    onError: (error) => {
+      showToast(
+        error instanceof ApiError ? error.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
+        'error',
+      );
+    },
+  });
+
+  const removeFollowerMutation = useMutation({
+    mutationFn: api.removeFollower,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.followers(id, viewerId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.profile(id ?? '', viewerId) }),
+      ]);
+    },
+    onError: (error) => {
+      showToast(
+        error instanceof ApiError ? error.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
+        'error',
+      );
+    },
+  });
+
+  const blockMutation = useMutation({
+    mutationFn: (blocked: boolean) => blocked ? api.unblockUser(id ?? '') : api.blockUser(id ?? ''),
+    onSuccess: async (_result, blocked) => {
+      showToast(blocked ? UI_MESSAGES.SOCIAL.UNBLOCKED : UI_MESSAGES.SOCIAL.BLOCKED, 'success');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.profile(id ?? '', viewerId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.userBoards(id ?? '', viewerId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.followers(id, viewerId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.following(id, viewerId) }),
+        queryClient.invalidateQueries({ queryKey: ['conversations'] }),
+      ]);
+    },
+    onError: (error) => showToast(error instanceof ApiError ? error.message : UI_MESSAGES.COMMON.GENERIC_ERROR, 'error'),
   });
 
   const profile = profileQuery.data;
 
   const handleFollow = async () => {
     if (!profile) return;
+    if (!viewerId) {
+      router.push('/(auth)/sign-in');
+      return;
+    }
     try {
-      await api.toggleFollowUser(profile.id, profile.isFollowing ?? false);
+      await api.toggleFollowUser(
+        profile.id,
+        Boolean(profile.isFollowing || profile.followRequestPending),
+      );
       await profileQuery.refetch();
     } catch (error) {
       showToast(
@@ -172,6 +272,18 @@ export default function UserProfileScreen() {
     }
   };
 
+  const handleBlock = (blocked: boolean) => {
+    if (!profile) return;
+    if (blocked) {
+      blockMutation.mutate(true);
+      return;
+    }
+    Alert.alert(UI_MESSAGES.SOCIAL.BLOCK_TITLE, UI_MESSAGES.SOCIAL.BLOCK_DESCRIPTION, [
+      { text: UI_MESSAGES.COMMON.CANCEL, style: 'cancel' },
+      { text: UI_MESSAGES.SOCIAL.BLOCK, style: 'destructive', onPress: () => blockMutation.mutate(false) },
+    ]);
+  };
+
   const notFound = profileQuery.error instanceof ApiError && profileQuery.error.status === 404;
 
   // Shared header rendered once above whichever list is active.
@@ -183,6 +295,10 @@ export default function UserProfileScreen() {
       onTab={setTab}
       onFollow={() => void handleFollow()}
       onChat={() => void handleStartChat()}
+      onBlock={() => handleBlock(false)}
+      onUnblock={() => handleBlock(true)}
+      onReport={() => setReportOpen(true)}
+      canModerate={Boolean(viewerId)}
     />
   ) : null;
 
@@ -191,6 +307,7 @@ export default function UserProfileScreen() {
     tab === 'followers'
       ? (followersQuery.data?.items ?? [])
       : (followingQuery.data?.items ?? []);
+  const requests: FollowRequestUser[] = requestsQuery.data?.items ?? [];
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
@@ -213,12 +330,40 @@ export default function UserProfileScreen() {
           <ThemedText themeColor="textSecondary" style={styles.emptyText}>
             Check your connection, then try again.
           </ThemedText>
-          <Pressable onPress={() => void profileQuery.refetch()} style={[styles.followBtn, { backgroundColor: theme.primary }]}>
-            <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>Try again</ThemedText>
-          </Pressable>
+          <PillButton label="Try again" onPress={() => void profileQuery.refetch()} />
         </View>
       ) : profile ? (
-        tab === 'boards' ? (
+        tab === 'requests' && profile.isMe ? (
+          <FlashList
+            data={requests}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => (
+              <View style={[styles.requestRow, { borderColor: theme.borderSubtle, backgroundColor: theme.surfaceCard }]}>
+                <UserRow user={item} onPress={() => router.push(`/user/${item.id}`)} />
+                <PillButton label="Accept" variant="primary" disabled={requestMutation.isPending} onPress={() => requestMutation.mutate({ requesterId: item.id, accept: true })} />
+                <PillButton label="Decline" variant="secondary" disabled={requestMutation.isPending} onPress={() => requestMutation.mutate({ requesterId: item.id, accept: false })} />
+              </View>
+            )}
+            ListHeaderComponent={header}
+            ListEmptyComponent={requestsQuery.isError
+              ? <ThemedText themeColor="textSecondary" style={styles.emptyText}>Couldn&apos;t load requests. Try again shortly.</ThemedText>
+              : !requestsQuery.isLoading
+                ? <ThemedText themeColor="textSecondary" style={styles.emptyText}>No pending follow requests.</ThemedText>
+                : null}
+            contentContainerStyle={[styles.listContent, { paddingBottom: BottomTabInset + Spacing.four }]}
+          />
+        ) : !profile.canViewContent && !profile.isMe ? (
+          <FlashList
+            data={[]}
+            renderItem={() => null}
+            ListHeaderComponent={<View>{header}<View style={styles.center}>
+              <Ionicons name="lock-closed-outline" size={34} color={theme.textSecondary} />
+              <ThemedText type="smallBold">{profile.blockedByMe ? "You've blocked this account" : 'This profile is private'}</ThemedText>
+              <ThemedText themeColor="textSecondary" style={styles.emptyText}>Request to follow to see this traveller’s profile and public boards.</ThemedText>
+            </View></View>}
+            contentContainerStyle={[styles.listContent, { paddingBottom: BottomTabInset + Spacing.four }]}
+          />
+        ) : tab === 'boards' ? (
           <FlashList
             data={boardItems}
             keyExtractor={(item) => item.id}
@@ -240,7 +385,16 @@ export default function UserProfileScreen() {
           <FlashList
             data={people}
             keyExtractor={(item) => item.id}
-            renderItem={({ item }) => <UserRow user={item} onPress={() => router.push(`/user/${item.id}`)} />}
+            renderItem={({ item }) => (
+              <UserRow
+                user={item}
+                onPress={() => router.push(`/user/${item.id}`)}
+                onRemove={profile.isMe && tab === 'followers'
+                  ? () => removeFollowerMutation.mutate(item.id)
+                  : undefined}
+                removeDisabled={removeFollowerMutation.isPending}
+              />
+            )}
             numColumns={1}
             ListHeaderComponent={header}
             contentContainerStyle={[styles.listContent, { paddingBottom: BottomTabInset + Spacing.four }]}
@@ -254,6 +408,7 @@ export default function UserProfileScreen() {
           />
         )
       ) : null}
+      {reportOpen && profile ? <UserReportSheet userId={profile.id} onClose={() => setReportOpen(false)} /> : null}
     </SafeAreaView>
   );
 }
@@ -268,71 +423,16 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four, gap: Spacing.two },
   listContent: { paddingHorizontal: Spacing.three, gap: Spacing.three, paddingTop: 0 },
   emptyText: { textAlign: 'center', paddingVertical: Spacing.four },
+  requestRow: { borderWidth: 1, borderRadius: Radius.lg, padding: Spacing.two, marginHorizontal: Spacing.three, gap: Spacing.one, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
 
   // Header
-  headerWrap: { marginBottom: Spacing.three },
-  heroBand: {
-    height: 155,
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    marginHorizontal: -Spacing.three,
-    overflow: 'hidden',
-  },
-  heroSpacer: { flex: 1 },
-  headerContent: { marginTop: -40, gap: Spacing.two },
-  profileControls: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  profileMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  avatarRing: { padding: 4 },
-  ring: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
-    borderWidth: 3,
-    padding: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#fff',
-  },
-  nameBlock: { alignItems: 'center', gap: Spacing.half, marginTop: Spacing.one },
-  name: { flex: 1, fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
-  bio: { lineHeight: 21 },
-  youBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half,
-    borderRadius: Radius.full,
-    marginTop: Spacing.one,
-  },
+  headerWrap: { marginBottom: Spacing.three, gap: Spacing.three },
   statsRow: { flexDirection: 'row', gap: Spacing.three },
-  statCard: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
+  statCard: { alignItems: 'flex-start', justifyContent: 'center', minHeight: 48 },
   statValue: { fontSize: 16, fontWeight: '800' },
-  statLabel: { fontSize: 11 },
-  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  followBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.one,
-    borderRadius: Radius.full,
-    paddingVertical: Spacing.two + Spacing.half,
-  },
-  chatBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.one,
-    borderRadius: Radius.full,
-    paddingVertical: Spacing.two + Spacing.half,
-    borderWidth: 1,
-  },
   pressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
   segment: {
     flexDirection: 'row',
-    marginTop: Spacing.three,
     padding: Spacing.half,
     borderRadius: Radius.full,
     gap: Spacing.one,

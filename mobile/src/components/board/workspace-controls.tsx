@@ -3,7 +3,8 @@ import { Linking, StyleSheet, View, type TextInputProps } from 'react-native';
 import type { TripCoverCredit } from '@travel-board/shared';
 import { AppSheet } from '@/components/ui/app-sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Chip, PillButton } from '@/components/ui/pill-button';
+import { PillButton } from '@/components/ui/pill-button';
+import { AppSelect } from '@/components/ui/app-select';
 import { ThemedInput } from '@/components/ui/themed-input';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -22,12 +23,7 @@ export function TripChoices<T extends string>({ label, value, options, onChange,
   label: string; value: T; options: { value: T; label: string }[];
   onChange: (value: T) => void; disabled?: boolean;
 }) {
-  return <View style={tripStyles.field}>
-    <ThemedText type="smallBold">{label}</ThemedText>
-    <View style={tripStyles.wrap}>
-      {options.map((option) => <Chip key={option.value} label={option.label} active={value === option.value} onPress={() => onChange(option.value)} disabled={disabled} />)}
-    </View>
-  </View>;
+  return <AppSelect label={label} value={value} options={options} onChange={onChange} disabled={disabled} />;
 }
 
 export function TripPanel({ children }: { children: ReactNode }) {

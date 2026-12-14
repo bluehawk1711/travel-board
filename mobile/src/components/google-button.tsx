@@ -13,7 +13,7 @@ import { api, ApiError } from '@/lib/api';
 import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
 import { queryClient } from '@/lib/query-client';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -36,7 +36,15 @@ const GOOGLE_WEB_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ||
   `demo-web-client-id${DEMO_CLIENT_SUFFIX}`;
 
-export function GoogleButton({ style }: { style?: object } = {}) {
+export function GoogleButton({
+  style,
+  onboardingProfile,
+  onAccountCreated,
+}: {
+  style?: object;
+  onboardingProfile?: OnboardingProfileInput;
+  onAccountCreated?: () => Promise<void>;
+} = {}) {
   const theme = useTheme();
   const router = useRouter();
   const setSession = useAuthStore((state) => state.setSession);
@@ -53,10 +61,11 @@ export function GoogleButton({ style }: { style?: object } = {}) {
 
     let active = true;
     void api
-      .googleMobile(idToken)
+      .googleMobile(idToken, onboardingProfile)
       .then(async (tokens) => {
         if (!active) return;
         await setSession(tokens);
+        await onAccountCreated?.();
         queryClient.clear();
         router.replace('/(tabs)');
       })
@@ -70,7 +79,7 @@ export function GoogleButton({ style }: { style?: object } = {}) {
     return () => {
       active = false;
     };
-  }, [response, router, setSession]);
+  }, [response, router, setSession, onboardingProfile, onAccountCreated]);
 
   return (
     <>

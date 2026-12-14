@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { AppSelect } from '@/components/ui/app-select';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { Ionicons } from '@/components/ui/brand-icons';
-import { Chip, PillButton } from '@/components/ui/pill-button';
+import { PillButton } from '@/components/ui/pill-button';
 import { ThemedInput } from '@/components/ui/themed-input';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -98,10 +99,10 @@ function NearbyPlaces({ boardId, day, onOpenPlace }: { boardId: string; day: Boa
   return (
     <View style={styles.nearby}>
       <ThemedInput style={[styles.search, { backgroundColor: theme.backgroundElement }]} accessibilityLabel="Find a place along the drive" placeholder="Name, city or type" value={search} maxLength={120} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={searchRoute} />
-      <View style={styles.row}>
-        {DRIVE_RADII.map((km) => <Chip key={km} label={`${km} km`} active={radius === km} onPress={() => setRadius(km)} />)}
-        <PillButton compact label="Search" disabled={query.isFetching} onPress={searchRoute} />
-      </View>
+      <AppSelect label="Search radius" value={String(radius)}
+        options={DRIVE_RADII.map((km) => ({ value: String(km), label: `${km} km` }))}
+        onChange={(value) => setRadius(Number(value))} />
+      <PillButton compact label="Search" disabled={query.isFetching} onPress={searchRoute} />
       {query.isFetching ? <LoadingSection for="places" /> : null}
       {query.isError ? <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{query.error.message}</ThemedText> : null}
       {query.isSuccess && !items.length ? <ThemedText type="small" themeColor="textSecondary">No additional places match in the catalog.</ThemedText> : null}

@@ -1,9 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
+import { useRouter, type Href } from 'expo-router';
 
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
+import {
+  androidPushChannelOptions,
+  PUSH_NOTIFICATION_CHANNEL_ID,
+} from '@/lib/push-notification-config';
+import { pushNotificationRoute } from '@/lib/push-notification-routing';
 
 /**
  * Registers this device's Expo push token with the API once the user is
@@ -16,8 +22,64 @@ import { useAuthStore } from '@/lib/auth-store';
  * auth flow.
  */
 export function usePushRegistration(): void {
+  const router = useRouter();
   const status = useAuthStore((state) => state.status);
   const registeredTokenRef = useRef<string | null>(null);
+  const handledResponsesRef = useRef(new Set<string>());
+  const pendingRouteRef = useRef<Href | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let subscription: { remove: () => void } | undefined;
+
+    const openResponse = (response: {
+      actionIdentifier: string;
+      notification: {
+        request: {
+          identifier: string;
+          content: { data?: unknown };
+        };
+      };
+    }) => {
+      const responseKey = `${response.notification.request.identifier}:${response.actionIdentifier}`;
+      if (handledResponsesRef.current.has(responseKey)) return;
+      handledResponsesRef.current.add(responseKey);
+
+      const route = pushNotificationRoute(
+        response.notification.request.content.data,
+      );
+      if (status === 'authenticated') router.push(route);
+      else pendingRouteRef.current = route;
+    };
+
+    void import('expo-notifications')
+      .then(async (Notifications) => {
+        if (cancelled) return;
+        subscription = Notifications.addNotificationResponseReceivedListener(
+          openResponse,
+        );
+        const lastResponse =
+          await Notifications.getLastNotificationResponseAsync();
+        if (cancelled || !lastResponse) return;
+        openResponse(lastResponse);
+        await Notifications.clearLastNotificationResponseAsync();
+      })
+      .catch(() => {
+        // Notification taps are an enhancement; routing failures must not block startup.
+      });
+
+    return () => {
+      cancelled = true;
+      subscription?.remove();
+    };
+  }, [router, status]);
+
+  useEffect(() => {
+    if (status !== 'authenticated' || !pendingRouteRef.current) return;
+    const route = pendingRouteRef.current;
+    pendingRouteRef.current = null;
+    router.push(route);
+  }, [router, status]);
 
   useEffect(() => {
     if (status !== 'authenticated' || Platform.OS === 'web') {
@@ -29,17 +91,29 @@ export function usePushRegistration(): void {
     const register = async () => {
       try {
         const Notifications = await import('expo-notifications');
-        const existing = await Notifications.getExpoPushTokenAsync().catch(
-          () => null,
-        );
-        // getExpoPushTokenAsync throws when permission hasn't been asked yet.
-        // Request it only if we don't already have a cached token.
-        if (!existing) {
-          const { status: permission } =
-            await Notifications.requestPermissionsAsync();
-          if (permission !== 'granted' || cancelled) {
-            return;
-          }
+        Notifications.setNotificationHandler({
+          handleNotification: async () => ({
+            shouldShowBanner: true,
+            shouldShowList: true,
+            shouldPlaySound: true,
+            shouldSetBadge: false,
+          }),
+        });
+
+        if (Platform.OS === 'android') {
+          await Notifications.setNotificationChannelAsync(
+            PUSH_NOTIFICATION_CHANNEL_ID,
+            androidPushChannelOptions(Notifications.AndroidImportance.DEFAULT),
+          );
+        }
+
+        let { status: permission } = await Notifications.getPermissionsAsync();
+        if (permission !== 'granted') {
+          ({ status: permission } =
+            await Notifications.requestPermissionsAsync());
+        }
+        if (permission !== 'granted' || cancelled) {
+          return;
         }
 
         const projectId =

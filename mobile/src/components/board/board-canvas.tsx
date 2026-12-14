@@ -1,7 +1,7 @@
 import { Ionicons } from '@/components/ui/brand-icons';
 import { Image } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Haptics from 'expo-haptics';
+import { hapticFeedback } from '../../lib/haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
@@ -202,6 +202,7 @@ function CanvasNode({
       startX.value = baseX.value;
       startY.value = baseY.value;
       active.value = 1;
+      runOnJS(hapticFeedback)('pickup');
       runOnJS(onSelect)(item);
     })
     .onUpdate((event) => {
@@ -870,7 +871,7 @@ export function BoardCanvas({
     if (await saveTravelLayout(after, before)) {
       setUndoStack((stack) => [...stack.slice(-19), { kind: 'nodes', before, after }]);
       setRedoStack([]);
-      void Haptics.selectionAsync().catch(() => {});
+      hapticFeedback('light');
     }
   }
 
@@ -1349,7 +1350,8 @@ export function BoardCanvas({
           label="Undo"
           onPress={undo}
           disabled={undoStack.length === 0 || !canEdit || saving}
-        />        <ToolButton
+        />
+        <ToolButton
           icon="arrow-redo-outline"
           label="Redo"
           onPress={redo}

@@ -1,4 +1,6 @@
 import { relations, sql } from 'drizzle-orm';
+import { DEFAULT_NOTIFICATION_PREFERENCES } from '../../../shared/index';
+import type { NotificationPreferences } from '../../../shared/index';
 import type { ExpenseShare, TripBudget } from '../../../shared/trip-budget';
 import type {
   ItineraryPlan,
@@ -12,6 +14,7 @@ import {
   check,
   date,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -49,6 +52,15 @@ export const boardItemTypeEnum = pgEnum('board_item_type', [
 /** Boards are either day-based itineraries or freeform collections. */
 export const boardTypeEnum = pgEnum('board_type', ['ITINERARY', 'FREEFORM']);
 
+export const experienceTypeEnum = pgEnum('experience_type', [
+  'TRIP',
+  'HANGOUT',
+  'DATE',
+  'HIKING',
+  'NIGHT_OUT',
+  'CUSTOM',
+]);
+
 export const boardVisibilityEnum = pgEnum('board_visibility', [
   'PUBLIC',
   'PRIVATE',
@@ -73,6 +85,11 @@ export const boardReportStatusEnum = pgEnum('board_report_status', [
   'DISMISSED',
 ]);
 
+export const reportTargetTypeEnum = pgEnum('report_target_type', [
+  'BOARD',
+  'USER',
+]);
+
 /** Follows are polymorphic: a user can follow a user or a board. */
 export const followTargetTypeEnum = pgEnum('follow_target_type', [
   'USER',
@@ -85,6 +102,25 @@ export const conversationTypeEnum = pgEnum('conversation_type', [
   'GROUP',
   'BOARD',
 ]);
+
+/**
+ * Catalog snapshot kept with a saved place so the collection renders without
+ * a live catalog request (and survives a place leaving the catalog). Provider
+ * -gated transient results are never persisted here.
+ */
+export interface SavedPlaceSnapshot {
+  name: string;
+  slug: string;
+  latitude: number;
+  longitude: number;
+  shortDescription: string | null;
+  formattedAddress: string | null;
+  primaryImageUrl: string | null;
+  city: { name: string; slug: string };
+  region: { name: string; slug: string };
+  country: { name: string; slug: string; isoCode: string };
+  category: { name: string; slug: string };
+}
 
 // ─────────────────────────────────────────────────────────────
 // users
@@ -101,6 +137,15 @@ export const users = pgTable(
     avatarUrl: text('avatar_url'),
     bannerUrl: text('banner_url'),
     bio: text('bio'),
+    privateProfile: boolean('private_profile').notNull().default(true),
+    onboardingPlan: text('onboarding_plan'),
+    onboardingInterests: text('onboarding_interests')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    onboardingCompletedAt: timestamp('onboarding_completed_at', {
+      withTimezone: true,
+    }),
     adminStaff: boolean('admin_staff').notNull().default(false),
     suspendedAt: timestamp('suspended_at', { withTimezone: true }),
     sessionVersion: integer('session_version').notNull().default(0),
@@ -208,7 +253,14 @@ export const boards = pgTable(
     }>(),
     /** Free-form destination label, e.g. "Tokyo, Japan". */
     destination: text('destination'),
-    boardType: boardTypeEnum('board_type').notNull().default('FREEFORM'),
+    boardType: boardTypeEnum('board_type').notNull().default('ITINERARY'),
+    experienceType: experienceTypeEnum('experience_type')
+      .notNull()
+      .default('TRIP'),
+    activityPreferences: jsonb('activity_preferences')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     /** Admin-curated taxonomy term (trip theme / board category). */
     categoryId: uuid('category_id').references(() => boardCategories.id, {
       onDelete: 'set null',
@@ -216,6 +268,8 @@ export const boards = pgTable(
     visibility: boardVisibilityEnum('visibility').notNull().default('PUBLIC'),
     startDate: date('start_date'),
     endDate: date('end_date'),
+    startTime: text('start_time'),
+    endTime: text('end_time'),
     currency: text('currency').notNull().default('INR'),
     reminderDays: integer('reminder_days'),
     reminderSentFor: date('reminder_sent_for'),
@@ -273,6 +327,259 @@ export const boardMembers = pgTable(
     index('board_members_user_id_idx').on(table.userId),
   ],
 );
+
+/** Personal board delivery preferences, removed with the membership. */
+export const boardNotificationSettings = pgTable(
+  'board_notification_settings',
+  {
+    boardId: uuid('board_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    muted: boolean('muted').notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.boardId, table.userId] }),
+    foreignKey({
+      columns: [table.boardId, table.userId],
+      foreignColumns: [boardMembers.boardId, boardMembers.userId],
+    }).onDelete('cascade'),
+  ],
+);
+
+export const boardNotificationSettingsRelations = relations(
+  boardNotificationSettings,
+  ({ one }) => ({
+    member: one(boardMembers, {
+      fields: [
+        boardNotificationSettings.boardId,
+        boardNotificationSettings.userId,
+      ],
+      references: [boardMembers.boardId, boardMembers.userId],
+    }),
+  }),
+);
+export type BoardNotificationSettingsRow =
+  typeof boardNotificationSettings.$inferSelect;
+export type NewBoardNotificationSettings =
+  typeof boardNotificationSettings.$inferInsert;
+
+/** Explicit per-member capability overrides; absent rows inherit role defaults. */
+export const boardMemberPermissionOverrides = pgTable(
+  'board_member_permission_overrides',
+  {
+    boardId: uuid('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    permission: text('permission').notNull(),
+    allowed: boolean('allowed').notNull(),
+    updatedBy: uuid('updated_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.boardId, table.userId, table.permission] }),
+    check(
+      'board_member_permission_overrides_permission_check',
+      sql`${table.permission} IN ('EDIT_BOARD_CONTENT')`,
+    ),
+    foreignKey({
+      columns: [table.boardId, table.userId],
+      foreignColumns: [boardMembers.boardId, boardMembers.userId],
+      name: 'board_member_permission_overrides_member_fk',
+    }).onDelete('cascade'),
+    index('board_member_permission_overrides_updated_by_idx').on(
+      table.updatedBy,
+    ),
+  ],
+);
+
+/** Shared or personal board task groups; private groups are visible to their creator only. */
+export const boardChecklistGroups = pgTable(
+  'board_checklist_groups',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    boardId: uuid('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    visibility: text('visibility').notNull().default('SHARED'),
+    position: integer('position').notNull().default(0),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      'board_checklist_groups_visibility_check',
+      sql`${table.visibility} IN ('SHARED', 'PRIVATE')`,
+    ),
+    index('board_checklist_groups_board_position_idx').on(
+      table.boardId,
+      table.position,
+    ),
+    index('board_checklist_groups_creator_idx').on(
+      table.boardId,
+      table.createdBy,
+    ),
+  ],
+);
+
+/** Durable tasks for a board checklist; tasks are independent of canvas blocks. */
+export const boardChecklistTasks = pgTable(
+  'board_checklist_tasks',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => boardChecklistGroups.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description'),
+    assignedTo: uuid('assigned_to').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    dueAt: timestamp('due_at', { withTimezone: true }),
+    priority: text('priority').notNull().default('NORMAL'),
+    completed: boolean('completed').notNull().default(false),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    completedBy: uuid('completed_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    position: integer('position').notNull().default(0),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      'board_checklist_tasks_priority_check',
+      sql`${table.priority} IN ('LOW', 'NORMAL', 'HIGH')`,
+    ),
+    index('board_checklist_tasks_group_position_idx').on(
+      table.groupId,
+      table.position,
+    ),
+    index('board_checklist_tasks_assigned_due_idx').on(
+      table.assignedTo,
+      table.dueAt,
+    ),
+  ],
+);
+
+/** Important board updates with a single pinned announcement per board. */
+export const boardAnnouncements = pgTable(
+  'board_announcements',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    boardId: uuid('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    content: text('content').notNull(),
+    pinned: boolean('pinned').notNull().default(false),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('board_announcements_board_created_idx').on(
+      table.boardId,
+      table.createdAt,
+    ),
+    uniqueIndex('board_announcements_single_pin_idx')
+      .on(table.boardId)
+      .where(sql`${table.pinned}`),
+  ],
+);
+
+/** Per-member read receipts for announcements; receipts are not broadcast. */
+export const boardAnnouncementReads = pgTable(
+  'board_announcement_reads',
+  {
+    announcementId: uuid('announcement_id')
+      .notNull()
+      .references(() => boardAnnouncements.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.announcementId, table.userId] }),
+    index('board_announcement_reads_user_idx').on(table.userId, table.readAt),
+  ],
+);
+
+export type BoardAnnouncement = typeof boardAnnouncements.$inferSelect;
+export type NewBoardAnnouncement = typeof boardAnnouncements.$inferInsert;
+export type BoardAnnouncementRead = typeof boardAnnouncementReads.$inferSelect;
+
+/** Board notes are member-readable when shared and creator-only when private. */
+export const boardNotes = pgTable(
+  'board_notes',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    boardId: uuid('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    content: text('content').notNull(),
+    visibility: text('visibility').notNull().default('SHARED'),
+    relatedItemId: uuid('related_item_id').references(() => boardItems.id, {
+      onDelete: 'set null',
+    }),
+    sectionId: uuid('section_id').references(() => boardSections.id, {
+      onDelete: 'set null',
+    }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      'board_notes_visibility_check',
+      sql`${table.visibility} IN ('SHARED', 'PRIVATE')`,
+    ),
+    index('board_notes_board_updated_idx').on(table.boardId, table.updatedAt),
+    index('board_notes_creator_idx').on(table.boardId, table.createdBy),
+    index('board_notes_related_item_idx').on(table.relatedItemId),
+    index('board_notes_section_idx').on(table.sectionId),
+  ],
+);
+
+export type BoardNote = typeof boardNotes.$inferSelect;
+export type NewBoardNote = typeof boardNotes.$inferInsert;
 
 export const boardInviteRoleEnum = pgEnum('board_invite_role', [
   'EDITOR',
@@ -526,6 +833,33 @@ export const boardSaves = pgTable(
   ],
 );
 
+/**
+ * A user's private collection of catalog places. Separate from board saves:
+ * this is a bookmark list, not a board copied into the workspace. The
+ * catalog snapshot is stored so the list keeps rendering if a place is later
+ * unpublished; only the owning user can read or change the rows.
+ */
+export const savedPlaces = pgTable(
+  'saved_places',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    placeId: uuid('place_id').notNull(),
+    snapshot: jsonb('snapshot').$type<SavedPlaceSnapshot>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.placeId] }),
+    index('saved_places_user_created_idx').on(table.userId, table.createdAt),
+  ],
+);
+
+export type SavedPlace = typeof savedPlaces.$inferSelect;
+export type NewSavedPlace = typeof savedPlaces.$inferInsert;
+
 // ─────────────────────────────────────────────────────────────
 // refresh_tokens  (JWT refresh tokens for the auth module)
 // ─────────────────────────────────────────────────────────────
@@ -731,6 +1065,42 @@ export const follows = pgTable(
   ],
 );
 
+export const followRequests = pgTable(
+  'follow_requests',
+  {
+    requesterId: uuid('requester_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    targetId: uuid('target_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: text('status').notNull().default('PENDING'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    respondedAt: timestamp('responded_at', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.requesterId, table.targetId] }),
+    check(
+      'follow_requests_status_check',
+      sql`${table.status} IN ('PENDING', 'ACCEPTED', 'REJECTED')`,
+    ),
+    check(
+      'follow_requests_no_self_check',
+      sql`${table.requesterId} <> ${table.targetId}`,
+    ),
+    index('follow_requests_target_pending_idx').on(
+      table.targetId,
+      table.status,
+      table.createdAt,
+    ),
+  ],
+);
+
 // ─────────────────────────────────────────────────────────────
 // likes
 // ─────────────────────────────────────────────────────────────
@@ -832,7 +1202,11 @@ export const boardReports = pgTable(
   'board_reports',
   {
     id: uuid('id').defaultRandom().primaryKey(),
+    reportType: reportTargetTypeEnum('report_type').notNull().default('BOARD'),
     boardId: uuid('board_id').references(() => boards.id, {
+      onDelete: 'set null',
+    }),
+    targetUserId: uuid('target_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
     reporterId: uuid('reporter_id').references(() => users.id, {
@@ -851,10 +1225,40 @@ export const boardReports = pgTable(
     reviewNote: text('review_note'),
   },
   (table) => [
+    check(
+      'board_reports_user_target_check',
+      sql`(${table.reportType} = 'BOARD' AND ${table.targetUserId} IS NULL) OR (${table.reportType} = 'USER' AND ${table.boardId} IS NULL)`,
+    ),
     uniqueIndex('board_reports_open_reporter_board_idx')
       .on(table.boardId, table.reporterId)
-      .where(sql`${table.status} = 'OPEN'`),
+      .where(sql`${table.reportType} = 'BOARD' AND ${table.status} = 'OPEN'`),
+    uniqueIndex('board_reports_open_reporter_user_idx')
+      .on(table.targetUserId, table.reporterId)
+      .where(sql`${table.reportType} = 'USER' AND ${table.status} = 'OPEN'`),
     index('board_reports_status_created_idx').on(table.status, table.createdAt),
+  ],
+);
+
+export const userBlocks = pgTable(
+  'user_blocks',
+  {
+    blockerId: uuid('blocker_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blockedUserId: uuid('blocked_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.blockerId, table.blockedUserId] }),
+    check(
+      'user_blocks_no_self_check',
+      sql`${table.blockerId} <> ${table.blockedUserId}`,
+    ),
+    index('user_blocks_blocked_user_idx').on(table.blockedUserId),
   ],
 );
 
@@ -908,6 +1312,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   boards: many(boards),
   memberships: many(boardMembers),
   saves: many(boardSaves),
+  savedPlaces: many(savedPlaces),
   likes: many(likes),
   comments: many(comments),
   refreshTokens: many(refreshTokens),
@@ -937,6 +1342,9 @@ export const boardsRelations = relations(boards, ({ one, many }) => ({
   members: many(boardMembers),
   sections: many(boardSections),
   items: many(boardItems),
+  checklists: many(boardChecklistGroups),
+  announcements: many(boardAnnouncements),
+  notes: many(boardNotes),
   saves: many(boardSaves),
   likes: many(likes),
   comments: many(comments),
@@ -1011,6 +1419,93 @@ export const boardItemsRelations = relations(boardItems, ({ one }) => ({
     references: [boardSections.id],
   }),
 }));
+
+export const boardChecklistGroupsRelations = relations(
+  boardChecklistGroups,
+  ({ one, many }) => ({
+    board: one(boards, {
+      fields: [boardChecklistGroups.boardId],
+      references: [boards.id],
+    }),
+    creator: one(users, {
+      fields: [boardChecklistGroups.createdBy],
+      references: [users.id],
+    }),
+    tasks: many(boardChecklistTasks),
+  }),
+);
+
+export const boardChecklistTasksRelations = relations(
+  boardChecklistTasks,
+  ({ one }) => ({
+    group: one(boardChecklistGroups, {
+      fields: [boardChecklistTasks.groupId],
+      references: [boardChecklistGroups.id],
+    }),
+    assignee: one(users, {
+      fields: [boardChecklistTasks.assignedTo],
+      references: [users.id],
+      relationName: 'checklistAssignee',
+    }),
+    completer: one(users, {
+      fields: [boardChecklistTasks.completedBy],
+      references: [users.id],
+      relationName: 'checklistCompleter',
+    }),
+    creator: one(users, {
+      fields: [boardChecklistTasks.createdBy],
+      references: [users.id],
+    }),
+  }),
+);
+
+export const boardAnnouncementsRelations = relations(
+  boardAnnouncements,
+  ({ one, many }) => ({
+    board: one(boards, {
+      fields: [boardAnnouncements.boardId],
+      references: [boards.id],
+    }),
+    author: one(users, {
+      fields: [boardAnnouncements.createdBy],
+      references: [users.id],
+    }),
+    reads: many(boardAnnouncementReads),
+  }),
+);
+
+export const boardNotesRelations = relations(boardNotes, ({ one }) => ({
+  board: one(boards, {
+    fields: [boardNotes.boardId],
+    references: [boards.id],
+  }),
+  author: one(users, {
+    fields: [boardNotes.createdBy],
+    references: [users.id],
+  }),
+  relatedItem: one(boardItems, {
+    fields: [boardNotes.relatedItemId],
+    references: [boardItems.id],
+  }),
+  section: one(boardSections, {
+    fields: [boardNotes.sectionId],
+    references: [boardSections.id],
+  }),
+}));
+
+export const boardAnnouncementReadsRelations = relations(
+  boardAnnouncementReads,
+  ({ one }) => ({
+    announcement: one(boardAnnouncements, {
+      fields: [boardAnnouncementReads.announcementId],
+      references: [boardAnnouncements.id],
+    }),
+    user: one(users, {
+      fields: [boardAnnouncementReads.userId],
+      references: [users.id],
+    }),
+  }),
+);
 
 export const boardSavesRelations = relations(boardSaves, ({ one }) => ({
   board: one(boards, { fields: [boardSaves.boardId], references: [boards.id] }),
@@ -1158,6 +1653,10 @@ export const userSettings = pgTable('user_settings', {
   notificationsEnabled: boolean('notifications_enabled')
     .notNull()
     .default(true),
+  notificationPreferences: jsonb('notification_preferences')
+    .$type<NotificationPreferences>()
+    .notNull()
+    .default(DEFAULT_NOTIFICATION_PREFERENCES),
   emailUpdates: boolean('email_updates').notNull().default(false),
   /** ISO 4217 currency code used for budget display. */
   currency: text('currency').notNull().default('USD'),
@@ -1208,6 +1707,7 @@ export const pushTokensRelations = relations(pushTokens, ({ one }) => ({
 // ─────────────────────────────────────────────────────────────
 
 export const notificationTypes = pgEnum('notification_type', [
+  'FOLLOW_REQUEST',
   'NEW_FOLLOWER',
   'NEW_BOARD_FOLLOWER',
   'NEW_COMMENT',
@@ -1216,6 +1716,7 @@ export const notificationTypes = pgEnum('notification_type', [
   'NEW_CHAT_MESSAGE',
   'MENTION',
   'TRIP_REMINDER',
+  'BOARD_ANNOUNCEMENT',
 ]);
 
 export const notifications = pgTable(
@@ -1272,9 +1773,16 @@ export type Board = typeof boards.$inferSelect;
 export type NewBoard = typeof boards.$inferInsert;
 export type BoardReport = typeof boardReports.$inferSelect;
 export type NewBoardReport = typeof boardReports.$inferInsert;
+export type UserBlock = typeof userBlocks.$inferSelect;
 export type BoardMember = typeof boardMembers.$inferSelect;
+export type BoardMemberPermissionOverride =
+  typeof boardMemberPermissionOverrides.$inferSelect;
 export type BoardSection = typeof boardSections.$inferSelect;
 export type BoardItem = typeof boardItems.$inferSelect;
+export type BoardChecklistGroup = typeof boardChecklistGroups.$inferSelect;
+export type NewBoardChecklistGroup = typeof boardChecklistGroups.$inferInsert;
+export type BoardChecklistTask = typeof boardChecklistTasks.$inferSelect;
+export type NewBoardChecklistTask = typeof boardChecklistTasks.$inferInsert;
 export type BoardSave = typeof boardSaves.$inferSelect;
 export type Follow = typeof follows.$inferSelect;
 export type Like = typeof likes.$inferSelect;

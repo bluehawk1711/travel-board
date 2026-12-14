@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { messageTime } from '@/lib/chat-display';
-import { splitBoardMentions } from '@/lib/board-mentions';
+import { splitChatMessageMentions } from '@travel-board/shared';
 import type { ChatMessage, ReactionSummary } from '@/lib/types';
 
 export function MessageBubble({
@@ -21,6 +21,7 @@ export function MessageBubble({
   reactions,
   onReact,
   onOpenBoard,
+  onOpenUser,
   reacting,
   onToggleReactions,
   onCloseReactions,
@@ -34,6 +35,7 @@ export function MessageBubble({
   reactions?: ReactionSummary;
   onReact: (emoji: string) => void;
   onOpenBoard: (id: string) => void;
+  onOpenUser: (id: string) => void;
   reacting: boolean;
   onToggleReactions: () => void;
   onCloseReactions: () => void;
@@ -76,11 +78,24 @@ export function MessageBubble({
         ) : null}
         <View style={styles.body}>
           {message.hasImage ? <ChatPhoto conversationId={conversationId} messageId={message.id} /> : null}
-          {message.poll ? <ChatPollCard conversationId={conversationId} message={message} initialPoll={message.poll} /> : splitBoardMentions(message.body).map((part, index) =>
+          {message.poll ? <ChatPollCard conversationId={conversationId} message={message} initialPoll={message.poll} /> : splitChatMessageMentions(message.body).map((part, index) =>
             part.kind === 'text' ? (
               <ThemedText key={index} style={styles.messageText}>
                 {part.text}
               </ThemedText>
+            ) : part.kind === 'user' ? (
+              <Pressable
+                key={index}
+                accessibilityRole="link"
+                accessibilityLabel={`Mentioned ${part.name}`}
+                onPress={() => onOpenUser(part.userId)}
+              >
+                <ThemedText
+                  style={[styles.messageText, { color: theme.chatAccent, fontWeight: '700' }]}
+                >
+                  @{part.name}
+                </ThemedText>
+              </Pressable>
             ) : (
               <Pressable
                 key={index}

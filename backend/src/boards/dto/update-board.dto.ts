@@ -1,5 +1,8 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
   IsBoolean,
+  IsArray,
   IsDateString,
   IsEnum,
   IsNotEmpty,
@@ -37,6 +40,19 @@ export class UpdateBoardDto {
   @IsEnum(['ITINERARY', 'FREEFORM'])
   boardType?: 'ITINERARY' | 'FREEFORM';
 
+  @IsOptional()
+  @IsEnum(['TRIP', 'HANGOUT', 'DATE', 'HIKING', 'NIGHT_OUT', 'CUSTOM'])
+  experienceType?:
+    'TRIP' | 'HANGOUT' | 'DATE' | 'HIKING' | 'NIGHT_OUT' | 'CUSTOM';
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  activityPreferences?: string[];
+
   /** Send null to clear the board's trip theme. */
   @IsOptional()
   @IsUUID()
@@ -53,6 +69,14 @@ export class UpdateBoardDto {
   @IsOptional()
   @IsDateString({ strict: true })
   endDate?: string | null;
+
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  startTime?: string | null;
+
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  endTime?: string | null;
 
   @IsOptional()
   @IsString()

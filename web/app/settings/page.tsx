@@ -10,8 +10,8 @@ import { clearTokens, notifyAuthChanged } from "@/lib/auth";
 import { useSignedIn } from "@/hooks/use-signed-in";
 import { queryKeys, useMe } from "@/lib/queries";
 import { initials } from "@/lib/utils";
-import type { ThemeMode, UserSettings } from "@/lib/types";
-import { THEME_MODES } from "@travel-board/shared";
+import type { ThemeMode } from "@/lib/types";
+import { THEME_MODES, type NotificationPreferenceKey } from "@travel-board/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,6 +39,7 @@ export default function SettingsPage() {
   // `null` draft = "show the server value"; typing fills the draft.
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [bioDraft, setBioDraft] = useState<string | null>(null);
+  const [privateProfileDraft, setPrivateProfileDraft] = useState<boolean | null>(null);
   const [avatarDone, setAvatarDone] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,9 +61,10 @@ export default function SettingsPage() {
   // effect: the server value is the fallback until the user types.
   const name = nameDraft ?? me?.name ?? "";
   const bio = bioDraft ?? me?.bio ?? "";
+  const privateProfile = privateProfileDraft ?? me?.privateProfile ?? false;
 
   const settingsMutation = useMutation({
-    mutationFn: (patch: Partial<UserSettings>) => updateMySettings(patch),
+    mutationFn: (patch: Parameters<typeof updateMySettings>[0]) => updateMySettings(patch),
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKeys.mySettings, updated);
       setSettingsSaved(true);
@@ -71,7 +73,7 @@ export default function SettingsPage() {
     onError: (err: Error) => setError(err.message || "Save failed"),
   });
 
-  const saveSettings = (patch: Partial<UserSettings>) => {
+  const saveSettings = (patch: Parameters<typeof updateMySettings>[0]) => {
     setError(null);
     settingsMutation.mutate(patch);
   };
@@ -113,12 +115,14 @@ export default function SettingsPage() {
       updateMyProfile({
         name: name.trim() || undefined,
         bio: bio.trim(),
+        privateProfile,
       }),
     onSuccess: ({ user }) => {
       queryClient.setQueryData(queryKeys.me, user);
       // Drop the drafts so the fresh server values render.
       setNameDraft(null);
       setBioDraft(null);
+      setPrivateProfileDraft(null);
       setSavedAt(Date.now());
       notifyAuthChanged("login");
     },
@@ -236,6 +240,19 @@ export default function SettingsPage() {
                 required
               />
             </div>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+              <input
+                type="checkbox"
+                checked={privateProfile}
+                onChange={(event) => setPrivateProfileDraft(event.target.checked)}
+                className="mt-1 size-4 accent-zinc-900 dark:accent-white"
+              />
+              <span>
+                <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-50">Private profile</span>
+                <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">Only approved followers can see your profile details, follower lists and public boards. Existing followers keep access; each board’s own sharing setting still applies.</span>
+              </span>
+            </label>
             <div className="space-y-1.5">
               <Label htmlFor="settings-bio">Bio</Label>
               <Textarea
@@ -330,8 +347,8 @@ export default function SettingsPage() {
               [
                 {
                   key: "notificationsEnabled" as const,
-                  label: "Push & in-app notifications",
-                  hint: "Likes, comments, follows, and board activity",
+                  label: "Push notifications",
+                  hint: "Master control for Outscout push alerts",
                 },
                 {
                   key: "emailUpdates" as const,
@@ -361,6 +378,43 @@ export default function SettingsPage() {
                 />
               </label>
             ))}
+
+            <div className="space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Push categories</h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">These switches control push alerts. Inbox notifications remain available in the app.</p>
+              {([
+                { key: "boardActivity", label: "Board activity", hint: "Likes, saves and comments" },
+                { key: "boardInvitations", label: "Board invitations", hint: "Invitations to collaborate" },
+                { key: "messages", label: "Messages", hint: "New group and direct messages" },
+                { key: "mentions", label: "Mentions", hint: "When someone mentions you" },
+                { key: "announcements", label: "Announcements", hint: "Important board updates" },
+                { key: "polls", label: "Polls", hint: "New polls and voting activity" },
+                { key: "checklistAssignments", label: "Checklists", hint: "Shared checklist changes" },
+                { key: "placeChanges", label: "Place changes", hint: "Places added or updated" },
+                { key: "itineraryUpdates", label: "Itinerary updates", hint: "Schedule changes" },
+                { key: "tripReminders", label: "Trip reminders", hint: "Upcoming trip dates" },
+                { key: "socialFollows", label: "Social follows", hint: "New followers and board followers" },
+              ] satisfies { key: NotificationPreferenceKey; label: string; hint: string }[]).map(({ key, label, hint }) => (
+                <label
+                  key={key}
+                  className="flex items-center justify-between gap-4 rounded-xl bg-zinc-50 px-4 py-3 dark:bg-zinc-800/50"
+                >
+                  <span className="flex flex-col">
+                    <span className="text-sm font-medium text-zinc-900 dark:text-zinc-50">{label}</span>
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">{hint}</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-(--primary)"
+                    checked={settings?.notificationPreferences?.[key] ?? true}
+                    disabled={settingsMutation.isPending || !settings || !settings.notificationsEnabled}
+                    onChange={(event) => void saveSettings({
+                      notificationPreferences: { [key]: event.target.checked },
+                    })}
+                  />
+                </label>
+              ))}
+            </div>
 
             {settingsSaved && (
               <span className="flex items-center gap-1 text-sm text-emerald-600 dark:text-emerald-400">

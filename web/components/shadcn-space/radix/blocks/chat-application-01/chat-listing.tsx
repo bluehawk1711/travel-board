@@ -25,6 +25,7 @@ import {
 } from "@/components/shadcn-space/radix/blocks/chat-application-01/types";
 
 import { Settings, CircleQuestionMark } from "lucide-react";
+import { chatMessagePreview } from "@travel-board/shared";
 
 type Props = {
   chatData: Chat[];
@@ -76,7 +77,7 @@ const ChatListing = ({
     const lastMessage = conversation.messages[conversation.messages.length - 1];
     if (!lastMessage) return "";
     const sender = lastMessage.senderId === CURRENT_USER_ID ? "You: " : "";
-    return `${sender}${lastMessage.body}`;
+    return `${sender}${chatMessagePreview(lastMessage.body)}`;
   };
 
   const filteredChats = chatData.filter((chat) =>

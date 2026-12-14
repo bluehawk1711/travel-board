@@ -1,0 +1,294 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Outcasts — Map Workspace</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'lime-accent': '#B7F633',
+        'on-lime-accent': '#131F00',
+        'forest-green': '#1A3A2C',
+        'on-forest-green': '#FFFFFF',
+        'success': '#1A6B42',
+        'on-success': '#FFFFFF',
+        'warning': '#9E6200',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#032418',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1A3A2C',
+        'light-on-primary-container': '#82A492',
+        'light-secondary': '#625E53',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E9E2D3',
+        'light-on-secondary-container': '#4A473C',
+        'light-tertiary': '#162300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#273A00',
+        'light-on-tertiary-container': '#7BAC00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF9F5',
+        'light-on-background': '#1B1C1A',
+        'light-surface': '#FAF9F5',
+        'light-surface-dim': '#DBDAD6',
+        'light-surface-bright': '#FAF9F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F4F0',
+        'light-surface-container': '#EFEEEA',
+        'light-surface-container-high': '#E9E8E4',
+        'light-surface-container-highest': '#E3E2DF',
+        'light-on-surface': '#1B1C1A',
+        'light-surface-variant': '#DDE4DE',
+        'light-on-surface-variant': '#414844',
+        'light-outline': '#727974',
+        'light-outline-variant': '#C1C8C2',
+        'light-inverse-surface': '#2F312E',
+        'light-inverse-on-surface': '#F2F1ED',
+        'light-inverse-primary': '#ABCFBB',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#ABCFBB',
+        'dark-on-primary': '#163628',
+        'dark-primary-container': '#1A3A2C',
+        'dark-on-primary-container': '#82A492',
+        'dark-secondary': '#CCC6B8',
+        'dark-on-secondary': '#333027',
+        'dark-secondary-container': '#4A473C',
+        'dark-on-secondary-container': '#BBB5A7',
+        'dark-tertiary': '#9CD902',
+        'dark-on-tertiary': '#243600',
+        'dark-tertiary-container': '#273A00',
+        'dark-on-tertiary-container': '#7BAC00',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#121412',
+        'dark-on-background': '#E3E2DF',
+        'dark-surface': '#121412',
+        'dark-surface-dim': '#121412',
+        'dark-surface-bright': '#383937',
+        'dark-surface-container-lowest': '#0D0F0D',
+        'dark-surface-container-low': '#1B1C1A',
+        'dark-surface-container': '#1F201E',
+        'dark-surface-container-high': '#292A28',
+        'dark-surface-container-highest': '#343533',
+        'dark-on-surface': '#E3E2DF',
+        'dark-surface-variant': '#414844',
+        'dark-on-surface-variant': '#C1C8C2',
+        'dark-outline': '#8B928D',
+        'dark-outline-variant': '#414844',
+        'dark-inverse-surface': '#E3E2DF',
+        'dark-inverse-on-surface': '#2F312E',
+        'dark-inverse-primary': '#456555',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Playfair Display"', 'sans-serif'],
+        'headline': ['"Raleway"', 'sans-serif'],
+        'title': ['"Raleway"', 'sans-serif'],
+        'body': ['"Raleway"', 'sans-serif'],
+        'label': ['"Raleway"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-0.75px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.15px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '180ms',
+        'canvas-spring': '320ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'canvas-spring': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'canvas-spring': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;family=Raleway:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Compact Contextual Header -->
+    <header class="px-page-margin pt-gutter-lg pb-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm min-w-0">
+        <button type="button" aria-label="Back" class="w-9 h-9 rounded-full bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+        </button>
+        <div class="min-w-0">
+          <h1 data-design-text-token="title-lg" class="font-display text-title-lg text-light-on-surface truncate">Royal Rajasthan Trail</h1>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Jaipur route map · 4 pinned stops</p>
+        </div>
+      </div>
+      <button type="button" aria-label="Fit all locations" class="w-9 h-9 rounded-full bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">fit_screen</span>
+      </button>
+    </header>
+
+    <!-- Sticky Segmented Workspace Navigation -->
+    <nav aria-label="Trip workspaces" class="sticky top-0 z-20 bg-light-surface px-page-margin py-gutter-sm border-b border-light-outline-variant">
+      <div role="tablist" class="grid grid-cols-4 gap-gutter-xs p-gutter-xs rounded-full bg-light-surface-container border border-light-outline-variant">
+        <button role="tab" aria-selected="false" type="button" class="py-gutter-sm px-gutter-sm rounded-full text-light-secondary text-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Board</span>
+        </button>
+        <button role="tab" aria-selected="false" type="button" class="py-gutter-sm px-gutter-sm rounded-full text-light-secondary text-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Itinerary</span>
+        </button>
+        <button role="tab" aria-selected="false" type="button" class="py-gutter-sm px-gutter-sm rounded-full text-light-secondary text-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Budget</span>
+        </button>
+        <button role="tab" aria-selected="true" type="button" class="py-gutter-sm px-gutter-sm rounded-full bg-forest-green text-on-forest-green text-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Map</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Interactive Map Viewport -->
+    <main class="relative flex-1 min-h-[560px] bg-light-surface-container overflow-hidden">
+
+      <!-- Day & Travel Mode Filter Bar -->
+      <div class="absolute top-gutter-md inset-x-page-margin z-10 flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-1 p-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+          <button type="button" class="px-gutter-md py-1 rounded-full bg-forest-green text-on-forest-green">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Day 1</span>
+          </button>
+          <button type="button" class="px-gutter-md py-1 rounded-full text-light-secondary">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">All</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1 p-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-sm">
+          <button type="button" aria-label="Drive" class="w-8 h-7 rounded-full bg-lime-accent text-on-lime-accent flex items-center justify-center">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">directions_car</span>
+          </button>
+          <button type="button" aria-label="Walk" class="w-8 h-7 rounded-full text-light-secondary flex items-center justify-center">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">directions_walk</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Architectural Cartographic SVG Map of Jaipur -->
+      <svg class="w-full h-[560px]" viewBox="0 0 390 560" fill="none" aria-label="Map of Jaipur destinations">
+        <!-- Terrain & Water -->
+        <rect width="390" height="560" fill="#EFEEEA"></rect>
+        <path d="M 220 140 Q 290 120 340 175 Q 310 230 235 210 Z" fill="#DDE4DE"></path>
+        <path d="M 20 80 L 140 60 L 160 150 L 30 165 Z" fill="#E9E8E4"></path>
+        <!-- Road Grid -->
+        <path d="M 0 210 L 390 250" stroke="#FAF9F5" stroke-width="6"></path>
+        <path d="M 110 0 L 165 560" stroke="#FAF9F5" stroke-width="5"></path>
+        <path d="M 260 0 L 210 560" stroke="#FAF9F5" stroke-width="4"></path>
+        <path d="M 40 360 L 360 340" stroke="#FAF9F5" stroke-width="4"></path>
+
+        <!-- Actual Road Route (Solid) -->
+        <path d="M 118 112 Q 165 160 228 212 T 192 316" stroke="#1A3A2C" stroke-width="3.5" stroke-linecap="round"></path>
+        <!-- Visual Connection (Dashed when route data unavailable) -->
+        <path d="M 192 316 Q 248 270 282 182" stroke="#625E53" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"></path>
+      </svg>
+
+      <!-- Numbered Markers -->
+      <button type="button" class="absolute left-[102px] top-[96px] px-2.5 py-1 rounded-full bg-forest-green text-on-forest-green border-2 border-light-surface-container-lowest shadow-md font-mono text-mono-sm tabular-nums">01</button>
+
+      <button type="button" class="absolute left-[176px] top-[300px] px-3 py-1.5 rounded-full bg-lime-accent text-on-lime-accent border-2 border-forest-green shadow-lg font-mono text-mono-sm tabular-nums scale-110">02 · Hawa Mahal</button>
+
+      <button type="button" class="absolute left-[214px] top-[198px] px-2.5 py-1 rounded-full bg-forest-green text-on-forest-green border-2 border-light-surface-container-lowest shadow-md font-mono text-mono-sm tabular-nums">03</button>
+
+      <button type="button" class="absolute left-[268px] top-[168px] px-2.5 py-1 rounded-full bg-forest-green text-on-forest-green border-2 border-light-surface-container-lowest shadow-md font-mono text-mono-sm tabular-nums">04</button>
+
+      <!-- Current Location Floating Action -->
+      <button type="button" aria-label="Current location" class="absolute right-page-margin bottom-[188px] w-10 h-10 rounded-full bg-light-surface-container-lowest border border-light-outline-variant shadow-md flex items-center justify-center text-light-on-surface">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">my_location</span>
+      </button>
+
+      <!-- Selected Destination Preview Card + Expandable List -->
+      <section aria-label="Selected destination preview" class="absolute bottom-gutter-md inset-x-page-margin bg-light-surface-container-lowest rounded-xl border border-light-outline-variant p-gutter-md shadow-lg flex flex-col gap-gutter-md">
+        <div class="flex items-center gap-gutter-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrD06QPhEjD4HqrZkXLyyptegeTZ_0u9xYSrRpnBATBV0GB4dYZIECmj1Eue1QhuTCuk3HQ6n-tRdgTEG5JN33DdJ_XJRLO8ZVBrLX_hzBP-_JT2i5TY3t55ut9Ct3ZhSTlJkfCgHIEqadZXtmj2tNxNo0sG99Mga0H32JY9pTRFAYsEvw4gGEA0HOoepx3joXC1nseTGUdnFPD-iH00aBKrSmIyUC54qaq26Pa4dOFul9a2" alt="Hawa Mahal" class="w-16 h-16 rounded-lg object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-gutter-xs">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm px-2 py-0.5 rounded-full bg-lime-accent text-on-lime-accent tabular-nums">02</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">14 min from Amber Fort</span>
+            </div>
+            <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface truncate mt-1">Hawa Mahal</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-secondary">14:30 – 15:45 · Heritage Palace</p>
+          </div>
+          <button type="button" aria-label="Open place details" class="w-9 h-9 rounded-full bg-forest-green text-on-forest-green flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+
+        <div class="pt-gutter-sm border-t border-light-outline-variant flex items-center justify-between">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">4 stops · 18.2 km total route</span>
+          <button type="button" class="inline-flex items-center gap-1 text-forest-green">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Expand list</span>
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">expand_less</span>
+          </button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+
+</body></html>

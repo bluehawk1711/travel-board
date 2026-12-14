@@ -23,6 +23,24 @@ import { TripItineraryService } from './trip-itinerary.service';
 import { ChatModule } from '../chat/chat.module';
 import { CollaborationInvitationsController } from './collaboration-invitations.controller';
 import { CollaborationInvitationsService } from './collaboration-invitations.service';
+import { PushModule } from '../push/push.module';
+import { BoardPlacePushService } from './board-place-push.service';
+import { BoardItineraryPushService } from './board-itinerary-push.service';
+import { BoardChecklistPushService } from './board-checklist-push.service';
+import { BoardChecklistsController } from './board-checklists.controller';
+import { BoardChecklistsService } from './board-checklists.service';
+import { BoardAnnouncementsController } from './board-announcements.controller';
+import { BoardAnnouncementsService } from './board-announcements.service';
+import { BoardNotesController } from './board-notes.controller';
+import { BoardNotesService } from './board-notes.service';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { SocialModule } from '../social/social.module';
+import { BoardOverviewController } from './board-overview.controller';
+import { BoardOverviewService } from './board-overview.service';
+import {
+  BoardNotificationSettingsController,
+  BoardNotificationSettingsService,
+} from './board-notification-settings';
 
 @Module({
   imports: [
@@ -31,6 +49,9 @@ import { CollaborationInvitationsService } from './collaboration-invitations.ser
     MailModule,
     PlacesModule,
     ChatModule,
+    PushModule,
+    NotificationsModule,
+    SocialModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -41,14 +62,20 @@ import { CollaborationInvitationsService } from './collaboration-invitations.ser
     }),
   ],
   controllers: [
+    BoardOverviewController,
     BoardsController,
     BoardInvitationsController,
     CollaborationInvitationsController,
     BoardDrivingController,
     TravelWorkspaceController,
     ItineraryPresentationController,
+    BoardChecklistsController,
+    BoardAnnouncementsController,
+    BoardNotesController,
+    BoardNotificationSettingsController,
   ],
   providers: [
+    BoardOverviewService,
     BoardsService,
     BoardsGateway,
     BoardInvitationsService,
@@ -56,6 +83,13 @@ import { CollaborationInvitationsService } from './collaboration-invitations.ser
     BoardDrivingService,
     BoardDrivePlacesService,
     BoardRemindersService,
+    BoardPlacePushService,
+    BoardItineraryPushService,
+    BoardChecklistPushService,
+    BoardChecklistsService,
+    BoardAnnouncementsService,
+    BoardNotesService,
+    BoardNotificationSettingsService,
     TripBudgetService,
     TripItineraryService,
   ],

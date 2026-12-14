@@ -4,18 +4,25 @@ import { sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PG_CONNECTION } from '../db/dbProvider';
 import type * as schema from '../db/schema';
+import { PushService } from '../push/push.service';
 
 @Injectable()
 export class BoardRemindersService {
   constructor(
     @Inject(PG_CONNECTION) private readonly db: NodePgDatabase<typeof schema>,
+    private readonly pushService: PushService,
   ) {}
 
   @Cron(CronExpression.EVERY_HOUR, { waitForCompletion: true })
   async deliver() {
     // Claim each departure once and create in-app notifications in the same
-    // statement so multiple backend instances can safely run this job.
-    await this.db.execute(sql`
+    // statement. Push is a separate best-effort fan-out using user settings.
+    const reminders = await this.db.execute<{
+      user_id: string;
+      actor_id: string;
+      target_id: string;
+      metadata: { boardTitle?: string };
+    }>(sql`
       WITH eligible AS (
         SELECT id FROM boards
         WHERE archived_at IS NULL
@@ -38,8 +45,21 @@ export class BoardRemindersService {
       SELECT members.user_id, 'TRIP_REMINDER', claimed.owner_id, claimed.id, 'BOARD',
         jsonb_build_object('boardTitle', claimed.title, 'startDate', claimed.start_date)
       FROM claimed JOIN board_members members ON members.board_id = claimed.id
-      LEFT JOIN user_settings settings ON settings.user_id = members.user_id
-      WHERE COALESCE(settings.notifications_enabled, true)
+      RETURNING user_id, actor_id, target_id, metadata
     `);
+
+    for (const reminder of reminders.rows) {
+      void this.pushService.sendToUser(reminder.user_id, {
+        title: 'Trip reminder',
+        body: `${reminder.metadata.boardTitle ?? 'Your trip'} is coming up`,
+        preference: 'tripReminders',
+        data: {
+          type: 'TRIP_REMINDER',
+          targetId: reminder.target_id,
+          targetType: 'BOARD',
+          actorId: reminder.actor_id,
+        },
+      });
+    }
   }
 }

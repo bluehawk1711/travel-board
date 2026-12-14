@@ -6,7 +6,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNull,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Redis } from '@upstash/redis';
 import {
@@ -15,7 +26,12 @@ import {
   insertVisit,
   isDestination,
 } from '../../../shared/travel-workspace';
-import { MAX_TRIP_DAYS, tripDateAt, tripDateCount } from '../../../shared/trip';
+import {
+  MAX_TRIP_DAYS,
+  tripDateAt,
+  tripDateCount,
+  validTripClocks,
+} from '../../../shared/trip';
 import type { BoardRole, InviteRole } from '../../../shared/collaboration';
 import { addBoardChatMembers } from '../chat/board-conversation';
 import { PG_CONNECTION } from '../db/dbProvider';
@@ -26,6 +42,7 @@ import {
   boardItems,
   boardItineraryShares,
   boardMembers,
+  boardMemberPermissionOverrides,
   boards,
   boardSections,
   boardSaves,
@@ -38,6 +55,7 @@ import {
 import { REDIS_CLIENT } from '../common/redis/redis.constants';
 import { MESSAGES } from '../common/messages';
 import { CountersService } from '../counters/counters.service';
+import { BlocksService } from '../social/blocks.service';
 import type { AuthUser } from '../auth/auth.service';
 import { CreateBoardDto } from './dto/create-board.dto';
 import { UpdateBoardDto } from './dto/update-board.dto';
@@ -58,11 +76,13 @@ export type { BoardRole } from '../../../shared/collaboration';
 export type BoardTransaction = Parameters<
   Parameters<NodePgDatabase<typeof schema>['transaction']>[0]
 >[0];
-const EDITOR_ROLES: BoardRole[] = ['OWNER', 'EDITOR'];
-
 export interface BoardMemberRow {
   userId: string;
   role: BoardRole;
+  permissions: {
+    editBoardContent: boolean;
+    editBoardContentOverride: boolean | null;
+  };
   user?: { id: string; name: string; email: string; avatarUrl: string | null };
 }
 
@@ -72,11 +92,12 @@ export class BoardsService {
     @Inject(PG_CONNECTION) private readonly db: NodePgDatabase<typeof schema>,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly countersService: CountersService,
+    private readonly blocks: BlocksService,
   ) {}
 
   // ── Permission helpers ────────────────────────────────────
 
-  private async getRole(
+  async getRole(
     boardId: string,
     userId: string | undefined,
   ): Promise<BoardRole | null> {
@@ -100,12 +121,6 @@ export class BoardsService {
       ),
     });
     return member?.role ?? null;
-  }
-
-  private assertCanEdit(role: BoardRole | null): void {
-    if (!role || !EDITOR_ROLES.includes(role)) {
-      throw new ForbiddenException(MESSAGES.BOARDS.NEED_EDITOR_ACCESS);
-    }
   }
 
   private assertIsOwner(role: BoardRole | null): void {
@@ -139,20 +154,38 @@ export class BoardsService {
           where: eq(boards.id, boardId),
         });
     if (!board) throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
-    const role =
+    const member =
       board.ownerId === user.id
-        ? 'OWNER'
-        : (
-            await database.query.boardMembers.findFirst({
-              where: and(
-                eq(boardMembers.boardId, boardId),
-                eq(boardMembers.userId, user.id),
-              ),
-            })
-          )?.role;
+        ? null
+        : await database.query.boardMembers.findFirst({
+            where: and(
+              eq(boardMembers.boardId, boardId),
+              eq(boardMembers.userId, user.id),
+            ),
+          });
+    const role: BoardRole | null =
+      board.ownerId === user.id ? 'OWNER' : (member?.role ?? null);
     if (!role) throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
     if (minimum === 'EDITOR') {
-      this.assertCanEdit(role);
+      const override =
+        role === 'OWNER'
+          ? null
+          : await database.query.boardMemberPermissionOverrides.findFirst({
+              columns: { allowed: true },
+              where: and(
+                eq(boardMemberPermissionOverrides.boardId, boardId),
+                eq(boardMemberPermissionOverrides.userId, user.id),
+                eq(
+                  boardMemberPermissionOverrides.permission,
+                  'EDIT_BOARD_CONTENT',
+                ),
+              ),
+            });
+      const canEdit =
+        role === 'OWNER' || (override?.allowed ?? role === 'EDITOR');
+      if (!canEdit) {
+        throw new ForbiddenException(MESSAGES.BOARDS.NEED_EDITOR_ACCESS);
+      }
       this.assertBoardEditable(board);
     }
     if (minimum === 'OWNER') this.assertIsOwner(role);
@@ -187,8 +220,16 @@ export class BoardsService {
   // ── Boards CRUD ───────────────────────────────────────────
 
   async create(user: AuthUser, dto: CreateBoardDto) {
+    if (dto.boardType === 'FREEFORM') {
+      throw new BadRequestException(MESSAGES.BOARDS.FREEFORM_COMING_SOON);
+    }
     await this.requireCategory(dto.categoryId);
     this.assertTripDates(dto.startDate, dto.endDate);
+    if (
+      !validTripClocks(dto.startDate, dto.endDate, dto.startTime, dto.endTime)
+    ) {
+      throw new BadRequestException(MESSAGES.BOARDS.INVALID_TRIP_CLOCKS);
+    }
     const dayCount = tripDateCount(dto.startDate, dto.endDate) ?? dto.dayCount;
     const memberIds = (dto.memberIds ?? []).filter((id) => id !== user.id);
     const board = await this.db.transaction(async (tx) => {
@@ -207,11 +248,15 @@ export class BoardsService {
           title: dto.title,
           description: dto.description,
           destination: dto.destination,
-          boardType: dto.boardType ?? 'FREEFORM',
+          boardType: dto.boardType ?? 'ITINERARY',
+          experienceType: dto.experienceType ?? 'TRIP',
+          activityPreferences: dto.activityPreferences ?? [],
           categoryId: dto.categoryId ?? null,
           visibility: dto.visibility ?? 'PUBLIC',
           startDate: dto.startDate ?? null,
           endDate: dto.endDate ?? null,
+          startTime: dto.startTime ?? null,
+          endTime: dto.endTime ?? null,
           ...(dto.currency ? { currency: dto.currency } : {}),
           reminderDays: dto.reminderDays ?? null,
           coverImageUrl: dto.coverImageUrl ?? null,
@@ -270,22 +315,23 @@ export class BoardsService {
 
   /** Boards the user owns, is a member of, or has saved. */
   async findMine(user: AuthUser) {
-    // Single UNION query instead of 3 separate queries (M3).
-    const result = await this.db.execute<schema.Board>(sql`
-      SELECT DISTINCT b.* FROM boards b
-      WHERE b.owner_id = ${user.id}
-      UNION
-      SELECT DISTINCT b.* FROM board_members bm
-      JOIN boards b ON b.id = bm.board_id
-      WHERE bm.user_id = ${user.id}
-      UNION
-      SELECT DISTINCT b.* FROM board_saves bs
-      JOIN boards b ON b.id = bs.board_id
-      WHERE bs.user_id = ${user.id}
-      ORDER BY created_at DESC
-    `);
-
-    return this.decorateBoards(result.rows, user);
+    const savedByViewer = this.db
+      .select({ id: boardSaves.boardId })
+      .from(boardSaves)
+      .where(
+        and(eq(boardSaves.boardId, boards.id), eq(boardSaves.userId, user.id)),
+      );
+    const rows = await this.db
+      .select()
+      .from(boards)
+      .where(
+        or(
+          this.viewerMembership(user.id),
+          and(this.publiclyVisible(), exists(savedByViewer)),
+        ),
+      )
+      .orderBy(desc(boards.createdAt), desc(boards.id));
+    return this.decorateBoards(rows, user);
   }
 
   /** Public + visible boards the user has saved (mobile "Saved" tab). */
@@ -294,21 +340,34 @@ export class BoardsService {
       .select({ board: boards })
       .from(boardSaves)
       .innerJoin(boards, eq(boards.id, boardSaves.boardId))
-      .where(eq(boardSaves.userId, user.id))
-      .orderBy(desc(boardSaves.createdAt));
+      .where(
+        and(
+          eq(boardSaves.userId, user.id),
+          or(this.viewerMembership(user.id), this.publiclyVisible()),
+        ),
+      )
+      .orderBy(desc(boardSaves.createdAt), desc(boards.id));
+    return this.decorateBoards(
+      rows.map(({ board }) => board),
+      user,
+    );
+  }
 
-    // Filter out private boards the user can no longer see (e.g. removed
-    // as a member after saving) — same visibility contract as findOne.
-    const visible: schema.Board[] = [];
-    for (const { board } of rows) {
-      if (
-        board.visibility === 'PUBLIC' ||
-        (await this.getRole(board.id, user.id)) !== null
-      ) {
-        visible.push(board);
-      }
-    }
-    return this.decorateBoards(visible, user);
+  private publiclyVisible() {
+    return and(eq(boards.visibility, 'PUBLIC'), isNull(boards.archivedAt));
+  }
+
+  private viewerMembership(userId: string) {
+    const member = this.db
+      .select({ id: boardMembers.boardId })
+      .from(boardMembers)
+      .where(
+        and(
+          eq(boardMembers.boardId, boards.id),
+          eq(boardMembers.userId, userId),
+        ),
+      );
+    return or(eq(boards.ownerId, userId), exists(member));
   }
 
   async findOne(boardId: string, viewer?: AuthUser) {
@@ -348,6 +407,29 @@ export class BoardsService {
     if ((board.visibility === 'PRIVATE' || board.archivedAt) && !role) {
       throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
     }
+    const editBoardContentOverride =
+      role && role !== 'OWNER'
+        ? ((
+            await this.db.query.boardMemberPermissionOverrides.findFirst({
+              columns: { allowed: true },
+              where: and(
+                eq(boardMemberPermissionOverrides.boardId, boardId),
+                eq(boardMemberPermissionOverrides.userId, viewer!.id),
+                eq(
+                  boardMemberPermissionOverrides.permission,
+                  'EDIT_BOARD_CONTENT',
+                ),
+              ),
+            })
+          )?.allowed ?? null)
+        : null;
+    const permissions = role
+      ? {
+          editBoardContent:
+            role === 'OWNER' || (editBoardContentOverride ?? role === 'EDITOR'),
+          editBoardContentOverride,
+        }
+      : null;
 
     const [memberCount, itemCount] = await Promise.all([
       this.countRows(boardMembers, boardId),
@@ -364,6 +446,7 @@ export class BoardsService {
 
     return {
       ...board,
+      permissions,
       sections: role
         ? board.sections
         : board.sections.map((section) => ({
@@ -414,12 +497,29 @@ export class BoardsService {
           ? current.endDate
           : (dto.endDate?.slice(0, 10) ?? null);
       this.assertTripDates(startDate, endDate);
+      const startTime =
+        dto.startTime === undefined
+          ? startDate
+            ? current.startTime
+            : null
+          : dto.startTime;
+      const endTime =
+        dto.endTime === undefined
+          ? endDate
+            ? current.endTime
+            : null
+          : dto.endTime;
+      if (!validTripClocks(startDate, endDate, startTime, endTime)) {
+        throw new BadRequestException(MESSAGES.BOARDS.INVALID_TRIP_CLOCKS);
+      }
       await tx
         .update(boards)
         .set({
           ...fields,
           startDate,
           endDate,
+          startTime,
+          endTime,
           ...(dto.coverImageUrl !== undefined && dto.coverCredit === undefined
             ? { coverCredit: null }
             : {}),
@@ -616,6 +716,15 @@ export class BoardsService {
     if (!isMember && (source.visibility !== 'PUBLIC' || source.archivedAt)) {
       throw new ForbiddenException(MESSAGES.BOARDS.COPY_SOURCE_NOT_PUBLIC);
     }
+    // A block is symmetric: neither account may reuse the other's public
+    // board once either side has blocked the other. Report it as missing so
+    // the copy cannot be used to confirm a block.
+    if (
+      !isMember &&
+      (await this.blocks.isBlockedEither(user.id, source.ownerId))
+    ) {
+      throw new NotFoundException(MESSAGES.BOARDS.NOT_FOUND);
+    }
 
     const copy = await this.db.transaction(async (tx) => {
       const [created] = await tx
@@ -626,11 +735,15 @@ export class BoardsService {
           description: source.description,
           destination: source.destination,
           boardType: source.boardType,
+          experienceType: source.experienceType,
+          activityPreferences: source.activityPreferences,
           categoryId: source.categoryId,
           // Private by default: the copier edits first, then publishes.
           visibility: 'PRIVATE',
           startDate: source.startDate,
           endDate: source.endDate,
+          startTime: source.startTime,
+          endTime: source.endTime,
           currency: source.currency,
           reminderDays: source.reminderDays,
           coverCredit: source.coverCredit,
@@ -1650,16 +1763,31 @@ export class BoardsService {
       .select({
         userId: boardMembers.userId,
         role: boardMembers.role,
+        editBoardContentOverride: boardMemberPermissionOverrides.allowed,
         name: users.name,
         email: users.email,
         avatarUrl: users.avatarUrl,
       })
       .from(boardMembers)
       .innerJoin(users, eq(boardMembers.userId, users.id))
+      .leftJoin(
+        boardMemberPermissionOverrides,
+        and(
+          eq(boardMemberPermissionOverrides.boardId, boardMembers.boardId),
+          eq(boardMemberPermissionOverrides.userId, boardMembers.userId),
+          eq(boardMemberPermissionOverrides.permission, 'EDIT_BOARD_CONTENT'),
+        ),
+      )
       .where(eq(boardMembers.boardId, boardId));
     return rows.map((r) => ({
       userId: r.userId,
       role: r.role,
+      permissions: {
+        editBoardContent:
+          r.role === 'OWNER' ||
+          (r.editBoardContentOverride ?? r.role === 'EDITOR'),
+        editBoardContentOverride: r.editBoardContentOverride ?? null,
+      },
       user: {
         id: r.userId,
         name: r.name,
@@ -1750,7 +1878,88 @@ export class BoardsService {
         throw new ForbiddenException(MESSAGES.BOARDS.MANAGE_ADMINS);
       }
       await tx.update(boardMembers).set({ role: dto.role }).where(where);
+      // A role change starts from that role's defaults rather than retaining
+      // an override that may have been set for a different access level.
+      await tx
+        .delete(boardMemberPermissionOverrides)
+        .where(
+          and(
+            eq(boardMemberPermissionOverrides.boardId, boardId),
+            eq(boardMemberPermissionOverrides.userId, targetUserId),
+          ),
+        );
       return { updated: Boolean(member) };
+    });
+  }
+
+  async updateMemberPermissions(
+    boardId: string,
+    targetUserId: string,
+    user: AuthUser,
+    editBoardContent: boolean | null,
+  ) {
+    return this.db.transaction(async (tx) => {
+      const { board } = await this.requireWorkspaceMember(
+        boardId,
+        user,
+        'OWNER',
+        tx,
+      );
+      this.assertBoardEditable(board);
+      if (targetUserId === board.ownerId) {
+        throw new BadRequestException(MESSAGES.BOARDS.CANNOT_CHANGE_OWNER_ROLE);
+      }
+      const membership = await tx.query.boardMembers.findFirst({
+        columns: { userId: true, role: true },
+        where: and(
+          eq(boardMembers.boardId, boardId),
+          eq(boardMembers.userId, targetUserId),
+        ),
+      });
+      if (!membership) {
+        throw new NotFoundException(MESSAGES.BOARDS.MEMBER_NOT_FOUND);
+      }
+      if (membership.role === 'OWNER') {
+        throw new BadRequestException(MESSAGES.BOARDS.CANNOT_CHANGE_OWNER_ROLE);
+      }
+      const where = and(
+        eq(boardMemberPermissionOverrides.boardId, boardId),
+        eq(boardMemberPermissionOverrides.userId, targetUserId),
+        eq(boardMemberPermissionOverrides.permission, 'EDIT_BOARD_CONTENT'),
+      );
+      if (editBoardContent === null) {
+        await tx.delete(boardMemberPermissionOverrides).where(where);
+      } else {
+        await tx
+          .insert(boardMemberPermissionOverrides)
+          .values({
+            boardId,
+            userId: targetUserId,
+            permission: 'EDIT_BOARD_CONTENT',
+            allowed: editBoardContent,
+            updatedBy: user.id,
+          })
+          .onConflictDoUpdate({
+            target: [
+              boardMemberPermissionOverrides.boardId,
+              boardMemberPermissionOverrides.userId,
+              boardMemberPermissionOverrides.permission,
+            ],
+            set: {
+              allowed: editBoardContent,
+              updatedBy: user.id,
+              updatedAt: new Date(),
+            },
+          });
+      }
+      const role = membership.role;
+      const override = editBoardContent;
+      return {
+        permissions: {
+          editBoardContent: override ?? role === 'EDITOR',
+          editBoardContentOverride: override,
+        },
+      };
     });
   }
 
@@ -1774,6 +1983,14 @@ export class BoardsService {
         throw new ForbiddenException(MESSAGES.BOARDS.MANAGE_ADMINS);
       }
       await tx.delete(boardMembers).where(where);
+      await tx
+        .delete(boardMemberPermissionOverrides)
+        .where(
+          and(
+            eq(boardMemberPermissionOverrides.boardId, boardId),
+            eq(boardMemberPermissionOverrides.userId, targetUserId),
+          ),
+        );
       await tx.delete(conversationMembers).where(
         and(
           eq(conversationMembers.userId, targetUserId),
@@ -1887,6 +2104,7 @@ export class BoardsService {
     // Batch role lookups: fetch all memberships for this user in one query,
     // then resolve owner from the board rows themselves.
     const roles = await this.batchRoles(ids, viewer?.id);
+    const editOverrides = await this.batchEditOverrides(ids, viewer?.id);
 
     return list.map((board) => {
       const category = board.categoryId
@@ -1904,6 +2122,15 @@ export class BoardsService {
             }
           : null,
         role: roles.get(board.id) ?? null,
+        permissions: roles.has(board.id)
+          ? {
+              editBoardContent:
+                roles.get(board.id) === 'OWNER' ||
+                (editOverrides.get(board.id) ??
+                  roles.get(board.id) === 'EDITOR'),
+              editBoardContentOverride: editOverrides.get(board.id) ?? null,
+            }
+          : null,
         memberCount: memberCounts.get(board.id) ?? 0,
         itemCount: itemCounts.get(board.id) ?? 0,
         likeCount: likeCounts.get(board.id) ?? 0,
@@ -1951,6 +2178,27 @@ export class BoardsService {
     }
 
     return result;
+  }
+
+  private async batchEditOverrides(
+    boardIds: string[],
+    userId: string | undefined,
+  ): Promise<Map<string, boolean>> {
+    if (!userId || boardIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        boardId: boardMemberPermissionOverrides.boardId,
+        allowed: boardMemberPermissionOverrides.allowed,
+      })
+      .from(boardMemberPermissionOverrides)
+      .where(
+        and(
+          inArray(boardMemberPermissionOverrides.boardId, boardIds),
+          eq(boardMemberPermissionOverrides.userId, userId),
+          eq(boardMemberPermissionOverrides.permission, 'EDIT_BOARD_CONTENT'),
+        ),
+      );
+    return new Map(rows.map(({ boardId, allowed }) => [boardId, allowed]));
   }
 
   private async countRows(

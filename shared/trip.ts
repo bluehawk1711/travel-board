@@ -25,3 +25,15 @@ export function tripDateCount(start?: string | null, end?: string | null) {
     ? Math.round((last - first) / 86_400_000) + 1
     : null;
 }
+
+/** Trip clock times are local to the selected calendar date. */
+export function validTripClocks(
+  startDate?: string | null,
+  endDate?: string | null,
+  startTime?: string | null,
+  endTime?: string | null,
+) {
+  if ((startTime && !startDate) || (endTime && !endDate)) return false;
+  if (!startDate || !endDate || !startTime || !endTime) return true;
+  return startDate.slice(0, 10) !== endDate.slice(0, 10) || endTime >= startTime;
+}

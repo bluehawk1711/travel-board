@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import type { Socket } from "socket.io-client";
 import { MessagesSquare, Pencil, Users, X } from "lucide-react";
 import { Search } from "@/components/ui/brand-icons";
@@ -42,6 +43,7 @@ import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ChatInvitations, GroupInviteButton } from "@/components/chat-invitations";
 import { CreatePollButton } from "@/components/chat-poll";
+import { chatMessagePreview } from "@travel-board/shared";
 
 /** A conversation row in the sidebar (extends the API summary with a label). */
 interface ListRow extends ConversationSummary {
@@ -120,9 +122,12 @@ function toChatView(
 
 export function ChatView({
   initialTargetUserId,
+  initialConversationId,
 }: {
   initialTargetUserId?: string;
+  initialConversationId?: string;
 }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [me, setMe] = useState<AuthUser | null>(null);
   const [rows, setRows] = useState<ListRow[]>([]);
@@ -249,7 +254,9 @@ export function ChatView({
           })),
         );
         // Deep link: ?user=<id> opens (or creates) a DM.
-        if (initialTargetUserId) {
+        if (initialConversationId) {
+          await openConversation(initialConversationId);
+        } else if (initialTargetUserId) {
           const existing = summaries.find(
             (s) =>
               s.type === "DIRECT" &&
@@ -298,7 +305,7 @@ export function ChatView({
       liveRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialTargetUserId]);
+  }, [initialTargetUserId, initialConversationId]);
 
   // ── Live socket wiring for the active conversation ───────
   useEffect(() => {
@@ -754,7 +761,7 @@ export function ChatView({
                           </span>
                           <span className="mt-0.5 block truncate text-xs text-zinc-500 dark:text-zinc-400">
                             {row.lastMessage
-                              ? `${row.lastMessage.senderName}: ${row.lastMessage.body || (row.lastMessage.hasImage ? "Photo" : "")}`
+                              ? `${row.lastMessage.senderName}: ${chatMessagePreview(row.lastMessage.body) || (row.lastMessage.hasImage ? "Photo" : "")}`
                               : "Say hello 👋"}
                           </span>
                         </span>
@@ -791,6 +798,15 @@ export function ChatView({
                     selectedChat={view}
                     currentUserId={me.id}
                     onClickMobile={() => setMobileListOpen(true)}
+                    onOpenDetails={() => {
+                      if (!activeConv) return;
+                      if (activeConv.type !== "DIRECT") {
+                        router.push(`/chat/${activeConv.id}/details`);
+                      } else {
+                        const contact = activeConv.members.find((member) => member.userId !== me.id);
+                        if (contact) router.push(`/u/${contact.userId}`);
+                      }
+                    }}
                   />
                 </div>
                 <div className="shrink-0">
@@ -822,6 +838,7 @@ export function ChatView({
                   <ChatMsgSent
                     key={view.id}
                     selectedChat={view}
+                    currentUserId={me?.id}
                     sending={sending}
                     onSendMessage={handleSend}
 

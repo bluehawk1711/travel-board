@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
@@ -13,9 +14,10 @@ import type {
   BoardReportQueueDto,
   ReviewBoardReportDto,
   SubmitBoardReportDto,
+  SubmitUserReportDto,
 } from './board-reports.dto';
 
-const { boardReports, boards } = schema;
+const { boardReports, boards, users } = schema;
 const PAGE_SIZE = 20;
 
 @Injectable()
@@ -44,13 +46,43 @@ export class BoardReportsService {
     return { message: MESSAGES.REPORTS.SUBMITTED };
   }
 
+  async submitUser(
+    reporterId: string,
+    targetUserId: string,
+    report: SubmitUserReportDto,
+  ) {
+    if (reporterId === targetUserId) {
+      throw new BadRequestException(MESSAGES.REPORTS.SELF_REPORT);
+    }
+    const [target] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, targetUserId))
+      .limit(1);
+    if (!target) throw new NotFoundException(MESSAGES.REPORTS.USER_UNAVAILABLE);
+    await this.db
+      .insert(boardReports)
+      .values({
+        reportType: 'USER',
+        targetUserId,
+        reporterId,
+        reason: report.reason,
+        details: report.details,
+      })
+      .onConflictDoNothing();
+    return { message: MESSAGES.REPORTS.SUBMITTED };
+  }
+
   async list({ status, page }: BoardReportQueueDto) {
     const results = await this.db
       .select({
         id: boardReports.id,
+        reportType: boardReports.reportType,
         boardId: boardReports.boardId,
         boardTitle: boards.title,
         boardVisibility: boards.visibility,
+        targetUserId: boardReports.targetUserId,
+        targetUserName: users.name,
         reason: boardReports.reason,
         details: boardReports.details,
         createdAt: boardReports.createdAt,
@@ -61,6 +93,7 @@ export class BoardReportsService {
       })
       .from(boardReports)
       .leftJoin(boards, eq(boardReports.boardId, boards.id))
+      .leftJoin(users, eq(boardReports.targetUserId, users.id))
       .where(eq(boardReports.status, status))
       .orderBy(desc(boardReports.createdAt), desc(boardReports.id))
       .limit(PAGE_SIZE + 1)

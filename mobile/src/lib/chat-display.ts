@@ -1,5 +1,5 @@
 import type { ChatMessage, ConversationSummary } from './types';
-import { splitBoardMentions } from './board-mentions';
+import { chatMessagePreview } from '@travel-board/shared';
 
 export function conversationName(
   conversation: Pick<ConversationSummary, 'type' | 'name' | 'members'>,
@@ -12,11 +12,9 @@ export function conversationName(
   );
 }
 
-/** Mention syntax stays in storage; previews show the board's human title. */
+/** Mention syntax stays in storage; previews use its human-readable labels. */
 export function messagePreview(body: string): string {
-  return splitBoardMentions(body)
-    .map((part) => (part.kind === 'text' ? part.text : part.title))
-    .join('')
+  return chatMessagePreview(body)
     .replace(/\s+/g, ' ')
     .trim();
 }

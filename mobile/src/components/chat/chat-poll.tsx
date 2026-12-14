@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MAX_POLL_OPTIONS, type ChatPoll } from '@travel-board/shared';
-import { TripError, TripField, TripPanel, tripStyles } from '@/components/board/workspace-controls';
+import { TripError, TripField, tripStyles } from '@/components/board/workspace-controls';
 import { ThemedText } from '@/components/themed-text';
 import { AppSheet } from '@/components/ui/app-sheet';
 import { IconButton } from '@/components/ui/icon-button';
@@ -12,6 +12,7 @@ import { Ionicons } from '@/components/ui/brand-icons';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { collaborationApi } from '@/lib/api';
+import { hapticFeedback } from '@/lib/haptics';
 import { queryKeys } from '@/lib/query-keys';
 import type { ChatMessage } from '@/lib/types';
 
@@ -23,25 +24,33 @@ export function ChatPollCard({ conversationId, message, initialPoll }: { convers
   const poll = useQuery({ queryKey: key, queryFn: () => collaborationApi.poll(conversationId, messageId), initialData: initialPoll, staleTime: 15_000 });
   const vote = useMutation({
     mutationFn: (option: number) => collaborationApi.vote(conversationId, messageId, option),
-    onSuccess: (result) => client.setQueryData(key, result),
+    onSuccess: (result) => {
+      hapticFeedback('success');
+      client.setQueryData(key, result);
+    },
   });
   const total = poll.data.options.reduce((sum, option) => sum + option.votes, 0);
-  return <TripPanel>
-    <ThemedText type="small" themeColor="textSecondary">Poll</ThemedText>
-    <ThemedText type="smallBold">{message.body}</ThemedText>
+  return <View style={[styles.card, { backgroundColor: theme.chatSurface, borderColor: theme.chatBorder }]}>
+    <View style={styles.heading}>
+      <View style={[styles.pollIcon, { backgroundColor: theme.chatMuted }]}><Ionicons name="stats-chart-outline" size={18} color={theme.chatAccent} /></View>
+      <View style={styles.question}>
+        <ThemedText type="smallBold" themeColor="textSecondary">TRIP POLL</ThemedText>
+        <ThemedText type="subtitle">{message.body}</ThemedText>
+      </View>
+    </View>
     {poll.data.options.map(({ label, votes }, index) => {
       const selected = poll.data.myVote === index;
       return <Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}, ${votes} ${votes === 1 ? 'vote' : 'votes'}`} accessibilityState={{ selected, disabled: vote.isPending }}
-        disabled={vote.isPending} onPress={() => vote.mutate(index)} style={[styles.option, { borderColor: selected ? theme.chatAccent : theme.chatBorder }]}>
+        disabled={vote.isPending} onPress={() => vote.mutate(index)} style={[styles.option, { borderColor: selected ? theme.chatAccent : theme.chatBorder, backgroundColor: theme.chatBackground }]}>
         <View pointerEvents="none" style={[styles.progress, { width: `${total ? votes * 100 / total : 0}%`, backgroundColor: theme.chatMuted }]} />
         {selected && <Ionicons name="checkmark" size={16} color={theme.chatAccent} />}
-        <ThemedText type="smallBold" style={tripStyles.grow}>{label}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">{votes}</ThemedText>
+        <ThemedText style={tripStyles.grow}>{label}</ThemedText>
+        <ThemedText type="smallBold" themeColor="textSecondary">{votes}</ThemedText>
       </Pressable>;
     })}
     <ThemedText accessibilityLiveRegion="polite" type="small" themeColor="textSecondary">{total} {total === 1 ? 'vote' : 'votes'}</ThemedText>
     <TripError>{(vote.error ?? poll.error)?.message}</TripError>
-  </TripPanel>;
+  </View>;
 }
 
 export function CreateChatPollSheet({ conversationId, onCreated, onClose }: { conversationId: string; onCreated: (message: ChatMessage) => void; onClose: () => void }) {
@@ -74,6 +83,10 @@ export function CreateChatPollSheet({ conversationId, onCreated, onClose }: { co
 }
 
 const styles = StyleSheet.create({
-  option: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.md, minHeight: 42, minWidth: 156, paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, overflow: 'hidden' },
+  card: { gap: Spacing.two, borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.three, minWidth: 250 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  pollIcon: { width: 42, height: 42, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
+  question: { flex: 1, gap: Spacing.half },
+  option: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.md, minHeight: 54, minWidth: 220, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, overflow: 'hidden' },
   progress: { position: 'absolute', left: 0, top: 0, bottom: 0 },
 });

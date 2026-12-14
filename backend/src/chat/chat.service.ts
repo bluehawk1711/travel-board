@@ -28,6 +28,12 @@ import {
   type ChatPoll,
   type PollDraft,
 } from '../../../shared/collaboration';
+import {
+  canonicalizeUserMentions,
+  chatMessagePreview,
+  MAX_CHAT_MENTIONS,
+  parseUserMentionIds,
+} from '../../../shared/chat-mentions';
 import type { BoardTransaction } from '../boards/boards.service';
 import { addBoardChatMembers } from './board-conversation';
 import { PG_CONNECTION } from '../db/dbProvider';
@@ -47,6 +53,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { CreateConversationDto } from './dto/create-conversation.dto';
 import { ChatImagesService } from './chat-images.service';
 import { validateImageFile } from '../uploads/image-file';
+import { BlocksService } from '../social/blocks.service';
 
 const ROOM_PREFIX = 'conv:';
 const PRESENCE_TTL_SECONDS = 120;
@@ -93,6 +100,7 @@ export class ChatService {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly notifications: NotificationsService,
     private readonly images: ChatImagesService,
+    private readonly blocks: BlocksService,
   ) {}
 
   static room(conversationId: string): string {
@@ -201,6 +209,9 @@ export class ChatService {
         .where(inArray(users.id, [userId, otherUserId]))
         .orderBy(users.id)
         .for('update');
+      if (await this.blocks.isBlockedEither(userId, otherUserId)) {
+        throw new ForbiddenException(MESSAGES.SOCIAL.USER_BLOCKED);
+      }
       const existing = await this.findDirectConversation(
         tx,
         userId,
@@ -346,6 +357,10 @@ export class ChatService {
     if (!trimmed && !file) {
       throw new BadRequestException(MESSAGES.CHAT.EMPTY_MESSAGE);
     }
+    const requestedMentionIds = parseUserMentionIds(trimmed);
+    if (requestedMentionIds.length > MAX_CHAT_MENTIONS) {
+      throw new BadRequestException(MESSAGES.CHAT.INVALID_MENTION);
+    }
     const validated = file && (await validateImageFile(file));
     const image = validated && {
       key: `chat/${conversationId}/${userId}/${clientId}.${validated.extension}`,
@@ -353,54 +368,72 @@ export class ChatService {
       sha256: createHash('sha256').update(validated.bytes).digest('hex'),
     };
 
-    const { message, created } = await this.db.transaction(async (tx) => {
-      if (pollOptions)
-        await this.requirePollConversation(userId, conversationId, tx);
-      const [inserted] = await tx
-        .insert(messages)
-        .values({
+    const { message, created, mentionedUserIds } = await this.db.transaction(
+      async (tx) => {
+        if (pollOptions)
+          await this.requirePollConversation(userId, conversationId, tx);
+        const resolved = await this.resolveUserMentions(
+          tx,
           conversationId,
-          senderId: userId,
-          body: trimmed,
-          clientId,
-          image,
-          pollOptions,
-        })
-        .onConflictDoNothing({ target: [messages.senderId, messages.clientId] })
-        .returning();
-      if (inserted) {
-        if (image && validated)
-          await this.images.write(
-            image.key,
-            validated.bytes,
-            image.contentType,
-          );
-        await tx
-          .update(conversations)
-          .set({ updatedAt: new Date() })
-          .where(eq(conversations.id, conversationId));
-        return { message: inserted, created: true };
-      }
-      const existing =
-        clientId &&
-        (await tx.query.messages.findFirst({
-          where: and(
-            eq(messages.senderId, userId),
-            eq(messages.clientId, clientId),
-          ),
-        }));
-      if (
-        !existing ||
-        existing.conversationId !== conversationId ||
-        existing.body !== trimmed ||
-        existing.image?.sha256 !== image?.sha256 ||
-        JSON.stringify(existing.pollOptions ?? undefined) !==
-          JSON.stringify(pollOptions)
-      ) {
-        throw new ConflictException(MESSAGES.CHAT.CLIENT_ID_CONFLICT);
-      }
-      return { message: existing, created: false };
-    });
+          trimmed,
+          requestedMentionIds,
+        );
+        const [inserted] = await tx
+          .insert(messages)
+          .values({
+            conversationId,
+            senderId: userId,
+            body: resolved.body,
+            clientId,
+            image,
+            pollOptions,
+          })
+          .onConflictDoNothing({
+            target: [messages.senderId, messages.clientId],
+          })
+          .returning();
+        if (inserted) {
+          if (image && validated)
+            await this.images.write(
+              image.key,
+              validated.bytes,
+              image.contentType,
+            );
+          await tx
+            .update(conversations)
+            .set({ updatedAt: new Date() })
+            .where(eq(conversations.id, conversationId));
+          return {
+            message: inserted,
+            created: true,
+            mentionedUserIds: resolved.userIds,
+          };
+        }
+        const existing =
+          clientId &&
+          (await tx.query.messages.findFirst({
+            where: and(
+              eq(messages.senderId, userId),
+              eq(messages.clientId, clientId),
+            ),
+          }));
+        if (
+          !existing ||
+          existing.conversationId !== conversationId ||
+          existing.body !== resolved.body ||
+          existing.image?.sha256 !== image?.sha256 ||
+          JSON.stringify(existing.pollOptions ?? undefined) !==
+            JSON.stringify(pollOptions)
+        ) {
+          throw new ConflictException(MESSAGES.CHAT.CLIENT_ID_CONFLICT);
+        }
+        return {
+          message: existing,
+          created: false,
+          mentionedUserIds: resolved.userIds,
+        };
+      },
+    );
 
     const sender = await this.db.query.users.findFirst({
       columns: { id: true, name: true, avatarUrl: true },
@@ -410,15 +443,53 @@ export class ChatService {
     const recipients = created
       ? await this.getRecipientIds(conversationId)
       : [];
-    if (recipients.length)
-      this.notifications.notifyMany(recipients, {
+    const recipientSet = new Set(recipients);
+    const mentionRecipients = created
+      ? mentionedUserIds.filter(
+          (recipientId) =>
+            recipientId !== userId && recipientSet.has(recipientId),
+        )
+      : [];
+    const mentionRecipientSet = new Set(mentionRecipients);
+    const messageRecipients = recipients.filter(
+      (recipientId) => !mentionRecipientSet.has(recipientId),
+    );
+    const actorName = sender?.name ?? 'Someone';
+    const excerpt =
+      chatMessagePreview(message.body).slice(0, 80) ||
+      MESSAGES.CHAT.IMAGE_NOTIFICATION;
+    const messagePreference = pollOptions ? 'polls' : 'messages';
+    if (messageRecipients.length)
+      this.notifications.notifyMany(messageRecipients, {
         type: 'NEW_CHAT_MESSAGE',
+        preference: messagePreference,
         actorId: userId,
         targetType: 'CONVERSATION',
         targetId: conversationId,
         metadata: {
-          actorName: sender?.name ?? 'Someone',
-          excerpt: trimmed.slice(0, 80) || MESSAGES.CHAT.IMAGE_NOTIFICATION,
+          actorName,
+          excerpt,
+        },
+      });
+    if (mentionRecipients.length)
+      this.notifications.notifyMany(mentionRecipients, {
+        type: 'MENTION',
+        preference: 'mentions',
+        actorId: userId,
+        targetType: 'CONVERSATION',
+        targetId: conversationId,
+        metadata: { actorName, excerpt },
+        push: { title: `${actorName} mentioned you`, body: excerpt },
+        pushFallback: {
+          title: actorName,
+          body: excerpt,
+          preference: messagePreference,
+          data: {
+            type: 'NEW_CHAT_MESSAGE',
+            targetId: conversationId,
+            targetType: 'CONVERSATION',
+            actorId: userId,
+          },
         },
       });
 
@@ -428,7 +499,7 @@ export class ChatService {
       senderId: userId,
       senderName: sender?.name ?? 'Unknown',
       senderAvatarUrl: sender?.avatarUrl ?? null,
-      body: trimmed,
+      body: message.body,
       hasImage: Boolean(message.image),
       ...(message.pollOptions
         ? {
@@ -446,6 +517,44 @@ export class ChatService {
       createdAt: message.createdAt,
     };
     return { message: payload, recipients, created };
+  }
+
+  private async resolveUserMentions(
+    tx: BoardTransaction,
+    conversationId: string,
+    body: string,
+    mentionedUserIds: string[],
+  ): Promise<{ body: string; userIds: string[] }> {
+    if (!mentionedUserIds.length) return { body, userIds: [] };
+
+    const members = await tx
+      .select({ userId: users.id, name: users.name })
+      .from(conversationMembers)
+      .innerJoin(users, eq(conversationMembers.userId, users.id))
+      .innerJoin(
+        conversations,
+        eq(conversations.id, conversationMembers.conversationId),
+      )
+      .leftJoin(boards, eq(boards.id, conversations.boardId))
+      .where(
+        and(
+          this.conversationAccess(),
+          eq(conversationMembers.conversationId, conversationId),
+          inArray(conversationMembers.userId, mentionedUserIds),
+        ),
+      );
+    if (members.length !== mentionedUserIds.length) {
+      throw new BadRequestException(MESSAGES.CHAT.INVALID_MENTION);
+    }
+
+    const memberNames = new Map(
+      members.map(({ userId, name }) => [userId.toLowerCase(), name]),
+    );
+    const normalizedBody = canonicalizeUserMentions(body, memberNames);
+    if (normalizedBody.length > 2000) {
+      throw new BadRequestException(MESSAGES.CHAT.INVALID_MENTION);
+    }
+    return { body: normalizedBody, userIds: mentionedUserIds };
   }
 
   async createPoll(userId: string, conversationId: string, draft: PollDraft) {
@@ -661,14 +770,52 @@ export class ChatService {
         ),
       )
       .limit(1);
-    return Boolean(row);
+    if (!row) return false;
+    if (row.type !== 'DIRECT') return true;
+    const peers = await (tx ?? this.db)
+      .select({ userId: conversationMembers.userId })
+      .from(conversationMembers)
+      .where(eq(conversationMembers.conversationId, conversationId));
+    const other = peers.find((peer) => peer.userId !== userId);
+    if (!other) return false;
+    return !(await this.blocks.blockedIds(userId)).includes(other.userId);
   }
 
   async getUserConversationIds(userId: string): Promise<string[]> {
     const rows = await this.accessibleMemberships().where(
       and(this.conversationAccess(), eq(conversationMembers.userId, userId)),
     );
-    return rows.map((r) => r.conversationId);
+    const directIds = rows
+      .filter((row) => row.type === 'DIRECT')
+      .map((row) => row.conversationId);
+    if (directIds.length === 0) return rows.map((row) => row.conversationId);
+    const [blockedIds, peers] = await Promise.all([
+      this.blocks.blockedIds(userId),
+      this.db
+        .select({
+          conversationId: conversationMembers.conversationId,
+          userId: conversationMembers.userId,
+        })
+        .from(conversationMembers)
+        .where(
+          and(
+            inArray(conversationMembers.conversationId, directIds),
+            ne(conversationMembers.userId, userId),
+          ),
+        ),
+    ]);
+    const blocked = new Set(blockedIds);
+    const hiddenDirectIds = new Set(
+      peers
+        .filter((peer) => blocked.has(peer.userId))
+        .map((peer) => peer.conversationId),
+    );
+    return rows
+      .filter(
+        (row) =>
+          row.type !== 'DIRECT' || !hiddenDirectIds.has(row.conversationId),
+      )
+      .map((row) => row.conversationId);
   }
 
   async getRecipientIds(conversationId: string): Promise<string[]> {
@@ -697,6 +844,7 @@ export class ChatService {
       .select({
         conversationId: conversationMembers.conversationId,
         userId: conversationMembers.userId,
+        type: conversations.type,
       })
       .from(conversationMembers)
       .innerJoin(

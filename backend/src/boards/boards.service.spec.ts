@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { BoardsService } from './boards.service';
 import { CountersService } from '../counters/counters.service';
+import { BlocksService } from '../social/blocks.service';
 import { PG_CONNECTION } from '../db/dbProvider';
 import { REDIS_CLIENT } from '../common/redis/redis.constants';
 
@@ -17,6 +18,7 @@ describe('BoardsService', () => {
     query: {
       boards: { findFirst: jest.fn() },
       boardMembers: { findFirst: jest.fn() },
+      boardMemberPermissionOverrides: { findFirst: jest.fn() },
       boardSections: { findFirst: jest.fn() },
       boardItems: { findFirst: jest.fn(), findMany: jest.fn() },
       boardSaves: { findFirst: jest.fn() },
@@ -72,6 +74,9 @@ describe('BoardsService', () => {
     jest.clearAllMocks();
     mockDb.select.mockReset();
     mockDb.transaction.mockReset();
+    mockDb.query.boardMemberPermissionOverrides.findFirst
+      .mockReset()
+      .mockResolvedValue(null);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -79,6 +84,10 @@ describe('BoardsService', () => {
         { provide: PG_CONNECTION, useValue: mockDb },
         { provide: REDIS_CLIENT, useValue: mockRedis },
         { provide: CountersService, useValue: mockCountersService },
+        {
+          provide: BlocksService,
+          useValue: { isBlockedEither: jest.fn().mockResolvedValue(false) },
+        },
       ],
     }).compile();
 
@@ -140,6 +149,175 @@ describe('BoardsService', () => {
       const result = await service.findOne('board-1');
       expect(result.id).toBe('board-1');
       expect(result.title).toBe('Test Board');
+    });
+  });
+
+  describe('create', () => {
+    it('rejects a clock time without a corresponding date', async () => {
+      await expect(
+        service.create({ id: 'owner' } as never, {
+          title: 'Night market',
+          startTime: '20:00',
+        }),
+      ).rejects.toThrow('Select a date for each time');
+    });
+
+    it('rejects a same-day finish before the plan starts', async () => {
+      await expect(
+        service.create({ id: 'owner' } as never, {
+          title: 'Night market',
+          startDate: '2026-12-18',
+          endDate: '2026-12-18',
+          startTime: '20:00',
+          endTime: '01:30',
+        }),
+      ).rejects.toThrow('use the next date for an overnight plan');
+    });
+
+    it('keeps new freeform board creation unavailable', async () => {
+      await expect(
+        service.create(
+          {
+            id: 'owner-1',
+            email: 'test@test.com',
+            name: 'Test',
+            bio: null,
+            avatarUrl: null,
+          },
+          { title: 'Canvas', boardType: 'FREEFORM' },
+        ),
+      ).rejects.toThrow(
+        'Freeform boards are coming soon. Create a Standard plan instead.',
+      );
+      expect(mockDb.insert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('effective board content permission', () => {
+    const viewer = {
+      id: 'viewer-1',
+      email: 'viewer@test.com',
+      name: 'Viewer',
+      bio: null,
+      avatarUrl: null,
+    };
+
+    beforeEach(() => {
+      mockDb.query.boards.findFirst.mockResolvedValue({
+        id: 'board-1',
+        ownerId: 'owner-1',
+        completedAt: null,
+      });
+      mockDb.query.boardMembers.findFirst.mockResolvedValue({
+        boardId: 'board-1',
+        userId: viewer.id,
+        role: 'VIEWER',
+      });
+    });
+
+    it('allows a Viewer when the Admin explicitly grants content editing', async () => {
+      mockDb.query.boardMemberPermissionOverrides.findFirst.mockResolvedValue({
+        allowed: true,
+      });
+
+      await expect(
+        service.requireWorkspaceMember('board-1', viewer, 'EDITOR'),
+      ).resolves.toMatchObject({ role: 'VIEWER' });
+    });
+
+    it('denies a Viewer when content editing is restricted', async () => {
+      mockDb.query.boardMemberPermissionOverrides.findFirst.mockResolvedValue({
+        allowed: false,
+      });
+
+      await expect(
+        service.requireWorkspaceMember('board-1', viewer, 'EDITOR'),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('uses the stored role when there is no explicit override', async () => {
+      await expect(
+        service.requireWorkspaceMember('board-1', viewer, 'EDITOR'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(
+        mockDb.query.boardMemberPermissionOverrides.findFirst,
+      ).toHaveBeenCalled();
+    });
+  });
+
+  describe('updateMemberPermissions', () => {
+    const admin = {
+      id: 'admin-1',
+      email: 'admin@test.com',
+      name: 'Admin',
+      bio: null,
+      avatarUrl: null,
+    };
+    const memberId = 'viewer-1';
+
+    beforeEach(() => {
+      mockDb.query.boardMembers.findFirst.mockResolvedValue({
+        userId: memberId,
+        role: 'VIEWER',
+      });
+    });
+
+    it('persists an Admin grant for a current board member', async () => {
+      withinBoardTransaction({ id: 'board-1', ownerId: admin.id });
+      const upsert = jest.fn().mockResolvedValue(undefined);
+      const values = jest.fn().mockReturnValue({ onConflictDoUpdate: upsert });
+      mockDb.insert.mockReturnValue({ values });
+
+      const result = await service.updateMemberPermissions(
+        'board-1',
+        memberId,
+        admin,
+        true,
+      );
+
+      expect(result.permissions).toEqual({
+        editBoardContent: true,
+        editBoardContentOverride: true,
+      });
+      expect(values).toHaveBeenCalledWith(
+        expect.objectContaining({
+          boardId: 'board-1',
+          userId: memberId,
+          permission: 'EDIT_BOARD_CONTENT',
+          allowed: true,
+          updatedBy: admin.id,
+        }),
+      );
+      expect(upsert).toHaveBeenCalled();
+    });
+
+    it('deletes an explicit override to restore the Viewer default', async () => {
+      withinBoardTransaction({ id: 'board-1', ownerId: admin.id });
+      const where = jest.fn().mockResolvedValue([]);
+      mockDb.delete.mockReturnValue({ where });
+
+      const result = await service.updateMemberPermissions(
+        'board-1',
+        memberId,
+        admin,
+        null,
+      );
+
+      expect(result.permissions).toEqual({
+        editBoardContent: false,
+        editBoardContentOverride: null,
+      });
+      expect(where).toHaveBeenCalled();
+    });
+
+    it('rejects permission changes from a Member', async () => {
+      withinBoardTransaction({ id: 'board-1', ownerId: 'owner-1' });
+      mockDb.query.boardMembers.findFirst.mockResolvedValue({ role: 'EDITOR' });
+
+      await expect(
+        service.updateMemberPermissions('board-1', memberId, admin, true),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockDb.insert).not.toHaveBeenCalled();
     });
   });
 
@@ -263,6 +441,9 @@ describe('BoardsService', () => {
           boardSections: { findMany: jest.fn().mockResolvedValue(days) },
           boardMembers: {
             findFirst: jest.fn().mockResolvedValue({ role: 'VIEWER' }),
+          },
+          boardMemberPermissionOverrides: {
+            findFirst: jest.fn().mockResolvedValue(null),
           },
         },
         select: jest.fn().mockReturnValue({

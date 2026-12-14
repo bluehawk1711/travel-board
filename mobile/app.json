@@ -37,11 +37,11 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#FFFFFF",
-          "image": "./assets/brand/splash-icon.png",
-          "imageWidth": 76,
+          "image": "./assets/brand/logo-horizontal-dark.png",
+          "imageWidth": 210,
           "dark": {
             "backgroundColor": "#121315",
-            "image": "./assets/brand/splash-icon-dark.png"
+            "image": "./assets/brand/logo-horizontal-light.png"
           }
         }
       ],
@@ -49,6 +49,19 @@
       "expo-image",
       "expo-font",
       "expo-web-browser",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Outscout to take a photo for your board cover.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "outscout-updates"
+        }
+      ],
       [
         "expo-build-properties",
         {

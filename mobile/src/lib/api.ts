@@ -18,17 +18,27 @@ import type {
   CatalogPlace,
   CatalogPlaceDetails,
   BoardMember,
+  BoardAnnouncement,
+  BoardNote,
+  BoardNoteVisibility,
+  BoardChecklistGroup,
+  BoardChecklistTask,
+  ChecklistPriority,
+  ChecklistVisibility,
   CommentItem,
   CommentListResult,
   ConversationSummary,
   ExploreResult,
   FeedSort,
   FollowListResult,
+  FollowRequestUser,
   MyBoard,
   NotificationListResult,
   PlaceDetails,
   PlaceResult,
   PublicProfile,
+  SavedPlace,
+  SavedPlacesPage,
   ReactionGroup,
   ReactionSummary,
   ReactionTarget,
@@ -36,7 +46,7 @@ import type {
   TokensResponse,
   UserBoardsResult,
 } from './types';
-import { createCollaborationClient, createTravelWorkspaceClient, UI_MESSAGES, type BoardDrive, type BoardRole, type DiscoveryBanner, type DrivePlaces, type PlaceForecast, type PlaceReviews, type ReportReason, type TravelMode, type TripCoverCredit, type UserSettings, type VisitPlacement } from '@travel-board/shared';
+import { createCollaborationClient, createTravelWorkspaceClient, UI_MESSAGES, type BoardDrive, type BoardRole, type DiscoveryBanner, type DrivePlaces, type NotificationPreferences, type OnboardingProfileInput, type PlaceForecast, type PlaceReviews, type ReportReason, type TravelMode, type TripCoverCredit, type UserSettings, type VisitPlacement } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
 import { resolveDevelopmentPhoto } from './development-photo';
@@ -127,19 +137,23 @@ export async function refreshAccessToken(): Promise<string | null> {
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = (async () => {
+    await apiUrlReady;
     const refreshToken = await getRefreshToken();
     if (!refreshToken) return null;
 
     try {
       const res = await fetch(`${getApiUrl()}/auth/refresh`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'ngrok-skip-browser-warning': '1' },
         body: JSON.stringify({ refreshToken }),
       });
       if (!res.ok) {
         logger.error('api', `POST /auth/refresh -> HTTP ${res.status} - session refresh rejected`);
-        await clearTokens();
-        return null;
+        if (res.status === 401 || res.status === 403) {
+          await clearTokens();
+          return null;
+        }
+        throw new ApiError(UI_MESSAGES.COMMON.API_UNAVAILABLE, res.status);
       }
       const data = (await res.json()) as {
         accessToken: string;
@@ -149,8 +163,7 @@ export async function refreshAccessToken(): Promise<string | null> {
       return data.accessToken;
     } catch (err) {
       logger.error('api', 'POST /auth/refresh - network or parse failure', err);
-      await clearTokens();
-      return null;
+      throw err;
     }
   })();
 
@@ -188,6 +201,18 @@ async function apiFetch<T>(
   try {
     response = await fetch(url, { ...init, headers });
 
+    // Local API and ngrok can briefly return gateway errors while services
+    // finish starting or reconnect. Retry safe reads only; never replay writes.
+    if ((method === 'GET' || method === 'HEAD') && [502, 503, 504].includes(response.status)) {
+      for (const delay of [450, 1_000]) {
+        if (init.signal?.aborted) break;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        if (init.signal?.aborted) break;
+        response = await fetch(url, { ...init, headers });
+        if (![502, 503, 504].includes(response.status)) break;
+      }
+    }
+
     // If 401 and we have a refresh token, try refreshing and retry once.
     if (response.status === 401 && token) {
       const newToken = await refreshAccessToken();
@@ -203,7 +228,7 @@ async function apiFetch<T>(
 
   if (!response.ok) {
     const tunnelOffline = new URL(origin).hostname.includes('.ngrok') && response.status >= 400 &&
-      response.headers.get('content-type')?.includes('text/html');
+      !response.headers.get('content-type')?.includes('application/json');
     const message = tunnelOffline ? UI_MESSAGES.COMMON.API_TUNNEL_OFFLINE : await extractErrorMessage(response);
     logger.error(
       'api',
@@ -245,10 +270,11 @@ export const api = {
     name: string,
     email: string,
     password: string,
+    onboarding?: OnboardingProfileInput,
   ): Promise<TokensResponse> {
     return apiFetch<TokensResponse>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, email, password }),
+      body: JSON.stringify({ name, email, password, ...onboarding }),
     });
   },
 
@@ -287,10 +313,13 @@ export const api = {
     });
   },
 
-  googleMobile(idToken: string): Promise<TokensResponse> {
+  googleMobile(
+    idToken: string,
+    onboarding?: OnboardingProfileInput,
+  ): Promise<TokensResponse> {
     return apiFetch<TokensResponse>('/auth/google/mobile', {
       method: 'POST',
-      body: JSON.stringify({ idToken }),
+      body: JSON.stringify({ idToken, ...onboarding }),
     });
   },
 
@@ -360,6 +389,31 @@ export const api = {
     return apiFetch<CatalogDestination>(`/places/catalog/cities/${encodeURIComponent(slug)}`, { signal });
   },
 
+  getSavedPlaces(offset = 0, limit = 24, signal?: AbortSignal) {
+    return apiFetch<SavedPlacesPage>(
+      `/places/saved?offset=${offset}&limit=${limit}`,
+      { signal },
+    );
+  },
+
+  getSavedPlaceIds(signal?: AbortSignal) {
+    return apiFetch<{ placeIds: string[] }>('/places/saved/ids', { signal });
+  },
+
+  savePlace(placeId: string) {
+    return apiFetch<{ saved: boolean; place: SavedPlace }>(
+      `/places/saved/${encodeURIComponent(placeId)}`,
+      { method: 'PUT' },
+    );
+  },
+
+  removeSavedPlace(placeId: string) {
+    return apiFetch<{ saved: boolean }>(
+      `/places/saved/${encodeURIComponent(placeId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
   getCatalogPlace(id: string, signal?: AbortSignal) {
     return apiFetch<CatalogPlaceDetails>(`/places/catalog/places/${encodeURIComponent(id)}`, { signal });
   },
@@ -410,6 +464,10 @@ export const api = {
 
   getSavedBoards(): Promise<MyBoard[]> {
     return apiFetch<MyBoard[]>('/boards/saved');
+  },
+
+  getBoardOverview(id: string) {
+    return apiFetch<import('@travel-board/shared').BoardOverview>(`/boards/${encodeURIComponent(id)}/overview`);
   },
 
   getBoard(id: string): Promise<BoardDetail> {
@@ -467,6 +525,8 @@ export const api = {
     categoryId?: string | null;
     startDate?: string | null;
     endDate?: string | null;
+    startTime?: string | null;
+    endTime?: string | null;
     coverImageUrl?: string;
   }): Promise<BoardDetail> {
     return apiFetch<BoardDetail>('/boards', {
@@ -488,9 +548,13 @@ export const api = {
       coverImageUrl?: string;
       visibility?: 'PUBLIC' | 'PRIVATE';
       boardType?: 'ITINERARY' | 'FREEFORM';
+      experienceType?: 'TRIP' | 'HANGOUT' | 'DATE' | 'HIKING' | 'NIGHT_OUT' | 'CUSTOM';
+      activityPreferences?: string[];
       categoryId?: string | null;
       startDate?: string | null;
       endDate?: string | null;
+      startTime?: string | null;
+      endTime?: string | null;
       archived?: boolean;
     },
   ): Promise<MyBoard> {
@@ -645,6 +709,21 @@ export const api = {
     });
   },
 
+  blockUser(userId: string): Promise<{ blocked: boolean }> {
+    return apiFetch(`/users/me/blocks/${userId}`, { method: 'POST' });
+  },
+
+  unblockUser(userId: string): Promise<{ blocked: boolean }> {
+    return apiFetch(`/users/me/blocks/${userId}`, { method: 'DELETE' });
+  },
+
+  reportUser(userId: string, reason: ReportReason, details: string): Promise<{ message: string }> {
+    return apiFetch(`/users/${userId}/reports`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, details }),
+    });
+  },
+
   bulkDeleteItems(boardId: string, itemIds: string[]): Promise<{ deletedIds: string[] }> {
     return apiFetch(`/boards/${boardId}/items/bulk-delete`, {
       method: 'PATCH',
@@ -767,12 +846,172 @@ export const api = {
     });
   },
 
+  updateBoardMemberPermissions(
+    boardId: string,
+    userId: string,
+    editBoardContent: boolean | null,
+  ): Promise<{ permissions: import('@travel-board/shared').BoardMemberPermissions }> {
+    return apiFetch(`/boards/${boardId}/members/${userId}/permissions`, {
+      method: 'PATCH',
+      body: JSON.stringify({ editBoardContent }),
+    });
+  },
+
   removeBoardMember(
     boardId: string,
     userId: string,
   ): Promise<{ removed: boolean }> {
     return apiFetch(`/boards/${boardId}/members/${userId}`, {
       method: 'DELETE',
+    });
+  },
+
+  getBoardAnnouncements(boardId: string): Promise<BoardAnnouncement[]> {
+    return apiFetch(`/boards/${boardId}/announcements`);
+  },
+
+  createBoardAnnouncement(
+    boardId: string,
+    payload: { title: string; content: string; notifyMembers: boolean },
+  ): Promise<BoardAnnouncement> {
+    return apiFetch(`/boards/${boardId}/announcements`, {
+      method: 'POST', body: JSON.stringify(payload),
+    });
+  },
+
+  updateBoardAnnouncement(
+    boardId: string,
+    announcementId: string,
+    payload: { title?: string; content?: string; pinned?: boolean },
+  ): Promise<BoardAnnouncement> {
+    return apiFetch(`/boards/${boardId}/announcements/${announcementId}`, {
+      method: 'PATCH', body: JSON.stringify(payload),
+    });
+  },
+
+  deleteBoardAnnouncement(boardId: string, announcementId: string): Promise<{ deleted: boolean }> {
+    return apiFetch(`/boards/${boardId}/announcements/${announcementId}`, { method: 'DELETE' });
+  },
+
+  markBoardAnnouncementRead(boardId: string, announcementId: string): Promise<{ readAt: string | null }> {
+    return apiFetch(`/boards/${boardId}/announcements/${announcementId}/read`, { method: 'POST' });
+  },
+
+  getBoardNotes(boardId: string): Promise<BoardNote[]> {
+    return apiFetch(`/boards/${boardId}/notes`);
+  },
+
+  createBoardNote(
+    boardId: string,
+    note: {
+      title: string;
+      content: string;
+      visibility: BoardNoteVisibility;
+      relatedItemId?: string | null;
+      sectionId?: string | null;
+    },
+  ): Promise<BoardNote> {
+    return apiFetch(`/boards/${boardId}/notes`, { method: 'POST', body: JSON.stringify(note) });
+  },
+
+  updateBoardNote(
+    boardId: string,
+    noteId: string,
+    changes: Partial<Pick<BoardNote, 'title' | 'content' | 'relatedItemId' | 'sectionId'>>,
+  ): Promise<BoardNote> {
+    return apiFetch(`/boards/${boardId}/notes/${noteId}`, { method: 'PATCH', body: JSON.stringify(changes) });
+  },
+
+  deleteBoardNote(boardId: string, noteId: string): Promise<{ deleted: boolean }> {
+    return apiFetch(`/boards/${boardId}/notes/${noteId}`, { method: 'DELETE' });
+  },
+
+  // ── Board checklists ───────────────────────────────────────────────
+
+  getBoardChecklists(boardId: string): Promise<BoardChecklistGroup[]> {
+    return apiFetch(`/boards/${boardId}/checklists`);
+  },
+
+  applyChecklistTemplate(boardId: string, groupKeys?: string[]): Promise<BoardChecklistGroup[]> {
+    return apiFetch<BoardChecklistGroup[]>(`/boards/${boardId}/checklists/template`, {
+      method: 'POST',
+      body: JSON.stringify(groupKeys ? { groupKeys } : {}),
+    });
+  },
+
+  createChecklistGroup(
+    boardId: string,
+    title: string,
+    visibility: ChecklistVisibility,
+  ): Promise<BoardChecklistGroup> {
+    return apiFetch(`/boards/${boardId}/checklists/groups`, {
+      method: 'POST',
+      body: JSON.stringify({ title, visibility }),
+    });
+  },
+
+  updateChecklistGroup(
+    boardId: string,
+    groupId: string,
+    title: string,
+  ): Promise<BoardChecklistGroup> {
+    return apiFetch(`/boards/${boardId}/checklists/groups/${groupId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    });
+  },
+
+  deleteChecklistGroup(boardId: string, groupId: string): Promise<{ deleted: boolean }> {
+    return apiFetch(`/boards/${boardId}/checklists/groups/${groupId}`, { method: 'DELETE' });
+  },
+
+  reorderChecklistGroups(boardId: string, orderedGroupIds: string[]): Promise<BoardChecklistGroup[]> {
+    return apiFetch(`/boards/${boardId}/checklists/groups/reorder`, {
+      method: 'PATCH',
+      body: JSON.stringify({ orderedGroupIds }),
+    });
+  },
+
+  createChecklistTask(
+    boardId: string,
+    groupId: string,
+    task: {
+      title: string;
+      description?: string | null;
+      assignedTo?: string | null;
+      dueAt?: string | null;
+      priority?: ChecklistPriority;
+    },
+  ): Promise<BoardChecklistTask> {
+    return apiFetch(`/boards/${boardId}/checklists/groups/${groupId}/tasks`, {
+      method: 'POST',
+      body: JSON.stringify(task),
+    });
+  },
+
+  updateChecklistTask(
+    boardId: string,
+    taskId: string,
+    changes: Partial<Pick<BoardChecklistTask, 'title' | 'description' | 'assignedTo' | 'dueAt' | 'priority' | 'completed'>>,
+  ): Promise<BoardChecklistTask> {
+    return apiFetch(`/boards/${boardId}/checklists/tasks/${taskId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(changes),
+    });
+  },
+
+  deleteChecklistTask(boardId: string, taskId: string): Promise<{ deleted: boolean }> {
+    return apiFetch(`/boards/${boardId}/checklists/tasks/${taskId}`, { method: 'DELETE' });
+  },
+
+  reorderChecklistTasks(
+    boardId: string,
+    groupId: string,
+    orderedTaskIds: string[],
+  ): Promise<BoardChecklistGroup[]> {
+    return apiFetch(`/boards/${boardId}/checklists/groups/${groupId}/tasks/reorder`, {
+      method: 'PATCH',
+      body: JSON.stringify({ orderedTaskIds }),
     });
   },
 
@@ -801,6 +1040,7 @@ export const api = {
     bio?: string;
     avatarUrl?: string;
     bannerUrl?: string;
+    privateProfile?: boolean;
   }): Promise<{ user: AuthUser }> {
     return apiFetch('/users/me', {
       method: 'PATCH',
@@ -811,7 +1051,7 @@ export const api = {
   toggleFollowUser(
     userId: string,
     following: boolean,
-  ): Promise<{ following: boolean; followerCount: number }> {
+  ): Promise<{ following: boolean; requested: boolean; followerCount: number }> {
     return apiFetch(`/users/${userId}/follow`, {
       method: following ? 'DELETE' : 'POST',
     });
@@ -829,40 +1069,31 @@ export const api = {
     return apiFetch(`/users/${userId}/following`);
   },
 
+  removeFollower(userId: string): Promise<{ removed: boolean; followerCount: number }> {
+    return apiFetch(`/users/me/followers/${userId}`, { method: 'DELETE' });
+  },
+
+  getMyFollowRequests(): Promise<FollowListResult<FollowRequestUser>> {
+    return apiFetch('/users/me/follow-requests');
+  },
+
+  respondToFollowRequest(
+    requesterId: string,
+    accept: boolean,
+  ): Promise<{ accepted?: boolean; rejected?: boolean; followerCount?: number }> {
+    return apiFetch(
+      `/users/me/follow-requests/${requesterId}${accept ? '/accept' : ''}`,
+      { method: accept ? 'POST' : 'DELETE' },
+    );
+  },
+
   // ── Uploads ────────────────────────────────────────────────
 
   async uploadImage(file: { uri: string; name: string; type: string }): Promise<{ url: string }> {
-    const token = await getAccessToken();
     const formData = new FormData();
     formData.append('file', file as unknown as Blob);
-
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-    };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-
-    // Note: Don't set Content-Type — let the runtime set it for multipart.
-    const uploadUrl = `${getApiUrl()}/uploads/image`;
-    let response: Response;
-    try {
-      response = await fetch(uploadUrl, {
-        method: 'POST',
-        headers,
-        body: formData,
-      });
-    } catch (err) {
-      logger.error('api', `POST /uploads/image - network failure (${uploadUrl})`, err);
-      throw err;
-    }
-
-    if (!response.ok) {
-      const message = await extractErrorMessage(response);
-      logger.error('api', `POST /uploads/image -> HTTP ${response.status} - ${message}`);
-      throw new ApiError(message, response.status);
-    }
-    const data = (await response.json()) as { url: string };
+    // The shared transport preserves multipart boundaries and refreshes auth.
+    const data = await apiFetch<{ url: string }>('/uploads/image', { method: 'POST', body: formData });
     // The API returns root-relative URLs (/uploads/<file>) — make them
     // absolute so <Image>/avatars/covers resolve against the backend host.
     return {
@@ -878,11 +1109,8 @@ export const api = {
 
   updateSettings(
     patch: Partial<
-      Pick<
-        UserSettings,
-        'themeMode' | 'notificationsEnabled' | 'emailUpdates' | 'currency'
-      >
-    >,
+      Omit<UserSettings, 'notificationPreferences'>
+    > & { notificationPreferences?: Partial<NotificationPreferences> },
   ): Promise<UserSettings> {
     return apiFetch<UserSettings>('/users/me/settings', {
       method: 'PATCH',

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BoardNotificationPreference } from "@/components/board-notification-preference";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BOARD_ROLE_LABELS, MAX_GROUP_MEMBERS, type BoardInviteSelection, type BoardRole, type InviteRole } from "@travel-board/shared";
 import { Trash2 } from "lucide-react";
@@ -11,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { TripMemberPicker } from "@/components/trip-member-picker";
-import { collaborationApi, fetchBoardMembers, removeBoardMember, updateBoardMemberRole } from "@/lib/api";
+import { collaborationApi, fetchBoardMembers, removeBoardMember, updateBoardMemberPermissions, updateBoardMemberRole } from "@/lib/api";
 import { conversationTitle } from "@/lib/chat-types";
 import { conversationListQueryOptions, queryKeys } from "@/lib/queries";
 import type { SearchUser } from "@/lib/types";
@@ -42,7 +43,10 @@ export function BoardMembers({ boardId, creatorId, viewerId, canManage, open, on
   const groupsQuery = useQuery({ ...conversationListQueryOptions, enabled: open && canManage && mode === "group" });
   const groups = groupsQuery.data?.filter((conversation) => conversation.type === "GROUP") ?? [];
   const creator = viewerId === creatorId;
-  const invalidate = () => client.invalidateQueries({ queryKey: queryKeys.board(boardId) });
+  const invalidate = () => {
+    void client.invalidateQueries({ queryKey: queryKeys.board(boardId) });
+    void client.invalidateQueries({ queryKey: queryKeys.boardMembers(boardId) });
+  };
 
   const invite = useMutation({
     mutationFn: async (target: BoardInviteSelection | { email: string }) => "email" in target
@@ -61,9 +65,14 @@ export function BoardMembers({ boardId, creatorId, viewerId, canManage, open, on
     mutationFn: ({ id, role }: { id: string; role: BoardRole }) => updateBoardMemberRole(boardId, id, role),
     onSuccess: invalidate,
   });
+  const changePermissions = useMutation({
+    mutationFn: ({ id, editBoardContent }: { id: string; editBoardContent: boolean | null }) =>
+      updateBoardMemberPermissions(boardId, id, editBoardContent),
+    onSuccess: invalidate,
+  });
   const remove = useMutation({ mutationFn: (id: string) => removeBoardMember(boardId, id), onSuccess: invalidate });
-  const error = invite.error ?? changeRole.error ?? remove.error ?? membersQuery.error;
-  const busy = invite.isPending || changeRole.isPending || remove.isPending;
+  const error = invite.error ?? changeRole.error ?? changePermissions.error ?? remove.error ?? membersQuery.error;
+  const busy = invite.isPending || changeRole.isPending || changePermissions.isPending || remove.isPending;
   const canInvite = mode === "email" ? Boolean(email.trim()) : mode === "group" ? Boolean(groupId) : Boolean(selected.length);
 
   return (
@@ -74,6 +83,7 @@ export function BoardMembers({ boardId, creatorId, viewerId, canManage, open, on
           <SheetDescription>{canManage ? "Invite people and manage their board access." : "People with access to this board."}</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {open && viewerId ? <BoardNotificationPreference boardId={boardId} viewerId={viewerId} /> : null}
           {canManage && <form className="space-y-3 rounded-xl border p-3" onSubmit={(event) => {
             event.preventDefault();
             if (!canInvite || busy) return;
@@ -118,6 +128,24 @@ export function BoardMembers({ boardId, creatorId, viewerId, canManage, open, on
                       {(creator ? ["OWNER", ...inviteRoles] as const : inviteRoles).map((value) => <DropdownMenuRadioItem key={value} value={value}>{BOARD_ROLE_LABELS[value]}</DropdownMenuRadioItem>)}
                     </DropdownMenuRadioGroup></DropdownMenuContent>
                   </DropdownMenu>
+                  {member.role !== "OWNER" && <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <Button
+                      size="sm"
+                      variant={member.permissions.editBoardContent ? "secondary" : "outline"}
+                      disabled={busy}
+                      aria-label={`${member.permissions.editBoardContent ? "Restrict" : "Allow"} board editing for ${member.user.name}`}
+                      onClick={() => changePermissions.mutate({ id: member.userId, editBoardContent: !member.permissions.editBoardContent })}
+                    >
+                      {member.permissions.editBoardContent ? "Editing allowed" : "Allow editing"}
+                    </Button>
+                    {member.permissions.editBoardContentOverride !== null && <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      aria-label={`Reset editing permission for ${member.user.name}`}
+                      onClick={() => changePermissions.mutate({ id: member.userId, editBoardContent: null })}
+                    >Use role default</Button>}
+                  </div>}
                   <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={`Remove ${member.user.name}`} onClick={() => { if (window.confirm(`Remove ${member.user.name} from this trip?`)) { changeRole.reset(); remove.mutate(member.userId); } }}><Trash2 /></Button>
                 </> : <span className="text-sm text-muted-foreground">{BOARD_ROLE_LABELS[member.role]}</span>}
               </li>;

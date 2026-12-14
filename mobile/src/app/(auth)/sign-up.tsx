@@ -26,12 +26,16 @@ import { api, ApiError } from '@/lib/api';
 import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
 import { queryClient } from '@/lib/query-client';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
+import { useOnboardingStore } from '@/lib/onboarding-store';
 
 export default function SignUpScreen() {
   const theme = useTheme();
   const router = useRouter();
   const setSession = useAuthStore((state) => state.setSession);
+  const onboardingPlan = useOnboardingStore((state) => state.plan);
+  const onboardingInterests = useOnboardingStore((state) => state.interests);
+  const clearOnboardingProfile = useOnboardingStore((state) => state.clearProfile);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -40,8 +44,12 @@ export default function SignUpScreen() {
 
   // Registration runs through a React Query mutation.
   const signUpMutation = useMutation({
-    mutationFn: (vars: { name: string; email: string; password: string }) =>
-      api.register(vars.name, vars.email, vars.password),
+    mutationFn: (vars: {
+      name: string;
+      email: string;
+      password: string;
+      onboarding: OnboardingProfileInput;
+    }) => api.register(vars.name, vars.email, vars.password, vars.onboarding),
   });
   const submitting = signUpMutation.isPending;
 
@@ -65,15 +73,20 @@ export default function SignUpScreen() {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password,
+        onboarding: {
+          onboardingPlan,
+          onboardingInterests,
+        },
       });
       await setSession(tokens);
+      await clearOnboardingProfile();
       queryClient.clear();
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
       );
     }
-  }, [name, email, password, confirm, router, setSession, signUpMutation]);
+  }, [name, email, password, confirm, setSession, signUpMutation, onboardingPlan, onboardingInterests, clearOnboardingProfile]);
 
   return (
     <SafeAreaView
@@ -169,7 +182,13 @@ export default function SignUpScreen() {
 
             <AuthDivider label={UI_MESSAGES.AUTH.OR} />
 
-            <GoogleButton />
+            <GoogleButton
+              onboardingProfile={{
+                onboardingPlan,
+                onboardingInterests,
+              }}
+              onAccountCreated={clearOnboardingProfile}
+            />
           </AuthShell>
         </ScrollView>
       </KeyboardAvoidingView>

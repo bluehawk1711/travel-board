@@ -1,4 +1,59 @@
-import { IsBoolean, IsIn, IsOptional, IsString, Length } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsIn,
+  IsObject,
+  IsOptional,
+  IsString,
+  Length,
+  ValidateNested,
+} from 'class-validator';
+
+export class UpdateNotificationPreferencesDto {
+  @IsOptional()
+  @IsBoolean()
+  boardActivity?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  boardInvitations?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  messages?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  mentions?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  announcements?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  polls?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  checklistAssignments?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  placeChanges?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  itineraryUpdates?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  tripReminders?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  socialFollows?: boolean;
+}
 
 /**
  * Mirrors the `theme_mode` Postgres enum and `THEME_MODES` in the repo-level
@@ -19,6 +74,12 @@ export class UpdateSettingsDto {
   @IsOptional()
   @IsBoolean()
   notificationsEnabled?: boolean;
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => UpdateNotificationPreferencesDto)
+  notificationPreferences?: UpdateNotificationPreferencesDto;
 
   @IsOptional()
   @IsBoolean()

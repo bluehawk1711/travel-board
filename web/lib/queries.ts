@@ -21,7 +21,7 @@ import {
   searchUsers,
   type BoardMember,
 } from "@/lib/api";
-import { fetchMyBoards, type MyBoard } from "@/lib/boards";
+import { fetchMyBoards, fetchSavedBoards, type MyBoard } from "@/lib/boards";
 import {
   fetchBoardCategories,
   type BoardCategory,
@@ -38,14 +38,22 @@ import type {
 /** Centralized cache keys — keep invalidation consistent across the app. */
 export const queryKeys = {
   myBoards: ["boards", "mine"] as const,
+  savedBoards: ["boards", "saved"] as const,
   board: (id: string) => ["board", id] as const,
   followingFeed: ["explore", "following"] as const,
   boardMembers: (boardId: string) => ["board", boardId, "members"] as const,
   boardItinerary: (boardId: string) => ["board", boardId, "itinerary"] as const,
   boardBudget: (boardId: string) => ["board", boardId, "budget"] as const,
+  boardChecklists: (boardId: string) => ["board", boardId, "checklists"] as const,
+  boardAnnouncements: (boardId: string) => ["board", boardId, "announcements"] as const,
+  boardNotes: (boardId: string, viewerId?: string) =>
+    (viewerId ? (["board", boardId, "notes", viewerId] as const) : (["board", boardId, "notes"] as const)),
   itineraryPublication: (boardId: string) => ["board", boardId, "itinerary-publication"] as const,
   me: ["me"] as const,
   mySettings: ["me", "settings"] as const,
+  followRequests: ["me", "follow-requests"] as const,
+  savedPlaces: ["me", "saved-places"] as const,
+  savedPlaceIds: ["me", "saved-place-ids"] as const,
   destinationOptions: ["explore", "destinations"] as const,
   boardCategories: ["board-categories"] as const,
   userSearch: (q: string) => ["users", "search", q] as const,
@@ -153,6 +161,16 @@ export function useMyBoards(): UseQueryResult<MyBoard[]> {
   return useQuery({
     queryKey: queryKeys.myBoards,
     queryFn: fetchMyBoards,
+    enabled: signedIn,
+  });
+}
+
+/** Boards I saved for later (auth-only). */
+export function useSavedBoards(): UseQueryResult<MyBoard[]> {
+  const signedIn = useSignedIn();
+  return useQuery({
+    queryKey: queryKeys.savedBoards,
+    queryFn: fetchSavedBoards,
     enabled: signedIn,
   });
 }

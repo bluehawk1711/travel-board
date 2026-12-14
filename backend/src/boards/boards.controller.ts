@@ -25,10 +25,16 @@ import { BatchItemsDto, BulkDeleteItemsDto } from './dto/batch-items.dto';
 import { SaveItemToBoardDto } from './dto/save-item.dto';
 import { CopySectionToBoardDto } from './dto/copy-section.dto';
 import { ReorderSectionsDto } from './dto/reorder-sections.dto';
-import { AddMemberDto, UpdateMemberRoleDto } from './dto/member.dto';
+import {
+  AddMemberDto,
+  UpdateMemberPermissionsDto,
+  UpdateMemberRoleDto,
+} from './dto/member.dto';
 import { UpdateCanvasNodesDto } from './dto/canvas.dto';
 import { SectionFrameBodyDto } from './dto/section.dto';
 import { ChatGateway } from '../chat/chat.gateway';
+import { BoardPlacePushService } from './board-place-push.service';
+import { BoardChecklistPushService } from './board-checklist-push.service';
 
 @ApiTags('boards')
 @ApiBearerAuth('bearer')
@@ -38,6 +44,8 @@ export class BoardsController {
     private readonly boardsService: BoardsService,
     private readonly boardsGateway: BoardsGateway,
     private readonly chatGateway: ChatGateway,
+    private readonly placePush: BoardPlacePushService,
+    private readonly checklistPush: BoardChecklistPushService,
   ) {}
 
   @Post()
@@ -246,6 +254,12 @@ export class BoardsController {
     @Body() dto: CreateItemDto,
   ) {
     const item = await this.boardsService.createItem(id, user, dto);
+    if (this.isPlaceItem(item.type)) {
+      this.placePush.added(id, user.id, item.title);
+    }
+    if (this.isChecklistItem(item.type, item.metadata)) {
+      this.checklistPush.changed(id, user.id, 'added', item.title);
+    }
     this.broadcast({
       type: dto.sectionId === null ? 'board:updated' : 'item:created',
       boardId: id,
@@ -266,6 +280,9 @@ export class BoardsController {
     @Body() dto: SaveItemToBoardDto,
   ) {
     const item = await this.boardsService.saveItemToBoard(itemId, user, dto);
+    if (this.isPlaceItem(item.type)) {
+      this.placePush.added(item.boardId, user.id, item.title);
+    }
     this.broadcast({
       type: 'item:created',
       boardId: item.boardId,
@@ -282,6 +299,19 @@ export class BoardsController {
     @Body() dto: UpdateItemDto,
   ) {
     const item = await this.boardsService.updateItem(itemId, user, dto);
+    if (this.isPlaceItem(item.type)) {
+      this.placePush.updated(item.boardId, user.id, item.title);
+    }
+    const checklistContentChanged =
+      dto.title !== undefined ||
+      dto.description !== undefined ||
+      dto.metadata !== undefined;
+    if (
+      checklistContentChanged &&
+      this.isChecklistItem(item.type, item.metadata)
+    ) {
+      this.checklistPush.changed(item.boardId, user.id, 'updated', item.title);
+    }
     this.broadcast({
       type: 'item:updated',
       boardId: item.boardId,
@@ -317,6 +347,12 @@ export class BoardsController {
   ) {
     const item = await this.boardsService.requireItem(itemId);
     const result = await this.boardsService.removeItem(itemId, user);
+    if (this.isPlaceItem(item.type)) {
+      this.placePush.removed(item.boardId, user.id, item.title);
+    }
+    if (this.isChecklistItem(item.type, item.metadata)) {
+      this.checklistPush.changed(item.boardId, user.id, 'removed', item.title);
+    }
     this.broadcast({
       type: 'item:removed',
       boardId: item.boardId,
@@ -483,6 +519,23 @@ export class BoardsController {
     return result;
   }
 
+  @Patch(':id/members/:userId/permissions')
+  async updateMemberPermissions(
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateMemberPermissionsDto,
+  ) {
+    const result = await this.boardsService.updateMemberPermissions(
+      id,
+      userId,
+      user,
+      dto.editBoardContent,
+    );
+    this.broadcast({ type: 'board:updated', boardId: id, actorId: user.id });
+    return result;
+  }
+
   @Delete(':id/members/:userId')
   async removeMember(
     @Param('id') id: string,
@@ -496,6 +549,18 @@ export class BoardsController {
       .broadcastBoardMembershipChanged(id, [userId])
       .catch(() => {});
     return result;
+  }
+
+  private isPlaceItem(type: string): boolean {
+    return ['PLACE', 'RESTAURANT', 'HOTEL', 'ACTIVITY'].includes(type);
+  }
+
+  private isChecklistItem(type: string, metadata: unknown): boolean {
+    if (type !== 'CHECKLIST' || !metadata || typeof metadata !== 'object') {
+      return false;
+    }
+    const value = metadata as Record<string, unknown>;
+    return value.kind === 'CHECKLIST';
   }
 
   private broadcast(

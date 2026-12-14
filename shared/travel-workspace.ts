@@ -3,9 +3,7 @@ import type { TripCoverCredit } from './trip';
 export const DESTINATION_TYPES = ['PLACE', 'RESTAURANT', 'HOTEL', 'ACTIVITY'] as const;
 export const TRAVEL_WORKSPACE_COLORS = {
   forest: '#1A3A2C',
-  lime: '#B7F633',
   onForest: '#FFFFFF',
-  onLime: '#131F00',
   route: '#6D8976',
   crossDay: '#A47743',
 } as const;

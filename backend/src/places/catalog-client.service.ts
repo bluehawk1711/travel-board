@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -103,6 +104,75 @@ export class CatalogClient {
     });
   }
 
+  async providerPost(
+    provider: 'tomtom' | 'google',
+    path: string,
+    userId: string,
+    body: object,
+  ): Promise<unknown> {
+    if (!this.internalKey) {
+      throw new ServiceUnavailableException(
+        MESSAGES.PLACES.CATALOG_UNAVAILABLE,
+      );
+    }
+    try {
+      return await this.request(
+        `/internal/providers/${provider}/${path}`,
+        {},
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.internalKey}`,
+            'X-Outscout-User': userId,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        },
+      );
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new ServiceUnavailableException(
+          MESSAGES.PLACES.PROVIDER_UNAVAILABLE,
+        );
+      }
+      throw error;
+    }
+  }
+
+  async providerRoutePost(
+    path: 'suggest' | 'discover' | 'nearby' | 'details',
+    userId: string,
+    body: object,
+  ): Promise<unknown> {
+    if (!this.internalKey) {
+      throw new ServiceUnavailableException(
+        MESSAGES.PLACES.CATALOG_UNAVAILABLE,
+      );
+    }
+    try {
+      return await this.request(
+        `/internal/provider-route/${path}`,
+        {},
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.internalKey}`,
+            'X-Outscout-User': userId,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        },
+      );
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new ServiceUnavailableException(
+          MESSAGES.PLACES.PROVIDER_UNAVAILABLE,
+        );
+      }
+      throw error;
+    }
+  }
+
   private async request(
     path: string,
     query: object,
@@ -146,6 +216,9 @@ export class CatalogClient {
       }
       if (response.status === 409) {
         throw new ConflictException(MESSAGES.PLACES.CATALOG_CONFLICT);
+      }
+      if (response.status === 429) {
+        throw new HttpException(MESSAGES.PLACES.PROVIDER_LIMIT, 429);
       }
       if (response.status < 500 || signal.aborted) break;
     }

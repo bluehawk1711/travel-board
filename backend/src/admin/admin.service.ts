@@ -204,6 +204,9 @@ export class AdminService {
           bio: users.bio,
           adminStaff: users.adminStaff,
           suspendedAt: users.suspendedAt,
+          onboardingPlan: users.onboardingPlan,
+          onboardingInterests: users.onboardingInterests,
+          onboardingCompletedAt: users.onboardingCompletedAt,
           createdAt: users.createdAt,
         })
         .from(users)

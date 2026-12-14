@@ -1,6 +1,6 @@
 import { Ionicons } from '@/components/ui/brand-icons';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, View, useAnimatedValue } from 'react-native';
 
 import { ReactorsSheet } from '@/components/reactions/reactors-sheet';
 import { ThemedText } from '@/components/themed-text';
@@ -45,9 +45,20 @@ export function ReactionBar({
   const theme = useTheme();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [reactorsOpen, setReactorsOpen] = useState(false);
+  const pickerProgress = useAnimatedValue(0);
   const data = summary ?? EMPTY_REACTIONS;
   const hasReactions = data.counts.length > 0;
   const canShowReactors = Boolean(targetType && targetId);
+  const isPickerVisible = pickerVisible ?? pickerOpen;
+  useEffect(() => {
+    Animated.spring(pickerProgress, {
+      toValue: isPickerVisible ? 1 : 0,
+      useNativeDriver: true,
+      damping: 17,
+      stiffness: 240,
+      mass: 0.7,
+    }).start();
+  }, [isPickerVisible, pickerProgress]);
   const closePicker = () => {
     setPickerOpen(false);
     onPickerClose?.();
@@ -68,32 +79,16 @@ export function ReactionBar({
         {data.counts.slice(0, 4).map(({ emoji, count }) => {
           const mine = data.mine.includes(emoji);
           return (
-            <Pressable
+            <ReactionChip
               key={emoji}
+              emoji={emoji}
+              count={count}
+              mine={mine}
+              backgroundColor={mine ? theme.primaryContainer : theme.backgroundElement}
+              textColor={mine ? theme.primaryDark : theme.textSecondary}
               onPress={() => react(emoji)}
               onLongPress={() => canShowReactors && setReactorsOpen(true)}
-              delayLongPress={280}
-              accessibilityHint="Long press to see who reacted"
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: mine
-                    ? theme.primaryContainer
-                    : theme.backgroundElement,
-                  borderColor: mine ? theme.primary : 'transparent',
-                },
-              ]}
-            >
-              <ThemedText style={styles.emoji}>{emoji}</ThemedText>
-              <ThemedText
-                style={[
-                  styles.count,
-                  { color: mine ? theme.primaryDark : theme.textSecondary },
-                ]}
-              >
-                {count}
-              </ThemedText>
-            </Pressable>
+            />
           );
         })}
         {!hideAddButton ? (
@@ -126,13 +121,15 @@ export function ReactionBar({
       ) : null}
 
       {inlinePicker ? (
-        (pickerVisible ?? pickerOpen) ? (
-          <View
+        isPickerVisible ? (
+          <Animated.View
             style={[
               styles.inlinePicker,
               {
                 backgroundColor: theme.chatSurface,
                 borderColor: theme.chatBorder,
+                opacity: pickerProgress,
+                transform: [{ scale: pickerProgress.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }) }],
               },
             ]}
           >
@@ -164,7 +161,7 @@ export function ReactionBar({
                 </Pressable>
               ))}
             </ScrollView>
-          </View>
+          </Animated.View>
         ) : null
       ) : (
         <Modal
@@ -216,6 +213,34 @@ export function ReactionBar({
       )}
     </View>
   );
+}
+
+function ReactionChip({ emoji, count, mine, backgroundColor, textColor, onPress, onLongPress }: {
+  emoji: string;
+  count: number;
+  mine: boolean;
+  backgroundColor: string;
+  textColor: string;
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
+  const theme = useTheme();
+  const scale = useAnimatedValue(0.82);
+  useEffect(() => {
+    Animated.spring(scale, { toValue: 1, useNativeDriver: true, damping: 14, stiffness: 260, mass: 0.6 }).start();
+  }, [count, scale]);
+  return <Animated.View style={{ transform: [{ scale }] }}>
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={280}
+      accessibilityHint="Long press to see who reacted"
+      style={({ pressed }) => [styles.chip, { backgroundColor, borderColor: mine ? theme.primary : 'transparent', transform: [{ scale: pressed ? 0.94 : 1 }] }]}
+    >
+      <ThemedText style={styles.emoji}>{emoji}</ThemedText>
+      <ThemedText style={[styles.count, { color: textColor }]}>{count}</ThemedText>
+    </Pressable>
+  </Animated.View>;
 }
 
 const styles = StyleSheet.create({

@@ -1,4 +1,5 @@
 const { getDefaultConfig } = require('expo/metro-config');
+const { withUniwindConfig } = require('uniwind/metro');
 
 const config = getDefaultConfig(__dirname);
 
@@ -6,4 +7,7 @@ const config = getDefaultConfig(__dirname);
 // node_modules through the `file:` dependency in package.json).
 config.watchFolders = [`${__dirname}/../shared`];
 
-module.exports = config;
+module.exports = withUniwindConfig(config, {
+  cssEntryFile: './src/global.css',
+  dtsFile: './src/uniwind-env.d.ts',
+});

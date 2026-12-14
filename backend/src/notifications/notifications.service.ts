@@ -5,8 +5,26 @@ import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
 import { notifications, users } from '../db/schema';
 import { PushService } from '../push/push.service';
+import type { NotificationPreferenceKey } from '../../../shared/index';
+
+const PREFERENCE_BY_NOTIFICATION: Record<
+  NotificationType,
+  NotificationPreferenceKey
+> = {
+  FOLLOW_REQUEST: 'socialFollows',
+  NEW_FOLLOWER: 'socialFollows',
+  NEW_BOARD_FOLLOWER: 'socialFollows',
+  NEW_COMMENT: 'boardActivity',
+  NEW_LIKE: 'boardActivity',
+  NEW_SAVE: 'boardActivity',
+  NEW_CHAT_MESSAGE: 'messages',
+  TRIP_REMINDER: 'tripReminders',
+  BOARD_ANNOUNCEMENT: 'announcements',
+  MENTION: 'mentions',
+};
 
 export type NotificationType =
+  | 'FOLLOW_REQUEST'
   | 'NEW_FOLLOWER'
   | 'NEW_BOARD_FOLLOWER'
   | 'NEW_COMMENT'
@@ -14,6 +32,7 @@ export type NotificationType =
   | 'NEW_SAVE'
   | 'NEW_CHAT_MESSAGE'
   | 'TRIP_REMINDER'
+  | 'BOARD_ANNOUNCEMENT'
   | 'MENTION';
 
 export interface CreateNotificationInput {
@@ -30,6 +49,15 @@ export interface CreateNotificationInput {
   metadata?: Record<string, unknown>;
   /** Push copy; derived from type + metadata when omitted. */
   push?: { title: string; body: string };
+  /** Override the default push category for structured events sharing a type. */
+  preference?: NotificationPreferenceKey;
+  /** Send a less specific push when the primary category is disabled. */
+  pushFallback?: {
+    title: string;
+    body: string;
+    preference: NotificationPreferenceKey;
+    data?: Record<string, string>;
+  };
 }
 
 export interface NotificationItem {
@@ -142,9 +170,10 @@ export class NotificationsService {
         type: row.type,
         metadata: readMetadata(row.metadata),
       });
-    void this.pushService.sendToUser(row.userId, {
+    const pushPayload = {
       title: copy.title,
       body: copy.body,
+      preference: input.preference ?? PREFERENCE_BY_NOTIFICATION[row.type],
       data: {
         type: row.type,
         notificationId: row.id,
@@ -152,7 +181,16 @@ export class NotificationsService {
         ...(row.targetType ? { targetType: row.targetType } : {}),
         actorId: row.actorId,
       },
-    });
+    };
+    if (input.pushFallback) {
+      void this.pushService.sendToUsersWithFallback(
+        [row.userId],
+        pushPayload,
+        input.pushFallback,
+      );
+    } else {
+      void this.pushService.sendToUser(row.userId, pushPayload);
+    }
 
     return this.toItem(
       {
@@ -294,16 +332,26 @@ export class NotificationsService {
         type: rows[0].type,
         metadata: readMetadata(rows[0].metadata),
       });
-    void this.pushService.sendToUsers(recipientIds, {
+    const pushPayload = {
       title: copy.title,
       body: copy.body,
+      preference: input.preference ?? PREFERENCE_BY_NOTIFICATION[input.type],
       data: {
         type: input.type,
         ...(input.targetId ? { targetId: input.targetId } : {}),
         ...(input.targetType ? { targetType: input.targetType } : {}),
         actorId: input.actorId,
       },
-    });
+    };
+    if (input.pushFallback) {
+      void this.pushService.sendToUsersWithFallback(
+        recipientIds,
+        pushPayload,
+        input.pushFallback,
+      );
+    } else {
+      void this.pushService.sendToUsers(recipientIds, pushPayload);
+    }
   }
 
   private toItem(
@@ -340,6 +388,11 @@ export class NotificationsService {
     const excerpt = asString(row.metadata?.['excerpt']);
 
     switch (row.type) {
+      case 'FOLLOW_REQUEST':
+        return {
+          title: 'Follow request',
+          body: `${actorName} requested to follow you`,
+        };
       case 'NEW_FOLLOWER':
         return {
           title: 'New follower',
@@ -371,6 +424,13 @@ export class NotificationsService {
             ? `${boardTitle} is coming up`
             : 'Your trip is coming up',
         };
+      case 'BOARD_ANNOUNCEMENT':
+        return {
+          title: 'Board announcement',
+          body: boardTitle
+            ? `A new update was posted to ${boardTitle}`
+            : 'A new update was posted to your board',
+        };
       case 'NEW_LIKE':
         return {
           title: 'New like',
@@ -386,6 +446,10 @@ export class NotificationsService {
             : `${actorName} saved something of yours`,
         };
       case 'MENTION':
+        return {
+          title: `${actorName} mentioned you`,
+          body: excerpt ?? 'Open the conversation to see their message',
+        };
       default:
         return { title: 'Outscout', body: 'You have a new notification' };
     }

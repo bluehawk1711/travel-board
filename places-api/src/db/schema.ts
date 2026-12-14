@@ -3,12 +3,14 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  date,
   doublePrecision,
   foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -219,6 +221,50 @@ export const catalogActions = pgTable(
   },
   (table) => [
     index("catalog_admin_actions_created_idx").on(table.createdAt, table.id),
+  ],
+);
+
+export const providerMonthlyUsage = pgTable(
+  "provider_monthly_usage",
+  {
+    provider: text().notNull(),
+    monthStart: date("month_start").notNull(),
+    requestCount: integer("request_count").notNull().default(0),
+    dayStart: date("day_start").notNull(),
+    dailyRequestCount: integer("daily_request_count").notNull().default(0),
+    operationCounts: jsonb("operation_counts")
+      .$type<Record<string, number>>()
+      .notNull()
+      .default({}),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.provider, table.monthStart] })],
+);
+
+export const providerUserMonthlyUsage = pgTable(
+  "provider_user_monthly_usage",
+  {
+    provider: text().notNull(),
+    userId: text("user_id").notNull(),
+    monthStart: date("month_start").notNull(),
+    dayStart: date("day_start").notNull(),
+    requestCount: integer("request_count").notNull().default(0),
+    dailyRequestCount: integer("daily_request_count").notNull().default(0),
+    operationCounts: jsonb("operation_counts")
+      .$type<Record<string, number>>()
+      .notNull()
+      .default({}),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.provider, table.userId, table.monthStart],
+    }),
+    index("provider_user_monthly_usage_month_idx").on(table.monthStart),
   ],
 );
 

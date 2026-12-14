@@ -1,28 +1,28 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, BackHandler, Pressable, ScrollView, StyleSheet, View, useAnimatedValue, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Switch, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
-import * as Haptics from 'expo-haptics';
+import { hapticFeedback } from '../../lib/haptics';
 import * as Location from 'expo-location';
-import { useReducedMotion } from 'react-native-reanimated';
+import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BOARD_READ_ONLY, comparePosition, driveDistance, driveRevision, driveTime, formatMinor, isDestination, minorInput, nearbyPlaceGroup, orderedTripDays, parseMinor,
-  TRAVEL_MODES, TRAVEL_WORKSPACE_COLORS, UI_MESSAGES, tripProgress, tripStatus, visitingOrder, type TravelMode, type VisitPlacement,
+  BOARD_READ_ONLY, comparePosition, driveDistance, driveRevision, driveTime, isDestination, minorInput, nearbyPlaceGroup, orderedTripDays, parseMinor,
+  TRAVEL_MODES, UI_MESSAGES, visitingOrder, type TravelMode, type VisitPlacement,
 } from '@travel-board/shared';
 import { AppSheet } from '@/components/ui/app-sheet';
 import { Avatar } from '@/components/avatar';
 import { IconButton } from '@/components/ui/icon-button';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { LoadingSection } from '@/components/ui/loading-section';
-import { Chip, PillButton } from '@/components/ui/pill-button';
-import { GlassSurface } from '@/components/premium/glass';
+import { EmptySection } from '@/components/ui/empty-section';
+import { Sortable } from '@/components/panelui/sortable';
+import { PillButton } from '@/components/ui/pill-button';
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { PlaceMap } from '@/components/place-map';
 import { ThemedText } from '@/components/themed-text';
-import { boardCoverPlaceholder } from '@/constants/board-cover';
 import { Radius, Spacing } from '@/constants/theme';
-import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
-import { api, asPlaceResult, workspaceApi } from '@/lib/api';
+import { useTheme } from '@/hooks/use-theme';
+import { api, asPlaceResult } from '@/lib/api';
 import { formatRange, sectionDate } from '@/lib/board-display';
 import type { BoardDetail, BoardItem } from '@/lib/board-types';
 import type { CatalogPlace } from '@/lib/types';
@@ -45,6 +45,7 @@ export function TravelVisitDetails({ board, item, editable, close, saved, showMa
   board: BoardDetail; item: BoardItem; editable: boolean; close: () => void; saved: () => void;
   showMap: () => void; remove: () => void; move: (item: BoardItem, placement: VisitPlacement) => Promise<boolean>;
 }) {
+  const theme = useTheme();
   const client = useQueryClient();
   const [title, setTitle] = useState(item.title);
   const initialDay = board.sections.find((section) => section.id === item.sectionId)?.isUnscheduled ? '' : item.sectionId;
@@ -98,9 +99,8 @@ export function TravelVisitDetails({ board, item, editable, close, saved, showMa
       <TripField label="Duration (min)" value={duration} onChangeText={setDuration} keyboardType="number-pad" maxLength={4} />
       <TripField label={'Estimated cost (' + currency + ')'} value={cost} onChangeText={setCost} keyboardType="decimal-pad" />
       <TripField label="Visit notes" multiline value={notes} onChangeText={setNotes} maxLength={2000} />
-      <View style={tripStyles.wrap}><Chip label="Lock arrival time" active={locked} onPress={() => setLocked(!locked)} />
-        <Chip label="Visited" active={visited} onPress={() => setVisited(!visited)} />
-      </View>
+      <View style={tripStyles.split}><ThemedText type="small">Lock arrival time</ThemedText><Switch accessibilityLabel="Lock arrival time" value={locked} onValueChange={setLocked} trackColor={{ true: theme.primary }} /></View>
+      <View style={tripStyles.split}><ThemedText type="small">Visited</ThemedText><Switch accessibilityLabel="Visited" value={visited} onValueChange={setVisited} trackColor={{ true: theme.primary }} /></View>
       <TripError>{commit.error?.message}</TripError>
       <PillButton label="Save visit" loading={commit.isPending} disabled={invalid} onPress={() => commit.mutate()} />
       <View style={tripStyles.wrap}>
@@ -203,6 +203,7 @@ interface WorkspaceProps {
   onAdd: (dayId?: string) => void;
   onRecommend: (place: CatalogPlace) => void;
   onAddDay: () => void;
+  onReorder: (sectionId: string, ids: string[]) => void;
   onLegacy: () => void;
   onOpen: (item: BoardItem) => void;
   onFullMap: () => void;
@@ -213,27 +214,17 @@ interface WorkspaceProps {
 
 export function NativeTravelWorkspace({
   board, editable, tab, setTab, focusedId, travelers, renderCanvas, onBack, onDetails, onMembers, onShare,
-  onChat, onAdd, onRecommend, onAddDay, onLegacy, onOpen, onFullMap, onOptions, onCopy, copying,
+  onChat, onAdd, onRecommend, onAddDay, onReorder, onLegacy, onOpen, onFullMap, onOptions, onCopy, copying,
 }: WorkspaceProps) {
   const [full, setFull] = useState(false);
   const [touchingCanvas, setTouchingCanvas] = useState(false);
-  const [credit, setCredit] = useState(false);
   const [canvasPlaces, setCanvasPlaces] = useState(false);
   const [savePlace, setSavePlace] = useState<CatalogPlace>();
   const [nearbyCategory, setNearbyCategory] = useState('All nearby');
-  const reducedMotion = useReducedMotion();
-  const scrollY = useAnimatedValue(0);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useAnimatedRef<Animated.ScrollView>();
   const theme = useTheme();
-  const dark = useResolvedScheme() === 'dark';
   const { height } = useWindowDimensions();
-  const days = orderedTripDays(board.sections);
   const order = visitingOrder(board.sections);
-  const { places, scheduled, percent } = tripProgress(board.sections);
-  const status = board.completedAt ? 'Completed' : board.archivedAt ? 'Archived' : tripStatus(board.startDate, board.endDate);
-  const budget = useQuery({ queryKey: queryKeys.boardBudget(board.id), queryFn: () => workspaceApi.budget(board.id),
-    enabled: Boolean(board.role), staleTime: 60_000 }).data;
-  const budgetAmount = budget?.settings.limitMinor ?? budget?.summary.estimate;
   const numbers = new Map(order.map(({ item, number }) => [item.id, number]));
   const items = board.sections.flatMap((section) => section.items.filter(isDestination));
   const first = items.find((item) => item.lat != null && item.lng != null);
@@ -258,11 +249,8 @@ export function NativeTravelWorkspace({
     const handler = BackHandler.addEventListener('hardwareBackPress', () => { setFull(false); return true; });
     return () => handler.remove();
   }, [full]);
-  const active = dark ? TRAVEL_WORKSPACE_COLORS.lime : TRAVEL_WORKSPACE_COLORS.forest;
-  const onActive = dark ? TRAVEL_WORKSPACE_COLORS.onLime : TRAVEL_WORKSPACE_COLORS.onForest;
-  const cover = board.coverImageUrl ?? boardCoverPlaceholder;
+  const active = theme.primary;
   return <Animated.ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.scrollContent} scrollEventThrottle={16}
-    onScroll={reducedMotion ? undefined : Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
     stickyHeaderIndices={full ? [] : [1]} scrollEnabled={!full && !touchingCanvas} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
     <View style={styles.heroWrap}>
       {!full && <>
@@ -275,59 +263,39 @@ export function NativeTravelWorkspace({
             <IconButton icon="ellipsis-horizontal" label="Trip options" onPress={onOptions} />
           </View>
         </View>
-        <View style={styles.cover}>
-          <Animated.View style={[StyleSheet.absoluteFill, !reducedMotion && { transform: [{ translateY: scrollY.interpolate({ inputRange: [0, 220], outputRange: [0, 30], extrapolate: 'clamp' }) }] }]}>
-            <Image source={cover} style={StyleSheet.absoluteFill} contentFit="cover" />
-          </Animated.View>
-          <View style={[StyleSheet.absoluteFill, styles.scrim]} />
-          <View style={styles.hero}>
-            <View style={tripStyles.row}>{board.destination && <ThemedText type="smallBold" style={styles.coverText}>{board.destination}</ThemedText>}
-              <ThemedText type="smallBold" style={styles.tripStatus}>{status}</ThemedText></View>
-            <ThemedText type="title" numberOfLines={3} style={styles.coverText}>{board.title}</ThemedText>
-            {board.description && <ThemedText type="small" numberOfLines={2} style={styles.coverText}>{board.description}</ThemedText>}
-            <ThemedText type="small" style={styles.coverText}>{[formatRange(board.startDate, board.endDate) ?? 'Dates open',
-              board.visibility === 'PRIVATE' ? 'Private' : null].filter(Boolean).join(' · ')}</ThemedText>
-            {(board.role || board.coverCredit) && <View style={tripStyles.split}>
-              {board.role && <Pressable style={tripStyles.row} accessibilityRole="button" accessibilityLabel="Manage travelers" onPress={onMembers}>
-                {travelers.slice(0, 3).map((person) => <Avatar key={person.id} uri={person.avatarUrl} name={person.name} size={24} />)}
-                <ThemedText type="smallBold" style={styles.coverText}>{board.memberCount} travelers</ThemedText>
-              </Pressable>}
-              {board.coverCredit && <IconButton icon="information-circle-outline" label="Photo credit" size={38} onPress={() => setCredit(true)} />}
-            </View>}
+        <View style={tripStyles.split}>
+          <View style={styles.identity}>
+            <ThemedText type="title" numberOfLines={2}>{board.title}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+              {[board.destination, formatRange(board.startDate, board.endDate)].filter(Boolean).join(' · ') || 'Dates open'}
+            </ThemedText>
+            {board.startTime || board.endTime ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {[board.startTime && `Starts ${board.startTime}`, board.endTime && `Ends ${board.endTime}`].filter(Boolean).join(' · ')}
+              </ThemedText>
+            ) : null}
           </View>
+          {board.role ? <Pressable style={tripStyles.row} accessibilityRole="button" accessibilityLabel={`Manage ${board.memberCount} travelers`} onPress={onMembers}>
+            {travelers.slice(0, 2).map((person) => <Avatar key={person.id} uri={person.avatarUrl} name={person.name} size={26} />)}
+          </Pressable> : null}
         </View>
         {board.completedAt && <TripPanel>
           <ThemedText type="small">{BOARD_READ_ONLY}</ThemedText>
           <PillButton compact variant="secondary" label="Duplicate board" loading={copying} onPress={onCopy} />
         </TripPanel>}
-        <TripPanel>
-          <View style={styles.overviewRow}>{[{ label: 'Days', value: days.length }, { label: 'Places', value: places }, { label: 'Travelers', value: board.memberCount }].map(({ label, value }) =>
-            <View key={label} style={tripStyles.grow}><ThemedText type="smallBold">{value}</ThemedText><ThemedText type="small" themeColor="textSecondary">{label}</ThemedText></View>)}
-            {board.role && <Pressable accessibilityRole="button" accessibilityLabel="Open trip budget" style={[styles.overviewBudget, { backgroundColor: theme.backgroundElement }]}
-              onPress={() => { setTab('budget'); scroll.current?.scrollTo({ y: 0, animated: !reducedMotion }); }}>
-              <ThemedText type="smallBold" numberOfLines={1}>{budget && budgetAmount ? formatMinor(budgetAmount, budget.settings.currency) : 'Open'}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">Trip budget</ThemedText>
-            </Pressable>}
-          </View>
-          <View style={tripStyles.split}><ThemedText type="smallBold">Planning progress</ThemedText><ThemedText type="small" themeColor="textSecondary">{scheduled} of {places} scheduled</ThemedText></View>
-          <View accessibilityRole="progressbar" accessibilityLabel="Places scheduled" accessibilityValue={{ min: 0, max: 100, now: percent }}
-            style={[styles.progressTrack, { backgroundColor: theme.backgroundElement }]}>
-            <View style={[styles.progressTrack, { width: `${percent}%`, backgroundColor: active }]} />
-          </View>
-        </TripPanel>
       </>}
     </View>
     <View style={[styles.sticky, { backgroundColor: theme.background }]}>
-      {!full && <GlassSurface style={styles.tabbar}>{tabs.map((entry) => <Pressable key={entry.id}
-        accessibilityRole="tab" accessibilityState={{ selected: tab === entry.id }} onPress={() => { setTab(entry.id); void Haptics.selectionAsync().catch(() => {}); }}
-        style={[styles.tab, tab === entry.id && { backgroundColor: active }]}>
-        <Ionicons name={entry.icon} size={17} color={tab === entry.id ? onActive : theme.text} />
-        <ThemedText type="smallBold" numberOfLines={1} style={tab === entry.id ? { color: onActive } : undefined}>{entry.label}</ThemedText>
-      </Pressable>)}</GlassSurface>}
+      {!full && <View style={[styles.tabbar, { borderColor: theme.borderSubtle }]}>{tabs.map((entry) => <Pressable key={entry.id}
+        accessibilityRole="tab" accessibilityState={{ selected: tab === entry.id }} onPress={() => { setTab(entry.id); hapticFeedback('selection'); }}
+        style={[styles.tab, { borderBottomColor: tab === entry.id ? active : 'transparent' }]}>
+        <Ionicons name={entry.icon} size={16} color={tab === entry.id ? theme.primaryDark : theme.textSecondary} />
+        <ThemedText type="smallBold" numberOfLines={1} themeColor={tab === entry.id ? 'primaryDark' : 'textSecondary'}>{entry.label}</ThemedText>
+      </Pressable>)}</View>}
     </View>
     {tab === 'board' && <View style={tripStyles.stack}>
       <View style={tripStyles.split}>
-        <View style={[tripStyles.row, tripStyles.grow]}>{full && <IconButton icon="chevron-back" label="Back to trip" onPress={() => setFull(false)} />}<ThemedText type="subtitle" numberOfLines={1} style={tripStyles.grow}>{full ? board.title : 'Spatial board'}</ThemedText></View>
+        <View style={[tripStyles.row, tripStyles.grow]}>{full && <IconButton icon="chevron-back" label="Back to trip" onPress={() => setFull(false)} />}<ThemedText type="subtitle" numberOfLines={1} style={tripStyles.grow}>{full ? board.title : 'Board canvas'}</ThemedText></View>
         {full && items.length > 0 && <IconButton icon="list-outline" label="Show canvas destinations" onPress={() => setCanvasPlaces(true)} />}
         <IconButton icon={full ? 'contract-outline' : 'expand-outline'} label={full ? 'Close fullscreen canvas' : 'Open fullscreen canvas'} onPress={() => { scroll.current?.scrollTo({ y: 0, animated: false }); setFull(!full); }} />
       </View>
@@ -341,7 +309,7 @@ export function NativeTravelWorkspace({
           <PillButton variant="ghost" label="Add day" onPress={onAddDay} />
         </View>}
         <TripPanel><View style={tripStyles.split}><ThemedText type="subtitle">Visiting order</ThemedText>
-          {editable && order.length > 0 && <PillButton compact variant="ghost" label="Reorder" onPress={onLegacy} />}
+          {editable && order.length > 0 && <ThemedText type="small" themeColor="textSecondary">Drag a handle</ThemedText>}
         </View>
           {board.sections.map((section, index) => {
             const visits = section.items.filter(isDestination).sort(comparePosition);
@@ -352,16 +320,28 @@ export function NativeTravelWorkspace({
               </View>
               {section.isUnscheduled && section.notes && <ThemedText type="small" themeColor="textSecondary">{section.notes}</ThemedText>}
               {!visits.length && <ThemedText type="small" themeColor="textSecondary">No destinations here yet.</ThemedText>}
-              {visits.map((item) => <Pressable key={item.id} accessibilityRole="button" style={[styles.visitRow, { borderColor: theme.borderSubtle }]} onPress={() => onOpen(item)}>
+              <Sortable value={visits.map((item) => item.id)} disabled={!editable} scrollRef={scroll}
+                onReorder={(ids) => {
+                  const places = new Set(ids);
+                  let cursor = 0;
+                  const ordered = [...section.items].sort(comparePosition).map((item) => places.has(item.id) ? ids[cursor++]! : item.id);
+                  hapticFeedback('medium');
+                  onReorder(section.id, ordered);
+                }}>
+              {visits.map((item) => <Sortable.Item key={item.id} id={item.id} style={[styles.visitRow, { borderColor: theme.borderSubtle, backgroundColor: theme.surfaceCard }]}>
+                {editable && visits.length > 1 ? <Sortable.Handle accessibilityLabel={`Reorder ${item.title}`} /> : null}
+                <Pressable accessibilityRole="button" onPress={() => onOpen(item)} style={styles.visitPress}>
                 <ThemedText type="smallBold" style={styles.visitNumber}>{numbers.get(item.id) ?? '–'}</ThemedText>
                 {item.imageUrl && <Image source={item.imageUrl} style={styles.thumbnail} recyclingKey={item.id} contentFit="cover" />}
                 <View style={tripStyles.grow}><ThemedText type="smallBold">{item.title}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">{[item.startTime, item.visit?.durationMinutes ? item.visit.durationMinutes + ' min' : item.placeCategory].filter(Boolean).join(' · ')}</ThemedText></View>
                 <Ionicons name="chevron-forward" size={17} color={theme.textSecondary} />
-              </Pressable>)}
+                </Pressable>
+              </Sortable.Item>)}
+              </Sortable>
             </View>;
           })}
-          {board.sections.length === 0 && <ThemedText type="small" themeColor="textSecondary">Assign destinations to a day to plan the order.</ThemedText>}
+          {board.sections.length === 0 && <EmptySection icon="map-outline" title="No stops yet" description="Add a day to build your visiting order." action={editable ? 'Add day' : undefined} onAction={onAddDay} />}
         </TripPanel>
         {editable && (suggestions.length > 0 || recommendations.isFetching || recommendations.isError) && <View style={tripStyles.stack}>
           <ThemedText type="subtitle">Discover more nearby</ThemedText>
@@ -384,7 +364,6 @@ export function NativeTravelWorkspace({
     {tab === 'itinerary' && <TravelItinerary board={board} edit={editable} onItem={onOpen} onLegacy={onLegacy} />}
     {tab === 'budget' && <TravelBudget board={board} editable={editable} />}
     {tab === 'map' && <NativeMap key={focusedId ?? 'map'} board={board} initialPlaceId={focusedId} open={onOpen} openFull={onFullMap} />}
-    {credit && board.coverCredit && <TravelPhotoCredit credit={board.coverCredit} close={() => setCredit(false)} />}
     {canvasPlaces && <AppSheet title="Canvas destinations" onClose={() => setCanvasPlaces(false)}>
       {items.map((item) => <PillButton key={item.id} label={(numbers.get(item.id) ?? '–') + '  ' + item.title} variant="ghost" onPress={() => { setCanvasPlaces(false); onOpen(item); }} />)}
     </AppSheet>}
@@ -396,17 +375,11 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.six, gap: Spacing.three },
   heroWrap: { gap: Spacing.two },
-  cover: { minHeight: 218, justifyContent: 'flex-end', borderRadius: Radius.xl, overflow: 'hidden' },
-  scrim: { backgroundColor: '#00000080' },
-  hero: { gap: Spacing.one, padding: Spacing.four },
-  coverText: { color: TRAVEL_WORKSPACE_COLORS.onForest },
-  tripStatus: { backgroundColor: TRAVEL_WORKSPACE_COLORS.lime, color: TRAVEL_WORKSPACE_COLORS.onLime, paddingHorizontal: Spacing.two, borderRadius: Radius.full },
-  overviewRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
-  overviewBudget: { flex: 1.55, padding: Spacing.one, borderRadius: Radius.lg, minHeight: 44 },
-  progressTrack: { height: 5, borderRadius: Radius.full, overflow: 'hidden' },
+  identity: { flex: 1, minWidth: 0, gap: Spacing.one },
+  visitPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 50 },
   sticky: { paddingVertical: Spacing.one },
-  tabbar: { flexDirection: 'row', borderRadius: Radius.full, padding: Spacing.half, gap: Spacing.half },
-  tab: { flex: 1, minHeight: 45, justifyContent: 'center', alignItems: 'center', gap: 2, borderRadius: Radius.full },
+  tabbar: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, gap: Spacing.half },
+  tab: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', gap: 2, borderBottomWidth: 2 },
   canvas: { borderRadius: Radius.xl, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   detailImage: { height: 170, borderRadius: Radius.lg },
   thumbnail: { width: 43, height: 43, borderRadius: Radius.md },

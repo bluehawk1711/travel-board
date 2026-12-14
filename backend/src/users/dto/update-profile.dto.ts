@@ -1,6 +1,16 @@
-import { IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  IsUrl,
+  MaxLength,
+} from 'class-validator';
 
 export class UpdateProfileDto {
+  @IsOptional()
+  @IsBoolean()
+  privateProfile?: boolean;
+
   @IsOptional()
   @IsString()
   @MaxLength(60)

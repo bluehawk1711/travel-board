@@ -98,7 +98,7 @@ export default function EditBoardScreen() {
   if (query.isLoading) {
     return (
       <SafeAreaView style={styles.center}>
-        <LoadingSection for="board" />
+        <LoadingSection for="form" />
       </SafeAreaView>
     );
   }
@@ -155,7 +155,7 @@ export default function EditBoardScreen() {
           }
         />
 
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <BoardForm
             initialValues={{
               title: board.title,
@@ -163,9 +163,13 @@ export default function EditBoardScreen() {
               description: board.description ?? '',
               visibility: board.visibility,
               boardType: board.boardType,
+              experienceType: board.experienceType,
+              activityPreferences: board.activityPreferences,
               categoryId: board.category?.id ?? null,
               startDate: toDateInput(board.startDate),
               endDate: toDateInput(board.endDate),
+              startTime: board.startTime,
+              endTime: board.endTime,
               coverImageUrl: board.coverImageUrl ?? undefined,
               coverCredit: board.coverCredit,
               currency: board.currency,
@@ -174,6 +178,7 @@ export default function EditBoardScreen() {
               archived: Boolean(board.archivedAt),
             }}
             submitLabel="Save changes"
+            showCoverPreview={false}
             manageSettings={board.role === 'OWNER'}
             onSubmit={submit}
             saving={saving}

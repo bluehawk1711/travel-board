@@ -12,8 +12,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BoardMasonry } from '@/components/board-masonry';
 import { myBoardCardModel, type BoardCardModel } from '@/components/board-card';
 import { ScreenHeader } from '@/components/premium/screen-header';
-import { ThemedText } from '@/components/themed-text';
-import { Chip, PillButton } from '@/components/ui/pill-button';
+import { AppSelect } from '@/components/ui/app-select';
+import { EmptySection } from '@/components/ui/empty-section';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
@@ -41,7 +41,7 @@ export default function BoardsScreen() {
   });
 
   const boards = useMemo(
-    () => (scope === 'mine' ? mineQuery.data ?? [] : savedQuery.data ?? []),
+    () => (scope === 'mine' ? (mineQuery.data ?? []).filter((board) => board.role) : savedQuery.data ?? []),
     [scope, mineQuery.data, savedQuery.data],
   );
   const cards = useMemo<BoardCardModel[]>(
@@ -63,39 +63,19 @@ export default function BoardsScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.chips}>
-          <Chip
-            label={UI_MESSAGES.BOARDS.FILTER_MINE}
-            active={scope === 'mine'}
-            onPress={() => setScope('mine')}
-          />
-          <Chip
-            label={UI_MESSAGES.BOARDS.FILTER_SAVED}
-            active={scope === 'saved'}
-            onPress={() => setScope('saved')}
-          />
-        </View>
+        <AppSelect label="Board collection" hideLabel value={scope} onChange={setScope}
+          options={[{ value: 'mine', label: UI_MESSAGES.BOARDS.FILTER_MINE }, { value: 'saved', label: UI_MESSAGES.BOARDS.FILTER_SAVED }]} />
 
         {failed ? (
-          <ThemedText themeColor="textSecondary" style={styles.centerText}>
-            {UI_MESSAGES.BOARDS.LOAD_FAILED}
-          </ThemedText>
+          <EmptySection icon="cloud-offline-outline" title={UI_MESSAGES.BOARDS.LOAD_FAILED}
+            action="Try again" onAction={() => void (scope === 'mine' ? mineQuery : savedQuery).refetch()} />
         ) : loading ? (
           <LoadingSection for="boards" />
         ) : cards.length === 0 ? (
-          <View style={styles.empty}>
-            <ThemedText themeColor="textSecondary" style={styles.centerText}>
-              {scope === 'mine'
-                ? UI_MESSAGES.BOARDS.EMPTY_MINE
-                : UI_MESSAGES.BOARDS.EMPTY_SAVED}
-            </ThemedText>
-            {scope === 'mine' ? (
-              <PillButton
-                label={UI_MESSAGES.BOARDS.CREATE_FIRST}
-                onPress={() => router.push('/board/create')}
-              />
-            ) : null}
-          </View>
+          <EmptySection icon={scope === 'mine' ? 'grid-outline' : 'bookmark-outline'}
+            title={scope === 'mine' ? UI_MESSAGES.BOARDS.EMPTY_MINE : UI_MESSAGES.BOARDS.EMPTY_SAVED}
+            action={scope === 'mine' ? UI_MESSAGES.BOARDS.CREATE_FIRST : undefined}
+            onAction={() => router.push('/board/create')} />
         ) : (
           <BoardMasonry
             cards={cards}
@@ -113,9 +93,5 @@ export default function BoardsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
   content: { paddingHorizontal: Spacing.three, gap: Spacing.two },
-  chips: { flexDirection: 'row', gap: Spacing.two, paddingBottom: Spacing.two },
-  centerText: { textAlign: 'center', paddingVertical: Spacing.five },
-  loader: { paddingVertical: Spacing.four },
-  empty: { alignItems: 'center', gap: Spacing.three },
   footerSpace: { height: 120 },
 });

@@ -190,7 +190,7 @@ export function TravelBudget({ board, editable }: { board: BoardDetail; editable
       <ThemedText type="title" style={styles.balance}>{money(summary.remaining ?? summary.estimate)}</ThemedText>
       {summary.utilization !== null && <>
         <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.min(100, summary.utilization) }}>
-          <View style={[styles.meter, { width: `${Math.min(100, summary.utilization)}%` }]} />
+          <View style={[styles.meter, { backgroundColor: theme.primary, width: `${Math.min(100, summary.utilization)}%` }]} />
         </View>
         <ThemedText type="small" style={styles.white}>{summary.utilization}% spent</ThemedText>
       </>}
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   white: { color: TRAVEL_WORKSPACE_COLORS.onForest },
   stat: { width: '30%', minWidth: 80, gap: Spacing.half, paddingTop: Spacing.one },
   track: { height: 6, borderRadius: Radius.full, overflow: 'hidden', backgroundColor: '#FFFFFF38' },
-  meter: { height: '100%', backgroundColor: TRAVEL_WORKSPACE_COLORS.lime },
+  meter: { height: '100%' },
   chart: { flexDirection: 'row', height: 6, borderRadius: Radius.full, overflow: 'hidden' },
   bar: { height: '100%' },
   expense: { minHeight: 54, paddingVertical: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

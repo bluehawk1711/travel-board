@@ -16,7 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PlaceMap } from '@/components/place-map';
 import { DriveSummary } from '@/components/board/drive-summary';
 import { AppSheet } from '@/components/ui/app-sheet';
-import { Chip, PillButton } from '@/components/ui/pill-button';
+import { AppSelect } from '@/components/ui/app-select';
+import { PillButton } from '@/components/ui/pill-button';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -202,9 +203,9 @@ export default function BoardMapScreen() {
         </View>
         {drivingOpen && driveDay ? (
           <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.driveDays}>
-              {board?.sections.map((section) => <Chip key={section.id} label={section.title} active={section.id === driveDay.id} onPress={() => { setSelectedId(null); setChosenDayId(section.id); }} />)}
-            </ScrollView>
+            <AppSelect label="Route day" value={driveDay.id}
+              options={board?.sections.map((section) => ({ value: section.id, label: section.title })) ?? []}
+              onChange={(sectionId) => { setSelectedId(null); setChosenDayId(sectionId); }} />
             <DriveSummary boardId={id} day={driveDay} drive={drive.data} busy={drive.isFetching} error={drive.error?.message ?? null} onCalculate={() => void drive.refetch()} onSelect={setSelectedId} onOpenPlace={(place) => {
               const visitDate = sectionDateValue(board?.startDate ?? null, board?.sections.findIndex((section) => section.id === driveDay.id) ?? -1);
               router.push({ pathname: '/catalog', params: { place, ...(visitDate ? { date: visitDate } : {}) } });
@@ -381,7 +382,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  driveDays: { gap: Spacing.two, alignItems: 'center' },
   backBtn: {
     borderRadius: Spacing.three,
     paddingHorizontal: Spacing.three,

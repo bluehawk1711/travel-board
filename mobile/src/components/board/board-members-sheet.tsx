@@ -7,8 +7,9 @@ import { TripMemberPicker } from '@/components/board/trip-pickers';
 import { TripError, TripField, TripPanel, tripStyles } from '@/components/board/workspace-controls';
 import { ThemedText } from '@/components/themed-text';
 import { AppSheet } from '@/components/ui/app-sheet';
+import { AppSelect } from '@/components/ui/app-select';
 import { LoadingSection } from '@/components/ui/loading-section';
-import { Chip, PillButton } from '@/components/ui/pill-button';
+import { PillButton } from '@/components/ui/pill-button';
 import { api, collaborationApi } from '@/lib/api';
 import { conversationName } from '@/lib/chat-display';
 import { queryKeys } from '@/lib/query-keys';
@@ -16,6 +17,8 @@ import type { SearchUser } from '@/lib/types';
 
 const modes = { people: 'Travelers', group: 'Chat group', email: 'Email' } as const;
 const roles = ['EDITOR', 'VIEWER'] as const;
+const roleOptions = roles.map((value) => ({ value, label: BOARD_ROLE_LABELS[value] }));
+const adminRoleOptions = [{ value: 'OWNER' as const, label: BOARD_ROLE_LABELS.OWNER }, ...roleOptions];
 
 export function BoardMembersSheet({ boardId, creatorId, viewerId, manage, onClose }: {
   boardId: string;
@@ -37,7 +40,10 @@ export function BoardMembersSheet({ boardId, creatorId, viewerId, manage, onClos
   const groupQuery = useQuery({ queryKey: queryKeys.conversations(), queryFn: api.getConversations, enabled: manage && mode === 'group' });
   const groups = groupQuery.data?.filter((conversation) => conversation.type === 'GROUP') ?? [];
   const creator = viewerId === creatorId;
-  const invalidate = () => client.invalidateQueries({ queryKey: queryKeys.board(boardId) });
+  const invalidate = () => {
+    void client.invalidateQueries({ queryKey: queryKeys.board(boardId) });
+    void client.invalidateQueries({ queryKey: queryKeys.boardMembers(boardId) });
+  };
 
   const invite = useMutation({
     mutationFn: async (target: BoardInviteSelection | { email: string }) => 'email' in target
@@ -54,27 +60,31 @@ export function BoardMembersSheet({ boardId, creatorId, viewerId, manage, onClos
     mutationFn: ({ id, role }: { id: string; role: BoardRole }) => api.updateBoardMemberRole(boardId, id, role),
     onSuccess: invalidate,
   });
+  const changePermissions = useMutation({
+    mutationFn: ({ id, editBoardContent }: { id: string; editBoardContent: boolean | null }) =>
+      api.updateBoardMemberPermissions(boardId, id, editBoardContent),
+    onSuccess: invalidate,
+  });
   const remove = useMutation({ mutationFn: (id: string) => api.removeBoardMember(boardId, id), onSuccess: invalidate });
-  const error = invite.error ?? change.error ?? remove.error ?? query.error;
+  const error = invite.error ?? change.error ?? changePermissions.error ?? remove.error ?? query.error;
   const canInvite = mode === 'email' ? email.includes('@') : mode === 'group' ? Boolean(groupId) : Boolean(selected.length);
-  const busy = invite.isPending || change.isPending || remove.isPending;
+  const busy = invite.isPending || change.isPending || changePermissions.isPending || remove.isPending;
 
   return <AppSheet title="Travelers" onClose={onClose} expanded>
     {manage && <TripPanel>
-      <ThemedText type="smallBold">Invite to trip</ThemedText>
-      <View style={tripStyles.wrap}>
-        {(Object.keys(modes) as (keyof typeof modes)[]).map((value) => <Chip key={value} label={modes[value]} active={mode === value} disabled={busy} onPress={() => { setMode(value); setFeedback(''); invite.reset(); }} />)}
-      </View>
+      <AppSelect label="Invite to trip" value={mode} disabled={busy}
+        options={(Object.keys(modes) as (keyof typeof modes)[]).map((value) => ({ value, label: modes[value] }))}
+        onChange={(value) => { setMode(value); setFeedback(''); invite.reset(); }} />
       {mode === 'people' && <TripMemberPicker selected={selected} onChange={setSelected} label="Find travelers" exclude={new Set(members.map((member) => member.userId))} limit={MAX_GROUP_MEMBERS} />}
       {mode === 'group' && <View style={tripStyles.stack}>
-        <ThemedText type="smallBold">Choose a group</ThemedText>
         {groupQuery.isPending && <LoadingSection for="members" />}
         {groupQuery.isError && <PillButton label="Retry groups" compact onPress={() => void groupQuery.refetch()} />}
         {groupQuery.isSuccess && !groups.length && <ThemedText type="small" themeColor="textSecondary">Groups you belong to will appear here.</ThemedText>}
-        <View style={tripStyles.wrap}>{groups.map((group) => <Chip key={group.id} label={conversationName(group, viewerId)} active={groupId === group.id} onPress={() => setGroupId(group.id)} />)}</View>
+        {groups.length > 0 && <AppSelect label="Choose a group" value={groupId || undefined} disabled={busy}
+          options={groups.map((group) => ({ value: group.id, label: conversationName(group, viewerId) }))} onChange={setGroupId} />}
       </View>}
       {mode === 'email' && <TripField label="Email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" maxLength={254} />}
-      <View style={tripStyles.wrap}>{roles.map((value) => <Chip key={value} label={BOARD_ROLE_LABELS[value]} active={role === value} onPress={() => setRole(value)} />)}</View>
+      <AppSelect label="Invite as" value={role} options={roleOptions} onChange={setRole} disabled={busy} />
       <PillButton label="Send invitation" loading={invite.isPending} disabled={busy || !canInvite} onPress={() => {
         setFeedback('');
         invite.mutate(mode === 'email' ? { email: email.trim() } : mode === 'group' ? { groupId, role } : { userIds: selected.map((person) => person.id), role });
@@ -95,8 +105,18 @@ export function BoardMembersSheet({ boardId, creatorId, viewerId, manage, onClos
           </View>
           {allowed && <PillButton compact variant="ghost" label={managing === member.userId ? 'Done' : 'Manage'} onPress={() => setManaging((id) => id === member.userId ? undefined : member.userId)} />}
         </View>
-        {allowed && managing === member.userId && <View style={tripStyles.wrap}>
-          {(creator ? ['OWNER', ...roles] as const : roles).map((value) => <Chip key={value} label={BOARD_ROLE_LABELS[value]} active={member.role === value} disabled={busy || member.role === value} onPress={() => { remove.reset(); change.mutate({ id: member.userId, role: value }); }} />)}
+        {allowed && managing === member.userId && <View style={tripStyles.stack}>
+          <AppSelect label="Role" value={member.role} options={creator ? adminRoleOptions : roleOptions} disabled={busy}
+            onChange={(value) => { remove.reset(); change.mutate({ id: member.userId, role: value }); }} />
+          {member.role !== 'OWNER' && <AppSelect label="Board editing" disabled={busy}
+            value={member.permissions.editBoardContentOverride === null ? 'default' : member.permissions.editBoardContentOverride ? 'allow' : 'restrict'}
+            options={[
+              { value: 'default', label: 'Use role default' },
+              { value: 'allow', label: 'Allow editing' },
+              { value: 'restrict', label: 'Restrict editing' },
+            ]}
+            onChange={(value) => changePermissions.mutate({ id: member.userId, editBoardContent: value === 'default' ? null : value === 'allow' })}
+          />}
           <PillButton compact variant="ghost" label="Remove" disabled={busy} onPress={() => Alert.alert('Remove traveler?', `${member.user.name} will lose access to the trip chat.`, [
             { text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => { change.reset(); remove.mutate(member.userId); } },
           ])} />

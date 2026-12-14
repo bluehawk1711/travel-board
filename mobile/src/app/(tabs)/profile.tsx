@@ -1,18 +1,17 @@
 import { LoadingSection } from '@/components/ui/loading-section';
-import { Image } from 'expo-image';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { FlashList } from '@shopify/flash-list';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
+  Share,
   StyleSheet,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar } from '@/components/avatar';
 import {
   BoardCard,
   durationLabel,
@@ -20,13 +19,18 @@ import {
 } from '@/components/board-card';
 import { Reveal } from '@/components/premium/motion';
 import { ScreenHeader } from '@/components/premium/screen-header';
+import { ProfileMasthead } from '@/components/profile/profile-masthead';
 import { ThemedText } from '@/components/themed-text';
+import { IconButton } from '@/components/ui/icon-button';
+import { PillButton } from '@/components/ui/pill-button';
 import { BottomTabInset, MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAvatarUpload } from '@/hooks/use-avatar-upload';
 import { api } from '@/lib/api';
 import type { MyBoard } from '@/lib/types';
 import { queryKeys } from '@/lib/query-keys';
+import { hapticFeedback } from '@/lib/haptics';
+import { useToastStore } from '@/lib/toast-store';
 
 /** Vary tile heights to produce the staggered masonry look. */
 const TILE_RATIOS = [0.8, 1.0, 0.72, 0.85, 1.0, 0.78];
@@ -72,15 +76,15 @@ function findActiveTrip(boards: MyBoard[]) {
   const now = Date.now();
   const todayStart = Math.floor(now / dayMs) * dayMs;
   for (const board of boards) {
-    if (!board.startDate || !board.endDate) continue;
+    if (!board.role || board.archivedAt || board.completedAt || !board.startDate || !board.endDate) continue;
     const start = new Date(board.startDate).getTime();
     const end = new Date(board.endDate).getTime();
     if (Number.isNaN(start) || Number.isNaN(end)) continue;
     const startDay = Math.floor(start / dayMs) * dayMs;
-    const endDay = Math.floor(end / dayMs) * dayMs + dayMs - 1;
+    const endDay = Math.floor(end / dayMs) * dayMs;
     if (todayStart >= startDay && todayStart <= endDay) {
       const day = Math.floor((todayStart - startDay) / dayMs) + 1;
-      const total = Math.round((endDay - startDay) / dayMs) + 1;
+      const total = (endDay - startDay) / dayMs + 1;
       return { board, day, total };
     }
   }
@@ -92,12 +96,13 @@ export default function ProfileScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>('boards');
+  const toast = useToastStore((state) => state.showToast);
 
   const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
   const user = meQuery.data?.user;
 
   const profileQuery = useQuery({
-    queryKey: queryKeys.profile(user?.id ?? ''),
+    queryKey: queryKeys.profile(user?.id ?? '', user?.id),
     queryFn: () => api.getProfile(user!.id),
     enabled: Boolean(user),
   });
@@ -115,18 +120,16 @@ export default function ProfileScreen() {
   });
 
   const profile = profileQuery.data;
-  const myBoards = useMemo(() => myBoardsQuery.data ?? [], [myBoardsQuery.data]);
+  const myBoards = useMemo(() => (myBoardsQuery.data ?? []).filter((board) => board.role), [myBoardsQuery.data]);
   const savedBoards = useMemo(() => savedQuery.data ?? [], [savedQuery.data]);
   const trips = useMemo(
-    () => myBoards.filter((b) => b.boardType === 'ITINERARY'),
+    () => myBoards.filter((b) => b.boardType === 'ITINERARY' && (b.experienceType ?? 'TRIP') === 'TRIP'),
     [myBoards],
   );
-  const activeTrip = useMemo(() => findActiveTrip(myBoards), [myBoards]);
+  const activeTrip = useMemo(() => findActiveTrip(trips), [trips]);
 
   const { pickAvatar, pickBanner, uploading, error: avatarError } = useAvatarUpload(async () => {
-    if (user) {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
-    }
+    if (user) await queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id, user.id) });
   });
 
   const cards = useMemo(() => {
@@ -142,13 +145,12 @@ export default function ProfileScreen() {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]}>
         <View style={styles.center}>
-          <LoadingSection for="profile" />
+          {meQuery.isError ? <PillButton label="Retry profile" onPress={() => void meQuery.refetch()} /> : <LoadingSection for="profile" />}
         </View>
       </SafeAreaView>
     );
   }
 
-  const handle = user.email.split('@')[0];
   const stats = [
     { label: 'Boards', value: myBoards.length, onPress: () => setTab('boards') },
     {
@@ -171,59 +173,41 @@ export default function ProfileScreen() {
         ? 'No itinerary trips yet — create one from the New Board tile.'
         : 'No boards yet — start with the New Board tile below.';
 
-  const profileCover = profile?.bannerUrl ?? user.bannerUrl ?? myBoards.find((board) => board.coverImageUrl)?.coverImageUrl;
+  const shareProfile = async () => {
+    const origin = process.env.EXPO_PUBLIC_WEB_URL?.trim() || 'https://travel-board.app';
+    try {
+      await Share.share({ message: `${user.name} on Outscout\n${origin.replace(/\/$/, '')}/u/${user.id}` });
+    } catch {
+      toast('Couldn’t open sharing. Try again.', 'error');
+    }
+  };
   const header = (
-    <View style={[styles.header, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Change profile banner" disabled={uploading} onPress={() => void pickBanner()} style={[styles.profileCover, { backgroundColor: theme.backgroundElement }]}>
-        {profileCover ? <Image source={profileCover} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-        <View style={[styles.bannerAction, { backgroundColor: theme.surfaceCard }]}>
-          <Ionicons name="image-outline" size={16} color={theme.text} />
-          <ThemedText type="smallBold">{uploading ? 'Uploading…' : 'Change banner'}</ThemedText>
-        </View>
-      </Pressable>
-      <Reveal style={styles.identityRow}>
-        <Pressable onPress={() => void pickAvatar()} style={styles.avatarWrap}>
-          <Avatar uri={user.avatarUrl} name={user.name} size={76} />
-          <View style={[styles.cameraBadge, { backgroundColor: theme.primary, borderColor: theme.background }]}>
-            <Ionicons name="camera" size={13} color={theme.onPrimary} />
-          </View>
-        </Pressable>
-        <View style={styles.identityText}>
-          <View style={styles.nameRow}>
-            <ThemedText type="subtitle" style={styles.name} numberOfLines={1}>
-              {user.name}
-            </ThemedText>
-          </View>
-          <ThemedText type="small" themeColor="textSecondary">
-            @{handle}
-          </ThemedText>
-        </View>
-        <Pressable
-          onPress={() => router.push('/settings')}
-          style={({ pressed }) => [
-            styles.editBtn,
-            { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="create-outline" size={14} color={theme.text} />
-          <ThemedText type="smallBold" style={{ fontSize: 12 }}>Edit Profile</ThemedText>
-        </Pressable>
+    <View style={styles.header}>
+      <Reveal>
+        <ProfileMasthead
+          name={user.name}
+          avatar={user.avatarUrl}
+          cover={profile?.bannerUrl ?? user.bannerUrl}
+          bio={user.bio}
+          uploading={uploading}
+          onCover={() => void pickBanner()}
+          onAvatar={() => void pickAvatar()}
+          actions={
+            <>
+              <PillButton label="Edit profile" onPress={() => router.push('/settings')} />
+              <IconButton icon="share-outline" label="Share profile" backgroundColor={theme.backgroundElement} onPress={() => void shareProfile()} />
+            </>
+          }
+        />
       </Reveal>
-
-      {user.bio ? (
-        <ThemedText type="small" themeColor="textSecondary" style={styles.bio}>
-          {user.bio}
-        </ThemedText>
-      ) : null}
       {avatarError ? (
         <ThemedText type="small" style={{ color: theme.danger }}>{avatarError}</ThemedText>
       ) : null}
 
       {/* Stats row */}
-      <Reveal delay={80} style={styles.statsRow}>
+      <Reveal delay={80} style={[styles.statsRow, { borderColor: theme.borderSubtle }]}>
         {stats.map((s) => (
-          <Pressable key={s.label} onPress={s.onPress} style={[styles.stat, { backgroundColor: theme.background, borderColor: theme.borderSubtle }]} hitSlop={4}>
+          <Pressable key={s.label} accessibilityRole="button" onPress={s.onPress} style={styles.stat}>
             <ThemedText type="subtitle" style={styles.statValue}>
               {formatCount(s.value)}
             </ThemedText>
@@ -288,13 +272,15 @@ export default function ProfileScreen() {
           return (
             <Pressable
               key={t.key}
-              onPress={() => setTab(t.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              onPress={() => { if (!active) hapticFeedback('selection'); setTab(t.key); }}
               style={[
                 styles.segmentItem,
-                active && { backgroundColor: theme.surfaceCard, ...Shadows.card },
+                active && { backgroundColor: theme.primaryContainer },
               ]}
             >
-              <ThemedText type="smallBold" themeColor={active ? 'text' : 'textSecondary'}>
+              <ThemedText type="smallBold" themeColor={active ? 'primaryDark' : 'textSecondary'}>
                 {t.label} {count}
               </ThemedText>
             </Pressable>
@@ -317,6 +303,15 @@ export default function ProfileScreen() {
         variant="large"
         title="Profile"
         actions={
+          <>
+          <Pressable
+            onPress={() => router.push('/saved-places' as Href)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            accessibilityLabel="Saved places"
+          >
+            <Ionicons name="bookmark-outline" size={22} color={theme.text} />
+          </Pressable>
           <Pressable
             onPress={() => router.push('/settings')}
             hitSlop={8}
@@ -325,6 +320,7 @@ export default function ProfileScreen() {
           >
             <Ionicons name="settings-outline" size={22} color={theme.text} />
           </Pressable>
+          </>
         }
       />
 
@@ -340,14 +336,14 @@ export default function ProfileScreen() {
                 onPress={() => router.push('/board/create')}
                 style={({ pressed }) => [
                   styles.newTile,
-                  { borderColor: theme.borderSubtle, backgroundColor: theme.surfaceCard },
+                  { borderColor: theme.primary, backgroundColor: theme.primaryContainer },
                   pressed && styles.pressed,
                 ]}
               >
-                <View style={[styles.newIcon, { backgroundColor: theme.backgroundElement }]}>
-                  <Ionicons name="add" size={22} color={theme.text} />
+                <View style={[styles.newIcon, { backgroundColor: theme.primary }]}>
+                  <Ionicons name="add" size={22} color={theme.onPrimary} />
                 </View>
-                <ThemedText type="smallBold">New Board</ThemedText>
+                <ThemedText type="smallBold">Create a plan</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary" style={styles.newTileSub}>
                   Curate your next trip
                 </ThemedText>
@@ -370,8 +366,6 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  profileCover: { height: 146, overflow: 'hidden', borderRadius: 14, marginBottom: -22 },
-  bannerAction: { position: 'absolute', right: Spacing.two, top: Spacing.two, flexDirection: 'row', alignItems: 'center', gap: Spacing.one, padding: Spacing.two, borderRadius: Radius.md },
 
   safeArea: {
     flex: 1,
@@ -392,49 +386,16 @@ const styles = StyleSheet.create({
   cell: { padding: Spacing.half, flex: 1 },
 
   header: {
-    padding: Spacing.three,
     marginTop: Spacing.two,
     marginBottom: Spacing.three,
     gap: Spacing.four,
-    borderWidth: 1,
-    borderRadius: Radius.xl,
   },
-  identityRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + Spacing.half },
-  avatarWrap: { width: 76, height: 76 },
-  cameraBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-  },
-  identityText: { flex: 1, gap: 2 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' },
-  name: { fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
-  creatorBadge: {
-    paddingHorizontal: Spacing.two - 2,
-    paddingVertical: 3,
-    borderRadius: Radius.full,
-  },
-  editBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two - 1,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-  },
-  bio: { lineHeight: 18 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
 
   statsRow: {
     flexDirection: 'row',
-    gap: Spacing.one,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   stat: {
     flex: 1,
@@ -443,8 +404,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
     paddingVertical: Spacing.one,
-    borderWidth: 1,
-    borderRadius: Radius.md,
   },
   statValue: { fontSize: 18, fontWeight: '800' },
   statLabel: { fontSize: 11 },

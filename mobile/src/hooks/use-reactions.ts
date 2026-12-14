@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { api } from '@/lib/api';
+import { hapticFeedback } from '@/lib/haptics';
 import { queryKeys } from '@/lib/query-keys';
 import type { ReactionSummary, ReactionTarget } from '@/lib/types';
 
@@ -66,6 +67,7 @@ export function useToggleReaction(targetType: ReactionTarget) {
     mutationFn: ({ targetId, emoji }: { targetId: string; emoji: string }) =>
       api.toggleReaction(targetType, targetId, emoji),
     onMutate: async ({ targetId, emoji }) => {
+      hapticFeedback('selection');
       await queryClient.cancelQueries({ queryKey: queryKeys.reactions() });
       const snapshots = queryClient.getQueriesData<ReactionMap>({
         queryKey: queryKeys.reactions(),

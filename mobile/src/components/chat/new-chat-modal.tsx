@@ -23,6 +23,7 @@ import { TripMemberPicker } from '@/components/board/trip-pickers';
 import { TripError, TripField, tripStyles } from '@/components/board/workspace-controls';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
+import { LoadingSection } from '@/components/ui/loading-section';
 import { IconButton } from '@/components/ui/icon-button';
 import { Chip, PillButton } from '@/components/ui/pill-button';
 import { SearchField } from '@/components/ui/search-field';
@@ -149,10 +150,7 @@ export function NewChatModal({
             </ThemedText>
           ) : null}
           {waiting ? (
-            <ActivityIndicator
-              color={theme.chatAccent}
-              style={styles.loading}
-            />
+            <LoadingSection for="members" />
           ) : null}
           <FlatList
             style={styles.root}

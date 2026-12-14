@@ -38,6 +38,7 @@ export interface AuthUser {
   avatarUrl: string | null;
   bannerUrl?: string | null;
   bio: string | null;
+  privateProfile: boolean;
 }
 
 /** Re-exported from the shared brand module (single source of truth). */
@@ -54,15 +55,19 @@ export interface PublicProfile {
   id: string;
   name: string;
   avatarUrl: string | null;
-  bannerUrl?: string | null;
+  bannerUrl: string | null;
   bio: string | null;
   createdAt: string;
-  followerCount: number;
-  followingCount: number;
-  publicBoardCount: number;
+  followerCount: number | null;
+  followingCount: number | null;
+  publicBoardCount: number | null;
+  isPrivateProfile: boolean;
+  canViewContent: boolean;
+  followRequestPending: boolean;
   /** null = anonymous viewer; false/true = signed-in viewer. */
   isFollowing: boolean | null;
   isMe: boolean;
+  blockedByMe: boolean;
 }
 
 export interface UserBoardFeedItem {
@@ -94,9 +99,49 @@ export interface FollowListResult<T> {
   total: number;
 }
 
+export interface FollowRequestUser {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  requestedAt: string;
+}
+
+export interface BoardAnnouncement {
+  id: string;
+  boardId: string;
+  title: string;
+  content: string;
+  pinned: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  author: { id: string; name: string; avatarUrl: string | null };
+  readAt: string | null;
+  readCount: number;
+}
+
+export type BoardNoteVisibility = 'SHARED' | 'PRIVATE';
+
+export interface BoardNote {
+  id: string;
+  boardId: string;
+  title: string;
+  content: string;
+  visibility: BoardNoteVisibility;
+  relatedItemId: string | null;
+  sectionId: string | null;
+  placeTitle: string | null;
+  dayTitle: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  author: { id: string; name: string; avatarUrl: string | null };
+}
+
 // ── Notifications ─────────────────────────────────────────────
 
 export type NotificationType =
+  | 'FOLLOW_REQUEST'
   | 'NEW_FOLLOWER'
   | 'NEW_BOARD_FOLLOWER'
   | 'NEW_COMMENT'
@@ -104,6 +149,7 @@ export type NotificationType =
   | 'NEW_SAVE'
   | 'NEW_CHAT_MESSAGE'
   | 'TRIP_REMINDER'
+  | 'BOARD_ANNOUNCEMENT'
   | 'MENTION';
 
 export interface NotificationItem {

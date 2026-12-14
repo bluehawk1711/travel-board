@@ -1,3 +1,29 @@
+@import 'tailwindcss';
+@import 'uniwind';
+@import './panelui-theme.css';
+
+@source './components';
+@source './app';
+
+@layer theme {
+  :root {
+    @variant light {
+      --color-primary: #ed5e39;
+      --color-primary-foreground: #19130f;
+      --color-ring: #9b331c;
+      --color-accent: #fcebe5;
+      --color-accent-foreground: #9b331c;
+    }
+    @variant dark {
+      --color-primary: #f07859;
+      --color-primary-foreground: #19130f;
+      --color-ring: #ffa58c;
+      --color-accent: #3b2520;
+      --color-accent-foreground: #ffa58c;
+    }
+  }
+}
+
 /**
  * Web-platform font variables for the mobile app (used by
  * `constants/theme.ts` → `Fonts.web`). Plus Jakarta Sans is the Terra Nova

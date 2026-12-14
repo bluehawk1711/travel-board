@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { Suspense } from "react";
 import { APP, THEME } from "@travel-board/shared";
 import { Providers } from "./providers";
@@ -31,6 +32,18 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Used only for contextual editorial moments (the Date theme and place titles).
+// Vendored locally so production builds never depend on a font CDN lookup.
+const playfair = localFont({
+  variable: "--font-editorial",
+  display: "swap",
+  fallback: ["Georgia", "serif"],
+  src: [
+    { path: "./fonts/playfair-display-latin.woff2", weight: "400 900", style: "normal" },
+    { path: "./fonts/playfair-display-italic-latin.woff2", weight: "400 900", style: "italic" },
+  ],
+});
+
 export const metadata: Metadata = {
   title: {
     default: `${APP.name} — Explore`,
@@ -59,7 +72,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${jakarta.variable} ${geistMono.variable} h-full antialiased font-sans`}
+      className={`${jakarta.variable} ${geistMono.variable} ${playfair.variable} h-full antialiased font-sans`}
     >
       <head><style>{themeCss}</style></head>
       <body className="min-h-full flex flex-col">
