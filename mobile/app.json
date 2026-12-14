@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "com.outscout.app",
+      "versionCode": 104,
       "adaptiveIcon": {
         "backgroundColor": "#F4F1E8",
         "foregroundImage": "./assets/brand/android-adaptive-foreground.png",

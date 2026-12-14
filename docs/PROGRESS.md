@@ -423,3 +423,8 @@
 - Android release APK builds now fail closed if any signing secret is missing. They can no longer silently use the debug keystore and produce a release artifact with a misleading certificate.
 - Upload certificate SHA-1: `64:7D:D9:9C:D0:CE:D1:70:B0:EC:1F:C8:DB:C9:79:7D:EE:8F:48:4E`. This is the upload key fingerprint, not necessarily the Play App Signing fingerprint used by Play-installed builds. Register the public upload certificate in Play Console or complete an upload-key reset if the existing Play upload key differs; register the Play app-signing SHA-1 separately for Android OAuth when Play App Signing is enabled.
 - Remaining external setup: Google Cloud/Play Console certificate registration requires the project owner’s account access. A successful signed AAB build does not itself update OAuth client registrations or prove Play Console will accept a newly rotated upload key.
+
+## 2026-12-14 - Android version code 104
+
+- Set the Expo Android app config, Expo native Gradle project and Capacitor demo Gradle project to version code `104`.
+- Added manual `version_code` inputs, defaulting to `104`, to the production AAB, Android APK and Capacitor build workflows. A dependency-free Node script validates the input and updates Expo config plus the respective generated Gradle project; tag-triggered builds use the checked-in Expo value.

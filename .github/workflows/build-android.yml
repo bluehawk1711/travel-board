@@ -14,6 +14,11 @@ on:
         default: debug
         type: choice
         options: [debug, release]
+      version_code:
+        description: Android version code for this build
+        required: true
+        default: '104'
+        type: string
 
 concurrency:
   group: build-android-${{ github.ref }}
@@ -77,6 +82,12 @@ jobs:
         run: npx expo prebuild --platform android --no-install
         env:
           EXPO_NO_TELEMETRY: '1'
+
+      - name: Set Android version code
+        working-directory: mobile
+        env:
+          ANDROID_VERSION_CODE: ${{ inputs.version_code || '104' }}
+        run: node ../scripts/set-android-version-code.mjs "$ANDROID_VERSION_CODE" expo
 
       - name: Prepare release signing
         if: inputs.build_type == 'release'

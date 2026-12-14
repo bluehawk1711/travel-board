@@ -38,6 +38,8 @@ Apply additive catalog and main migrations to disposable or staging databases, t
 
 Use **Build Android Production** on `main` to produce the signed Play Store AAB. It requires these repository Actions secrets.
 
+Manual production dispatch exposes a required `version_code` input, defaulting to `104`. The value is validated as a positive integer and applied to the generated Expo Gradle project after prebuild. The Android APK and Capacitor workflows expose the same input and update their respective native projects. Tag-triggered production builds use the checked-in Expo default `104`; choose a higher unused value for each Play release.
+
 | Secret | Value |
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` | Base64 of the release upload keystore. |

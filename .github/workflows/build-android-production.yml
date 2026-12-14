@@ -4,6 +4,12 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: Android version code for this release
+        required: true
+        default: '104'
+        type: string
 
 concurrency:
   group: build-android-production-${{ github.ref }}
@@ -62,6 +68,11 @@ jobs:
         run: npx expo prebuild --platform android --no-install
         env:
           EXPO_NO_TELEMETRY: '1'
+
+      - name: Set Android version code
+        env:
+          ANDROID_VERSION_CODE: ${{ inputs.version_code || '104' }}
+        run: node ../scripts/set-android-version-code.mjs "$ANDROID_VERSION_CODE" expo
 
       - name: Prepare release signing
         working-directory: mobile

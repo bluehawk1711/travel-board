@@ -7,6 +7,12 @@ on:
       - 'capacitor/**'
       - '.github/workflows/build-capacitor.yml'
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: Android version code for this build
+        required: true
+        default: '104'
+        type: string
 
 concurrency:
   group: build-capacitor-${{ github.ref }}
@@ -56,6 +62,11 @@ jobs:
           # unset the bundled launcher asks for the address on the device.
           CAPACITOR_SERVER_URL: ${{ secrets.CAPACITOR_SERVER_URL }}
         run: pnpm exec cap sync android
+
+      - name: Set Android version code
+        env:
+          ANDROID_VERSION_CODE: ${{ inputs.version_code || '104' }}
+        run: node scripts/set-android-version-code.mjs "$ANDROID_VERSION_CODE" capacitor
 
       - name: Build debug APK
         working-directory: capacitor/android
