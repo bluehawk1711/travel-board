@@ -428,3 +428,10 @@
 
 - Set the Expo Android app config, Expo native Gradle project and Capacitor demo Gradle project to version code `104`.
 - Added manual `version_code` inputs, defaulting to `104`, to the production AAB, Android APK and Capacitor build workflows. A dependency-free Node script validates the input and updates Expo config plus the respective generated Gradle project; tag-triggered builds use the checked-in Expo value.
+
+## 2026-12-15 - Restore Play-compatible Android upload key
+
+- Restored the original CI upload keystore from the user-only backup at `C:\Users\Dell\AppData\Local\Outscout\AndroidSigning\`. Its SHA-1 `44:97:12:4E:F2:27:95:97:3B:6B:E6:C8:EC:CD:45:94:3A:71:25:B0` exactly matches the pre-rotation AAB certificate. The nearby `mobile/release.jks` file has a different certificate and is not used.
+- Validated the DPAPI-protected password under the current Windows account, confirmed alias `outscout-upload`, and confirmed it unlocks the private key. Restored all four GitHub Actions Android signing secrets to this key; secret values were not written to the repository.
+- The replacement key's SHA-1 `64:7D:D9:9C:D0:CE:D1:70:B0:EC:1F:C8:DB:C9:79:7D:EE:8F:48:4E` was the reason the replacement AAB no longer matched the Play upload certificate. The version-104 production run using that replacement key completed successfully, but its bundle must not be uploaded to the existing Play app. A fresh production run using the restored key was dispatched at version code `105`; its final AAB signature verification is pending.
+- Google Cloud Android OAuth setup must use package `com.outscout.app` and an SHA-1 fingerprint, not SHA-256. For sideloaded builds use the restored upload SHA-1; for Play-installed builds add the distinct Play App Signing SHA-1 from Play Console App integrity. The Console credential itself still needs owner access to create/update.
