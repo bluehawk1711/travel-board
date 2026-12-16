@@ -21,6 +21,7 @@ permissions:
 jobs:
   build-android-production:
     name: Build Android AAB (Play Store)
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
@@ -87,7 +88,7 @@ jobs:
           KS=android/app/release.keystore
           for VAR in KEYSTORE_BASE64 STORE_PASS ALIAS KEY_PASS; do
             if [ -z "${!VAR}" ]; then
-              echo "::error::Missing signing input $VAR. Configure the matching ANDROID_* repository secret."
+              echo "::error::Missing signing input $VAR. Configure the matching ANDROID_* secret in the production GitHub environment."
               exit 1
             fi
           done

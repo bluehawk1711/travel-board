@@ -40,7 +40,7 @@ Apply additive catalog and main migrations to disposable or staging databases, t
 
 ## Expo Android AAB and APK on GitHub Actions
 
-Use **Build Android Production** on `main` to produce the signed Play Store AAB. It requires these repository Actions secrets.
+Use **Build Android Production** on `main` to produce the signed Play Store AAB. The workflow is attached to the GitHub Actions environment named `production` and reads these four signing secrets from **Settings → Environments → production → Environment secrets**. The standard Android APK workflow still reads its repository-level signing secrets.
 
 Manual production dispatch exposes a required `version_code` input, defaulting to `104`. The value is validated as a positive integer and applied to the generated Expo Gradle project after prebuild. The Android APK and Capacitor workflows expose the same input and update their respective native projects. Tag-triggered production builds use the checked-in Expo default `104`; choose a higher unused value for each Play release.
 
