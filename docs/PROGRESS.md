@@ -436,3 +436,10 @@
 - Added a local copy as `mobile/outscout-upload.p12` and put the path, type, alias and passwords in ignored `mobile/.env`. Verified the copy matches the external keystore byte-for-byte and confirmed both paths are ignored by Git.
 - The replacement key's SHA-1 `64:7D:D9:9C:D0:CE:D1:70:B0:EC:1F:C8:DB:C9:79:7D:EE:8F:48:4E` was the reason the replacement AAB no longer matched the Play upload certificate. The version-104 production run using that replacement key completed successfully, but its bundle must not be uploaded to the existing Play app. A fresh production run using the restored key was dispatched at version code `105`; its final AAB signature verification is pending.
 - Google Cloud Android OAuth setup must use package `com.outscout.app` and an SHA-1 fingerprint, not SHA-256. For sideloaded builds use the restored upload SHA-1; for Play-installed builds add the distinct Play App Signing SHA-1 from Play Console App integrity. The Console credential itself still needs owner access to create/update.
+
+## 2026-12-16 - Production schema repair, Cloudinary fallback and Render guide
+
+- Applied all pending migrations through `0034` to the production Neon database in `backend/.env` (35 migrations, 40 public tables). The missing onboarding/privacy columns in `users` were the cause of the `/auth/login` and `/auth/refresh` query failures.
+- Seeded the production staff admin `admin@outscout.app` with `admin_staff=true`; credentials were written to the ignored `tmp/prod-admin-credentials.txt`. Existing board categories remain available. The demo seed is not for production.
+- Added Cloudinary image storage. Public uploads use Cloudinary when `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` are set. Private chat images use R2 when configured and fall back to Cloudinary when R2 is absent or fails, then to local disk only when neither is configured.
+- Added [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md) with full Render settings, Neon/Upstash/OAuth/Resend/Cloudinary/TomTom environment variables, migration commands, TomTom gates and verification checks.

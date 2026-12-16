@@ -1,6 +1,7 @@
 import {
   Controller,
   Post,
+  ServiceUnavailableException,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -13,6 +14,8 @@ import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { MAX_IMAGE_BYTES, validateImageFile } from './image-file';
+import { CloudinaryService } from './cloudinary.service';
+import { MESSAGES } from '../common/messages';
 
 /** Local disk storage (dev/MVP). Swap this for R2/S3 in production — the
  * endpoint contract (multipart `file` → `{ url }`) stays the same. */
@@ -24,6 +27,8 @@ mkdirSync(UPLOAD_DIR, { recursive: true });
 @ApiBearerAuth('bearer')
 @Controller('uploads')
 export class UploadsController {
+  constructor(private readonly cloudinary: CloudinaryService) {}
+
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('image')
   @UseInterceptors(
@@ -34,6 +39,15 @@ export class UploadsController {
   )
   async uploadImage(@UploadedFile() file?: Express.Multer.File) {
     const { bytes, extension } = await validateImageFile(file);
+    if (this.cloudinary.enabled) {
+      try {
+        return { url: await this.cloudinary.uploadPublic(bytes) };
+      } catch {
+        throw new ServiceUnavailableException(
+          MESSAGES.UPLOADS.UPLOAD_UNAVAILABLE,
+        );
+      }
+    }
     const filename = `${randomUUID()}.${extension}`;
     await writeFile(join(UPLOAD_DIR, filename), bytes, { flag: 'wx' });
     return { url: `/uploads/${filename}` };

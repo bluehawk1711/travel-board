@@ -7,6 +7,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { Readable } from 'node:stream';
 import { ChatImagesService } from './chat-images.service';
+import type { CloudinaryService } from '../uploads/cloudinary.service';
 
 describe('ChatImagesService with an R2 client', () => {
   const storage = new ChatImagesService(
@@ -58,5 +59,49 @@ describe('ChatImagesService with an R2 client', () => {
     await expect(
       storage.write(key, Buffer.from('image bytes'), 'image/png'),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+});
+
+describe('ChatImagesService with a Cloudinary fallback', () => {
+  const config = new ConfigService({});
+  const cloudinary = {
+    enabled: true,
+    uploadPrivate: jest.fn(),
+    downloadPrivate: jest.fn(),
+    asStream: (bytes: Buffer) => Readable.from(bytes),
+  };
+  const storage = new ChatImagesService(
+    config,
+    cloudinary as unknown as CloudinaryService,
+  );
+  const key = 'chat/test/photo.png';
+
+  afterEach(() => jest.clearAllMocks());
+
+  it('stores and downloads the image through Cloudinary when R2 is not configured', async () => {
+    const bytes = Buffer.from('image bytes');
+    cloudinary.downloadPrivate.mockResolvedValue(bytes);
+
+    await storage.write(key, bytes, 'image/png');
+    expect(cloudinary.uploadPrivate).toHaveBeenCalledWith(
+      bytes,
+      'chat/test/photo',
+    );
+
+    const stream = await storage.open(key);
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of stream) {
+      chunks.push(Buffer.from(chunk as Uint8Array));
+    }
+    expect(Buffer.concat(chunks)).toEqual(bytes);
+    expect(cloudinary.downloadPrivate).toHaveBeenCalledWith(
+      'chat/test/photo',
+      'png',
+    );
+  });
+
+  it('reports a missing Cloudinary image as not found', async () => {
+    cloudinary.downloadPrivate.mockResolvedValue(null);
+    await expect(storage.open(key)).rejects.toBeInstanceOf(NotFoundException);
   });
 });

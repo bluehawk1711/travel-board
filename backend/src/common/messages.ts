@@ -203,6 +203,7 @@ export const MESSAGES = {
     NO_FILE: 'No file was uploaded',
     INVALID_TYPE: 'Only JPEG, PNG, WebP and GIF images are allowed',
     TOO_LARGE: 'Image exceeds the 5MB limit',
+    UPLOAD_UNAVAILABLE: 'Image storage is temporarily unavailable',
   },
   SETTINGS: {
     DELETE_EMAIL_MISMATCH:

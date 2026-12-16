@@ -9,6 +9,7 @@ import { ChatService } from './chat.service';
 import { ChatGateway } from './chat.gateway';
 import { ChatImagesService } from './chat-images.service';
 import { SocialModule } from '../social/social.module';
+import { UploadsModule } from '../uploads/uploads.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { SocialModule } from '../social/social.module';
     AuthModule,
     NotificationsModule,
     SocialModule,
+    UploadsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
