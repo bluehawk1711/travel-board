@@ -28,9 +28,10 @@ capacitor/android/local.properties
 # react-doctor reports (local quality artifacts)
 rd*.json
 
-# runtime uploads (multer disk storage)
-uploads/
-uploads-chat-private/
+# runtime uploads (multer disk storage) — do not ignore backend/src/uploads source
+/uploads/
+/backend/uploads/
+/backend/uploads-chat-private/
 .refs/
 
 # Local reference repositories and audit backups
