@@ -221,6 +221,15 @@ export interface CatalogPlace {
   region?: { name: string; slug: string };
   country?: { name: string; slug: string; isoCode: string };
   category: { name: string; slug: string };
+  /** Present only for transient, no-store suggestions from a live provider. */
+  providerReference?: ProviderPlaceReference & { sessionId: string };
+  attribution?: string[];
+}
+
+export interface ProviderPlaceReference {
+  provider: string;
+  providerId: string;
+  providerType: string;
 }
 
 export interface SavedPlaceSnapshot {
@@ -282,6 +291,8 @@ export interface PlaceResult {
   rating: number | null;
   userRatingCount: number | null;
   photoName: string | null;
+  providerReference?: ProviderPlaceReference & { sessionId: string };
+  attribution?: string[];
 }
 
 /** A review snippet shown on the place card. */

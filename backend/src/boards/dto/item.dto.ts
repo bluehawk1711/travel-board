@@ -57,6 +57,11 @@ export class VisitDetailsDto {
   openingHours?: string | null;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  providerAttribution?: string | null;
+
+  @IsOptional()
   @IsInt()
   @Min(5)
   @Max(1440)

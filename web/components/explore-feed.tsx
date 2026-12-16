@@ -55,10 +55,12 @@ export function ExploreFeed({
   feed,
   sort,
   page,
+  unavailable = false,
 }: {
   feed: ExploreResult;
   sort: FeedSort;
   page: number;
+  unavailable?: boolean;
 }) {
   const [filter, setFilter] = useState<ExploreFilter>(EMPTY_FILTER);
   const [category, setCategory] = useState<string | null>(null);
@@ -192,7 +194,12 @@ export function ExploreFeed({
         </div>
       )}
 
-      {filtered.length === 0 ? (
+      {unavailable ? (
+        <div role="alert" className="rounded-2xl border border-dashed border-zinc-300 py-12 text-center dark:border-zinc-700">
+          <p className="text-zinc-600 dark:text-zinc-400">Explore is temporarily unavailable. Your plans are safe; try loading the page again.</p>
+          <button type="button" onClick={() => window.location.reload()} className="mt-3 text-sm font-semibold text-[var(--primary)] hover:underline">Try again</button>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-300 py-20 text-center dark:border-zinc-700">
           <p className="text-zinc-600 dark:text-zinc-400">
             {hasFilter

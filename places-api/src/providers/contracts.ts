@@ -14,6 +14,11 @@ export interface NormalizedProviderPlace {
   name: string;
   location: GeographicPoint | null;
   formattedAddress: string | null;
+  /** Provider-supplied address components; absent when the provider omits them. */
+  locality?: string | null;
+  region?: string | null;
+  country?: string | null;
+  countryCodeIso2?: string | null;
   categories: string[];
   attribution: string[];
 }

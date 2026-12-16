@@ -437,9 +437,10 @@ export default function BoardDetailScreen() {
   const destination = board?.destination?.trim().slice(0, 120);
   const recommendations = useQuery({
     queryKey: ['catalog', 'board-recommendations', destination],
-    queryFn: async ({ signal }) => (await api.getCatalogPlaces({ destination, limit: 12 }, signal)).items,
+    queryFn: async ({ signal }) => (await api.getCatalogPlaces({ q: destination, limit: 12, providerFallback: true }, signal)).items,
+    staleTime: 0,
+    gcTime: 0,
     enabled: Boolean(showBoardGrid && gridDay),
-    staleTime: 5 * 60 * 1000,
   });
 
   const patchBoard = (update: (current: BoardDetail) => BoardDetail) => {
@@ -1187,8 +1188,9 @@ export default function BoardDetailScreen() {
     setPlaceSave({ dayId: section?.id ?? null, placeId: place.id });
     setPlaceAddError(undefined);
     try {
-      const [detail, photos] = await Promise.allSettled([api.getCatalogPlace(place.id), api.getCatalogPhotos(place.id)]);
-      const photo = photos.status === 'fulfilled' ? photos.value.find((entry) => entry.primary || entry.publicUrl === place.primaryImageUrl) : undefined;
+      const detail = place.providerReference ? null : await api.getCatalogPlace(place.id).catch(() => null);
+      const photos = place.providerReference ? [] : await api.getCatalogPhotos(place.id).catch(() => []);
+      const photo = photos.find((entry) => entry.primary || entry.publicUrl === place.primaryImageUrl);
       const saved = await api.createItem(board.id, section?.id ?? null, {
         type: 'PLACE',
         title: place.name,
@@ -1198,10 +1200,11 @@ export default function BoardDetailScreen() {
         placeCategory: place.category.name,
         lat: place.latitude,
         lng: place.longitude,
-        metadata: boardPlaceMetadata(place.formattedAddress ?? '', detail.status === 'fulfilled' ? (detail.value.tags ?? []).join(', ') : ''),
+        metadata: boardPlaceMetadata(place.formattedAddress ?? '', detail?.tags?.join(', ') ?? ''),
         visit: {
           city: place.city.name, country: place.country?.name ?? null,
-          openingHours: detail.status === 'fulfilled' ? detail.value.openingHours ?? null : null,
+          providerAttribution: place.attribution?.join(', ') ?? null,
+          openingHours: detail?.openingHours ?? null,
           photoCredit: photo ? { attribution: photo.attribution, sourceUrl: photo.sourceUrl, licenseUrl: photo.licenseUrl } : null,
         },
       });

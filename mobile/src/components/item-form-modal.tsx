@@ -828,6 +828,11 @@ export function ItemFormModal({
                     {place.formattedAddress}
                   </ThemedText>
                 ) : null}
+                {place.attribution?.length ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Source: {place.attribution.join(', ')}
+                  </ThemedText>
+                ) : null}
               </Pressable>
             ))}
             {/* A place Google doesn't know still belongs on the board:

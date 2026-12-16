@@ -46,13 +46,21 @@ export const asyncStoragePersister: Persister = {
 /** Keep session-scoped queries out of the persisted cache. */
 export function shouldDehydrateQuery(query: {
   queryKey: readonly unknown[];
-  state: { status: 'pending' | 'error' | 'success' };
+  state: { status: 'pending' | 'error' | 'success'; data?: unknown };
 }): boolean {
   // Pending queries are restored as promises by React Query. If one rejects
   // after a cold start (for example, a board was deleted while the app was
   // closed), it becomes an unhandled hydration rejection in React Native.
   // Persist only settled results; auth-scoped keys stay out of the disk cache.
   if (query.state.status !== 'success') return false;
+  if (containsProviderReference(query.state.data)) return false;
   const key = query.queryKey[0];
   return key !== 'me' && key !== 'settings';
+}
+
+function containsProviderReference(value: unknown, depth = 0): boolean {
+  if (!value || typeof value !== 'object' || depth > 8) return false;
+  if ('providerReference' in value) return true;
+  if (Array.isArray(value)) return value.some((entry) => containsProviderReference(entry, depth + 1));
+  return Object.values(value).some((entry) => containsProviderReference(entry, depth + 1));
 }

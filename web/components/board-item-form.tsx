@@ -66,8 +66,10 @@ function CatalogPicker({
   }, [search]);
   const places = useQuery({
     queryKey: ["catalog", "board-picker", query],
-    queryFn: ({ signal }) => listCatalogPlaces({ q: query, limit: 6 }, signal),
+    queryFn: ({ signal }) => listCatalogPlaces({ q: query, limit: 6, providerFallback: true }, signal),
     enabled: query.length >= 2,
+    staleTime: 0,
+    gcTime: 0,
     retry: false,
   });
 
@@ -113,7 +115,7 @@ function CatalogPicker({
                 <span>
                   {place.name}
                   <span className="block text-xs font-normal text-muted-foreground">
-                    {place.city.name}
+                    {place.city.name || place.formattedAddress || place.attribution?.join(", ") || "Place"}
                   </span>
                 </span>
               </Button>

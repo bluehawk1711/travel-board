@@ -6,8 +6,10 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions,
 import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DiscoveryBanner } from '@travel-board/shared';
+import type { PlaceResult } from '@/lib/types';
 
 import { Avatar } from '@/components/avatar';
+import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { DiscoverySearchField } from '@/components/discovery/discovery-search-field';
 import { PlacePhotoCard } from '@/components/discovery/place-photo-card';
 import { ScaleCarousel } from '@/shared/components/molecules/scale-carousel';
@@ -16,7 +18,7 @@ import { Ionicons } from '@/components/ui/brand-icons';
 import { PillButton } from '@/components/ui/pill-button';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api } from '@/lib/api';
+import { api, asPlaceResult } from '@/lib/api';
 
 const bannerIcons: Record<DiscoveryBanner['icon'], keyof typeof Ionicons.glyphMap> = {
   winter: 'snow-outline', desert: 'sunny-outline', coast: 'water-outline', adventure: 'trail-sign-outline',
@@ -27,6 +29,7 @@ export default function SearchScreen() {
   const router = useRouter();
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
+  const [pickedPlace, setPickedPlace] = useState<PlaceResult | null>(null);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(input.trim().slice(0, 120)), 280);
     return () => clearTimeout(timer);
@@ -34,8 +37,9 @@ export default function SearchScreen() {
 
   const places = useQuery({
     queryKey: ['catalog', 'mobile-search', query],
-    queryFn: ({ signal }) => api.getCatalogPlaces({ q: query, limit: query ? 24 : 50 }, signal),
-    staleTime: 60_000,
+    queryFn: ({ signal }) => api.getCatalogPlaces({ q: query, limit: query ? 24 : 50, providerFallback: Boolean(query) }, signal),
+    staleTime: 0,
+    gcTime: 0,
   });
   const travelers = useQuery({
     queryKey: ['travelers', 'mobile-search', query],
@@ -112,7 +116,10 @@ export default function SearchScreen() {
         ) : (
           <View style={styles.results}>
             <ThemedText type="subtitle" accessibilityRole="header">Places</ThemedText>
-            {catalog.map((item) => <PlacePhotoCard key={item.id} title={item.name} detail={item.city.name} image={item.primaryImageUrl} onPress={() => openPlace(item.id)} />)}
+            {catalog.map((item) => <PlacePhotoCard key={item.id} title={item.name} detail={item.city.name || item.formattedAddress || item.attribution?.join(', ')} image={item.primaryImageUrl} onPress={() => {
+              if (item.providerReference) setPickedPlace(asPlaceResult(item));
+              else openPlace(item.id);
+            }} />)}
             {query && !places.isFetching && !places.isError && catalog.length === 0 ? <ThemedText themeColor="textSecondary">No matching places.</ThemedText> : null}
             <ThemedText type="subtitle" accessibilityRole="header">Travelers</ThemedText>
             {travelers.data?.users.map((user) => (
@@ -129,6 +136,7 @@ export default function SearchScreen() {
         {places.isPending ? <View style={styles.inset}><LoadingSection for="places" /></View> : null}
         {places.isError ? <View style={styles.inset}><PillButton variant="ghost" label="Retry places" onPress={() => void places.refetch()} /></View> : null}
       </ScrollView>
+      <AddToBoardModal visible={pickedPlace !== null} place={pickedPlace} onClose={() => setPickedPlace(null)} />
     </SafeAreaView>
   );
 }

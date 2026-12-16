@@ -57,7 +57,7 @@ import { TripCoverPicker } from "@/components/trip-cover-picker";
 import { TripMemberPicker } from "@/components/trip-member-picker";
 import { applyChecklistTemplate } from "@/lib/board-checklists";
 import { createBoard, type CreateBoardPayload } from "@/lib/boards";
-import { listCatalogLabels, nearbyCatalogPlaces } from "@/lib/catalog";
+import { listCatalogLabels, nearbyCatalogPlaces, searchProviderSuggestions } from "@/lib/catalog";
 import { queryKeys } from "@/lib/queries";
 import type { SearchUser } from "@/lib/types";
 
@@ -164,12 +164,23 @@ export function BoardCreateFlow() {
     retry: false,
     enabled: stage === 2,
   });
+  const providerCitiesQuery = useQuery({
+    queryKey: ["provider-places", "city-suggestions", locationQuery.trim()],
+    queryFn: ({ signal }) => searchProviderSuggestions(locationQuery.trim(), { maxResults: 10 }, signal),
+    enabled: stage === 2 && locationQuery.trim().length >= 2,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
   const cityNames = useMemo(() => {
     const catalog = citiesQuery.data?.items.map((city) => city.name) ?? [];
-    return [...new Set([...POPULAR_CITIES, ...catalog])].filter((city) =>
+    const providerCities = providerCitiesQuery.data?.response.items
+      .filter((place) => place.reference.providerType === "area")
+      .map((place) => place.name) ?? [];
+    return [...new Set([...providerCities, ...POPULAR_CITIES, ...catalog])].filter((city) =>
       city.toLowerCase().includes(locationQuery.trim().toLowerCase()),
     ).slice(0, 12);
-  }, [citiesQuery.data, locationQuery]);
+  }, [citiesQuery.data, providerCitiesQuery.data, locationQuery]);
   const destinationChips = destination.split(",").map((part) => part.trim()).filter(Boolean);
 
   const create = useMutation({

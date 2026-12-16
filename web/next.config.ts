@@ -3,7 +3,8 @@ import type { NextConfig } from "next";
 const isProd = process.env.NODE_ENV === "production";
 
 /** API origin the browser talks to (REST + Socket.IO). */
-const apiOrigin = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const apiOrigin = process.env.NEXT_PUBLIC_API_URL ??
+  (isProd ? "https://outscout-api-server.onrender.com" : "http://localhost:4000");
 const wsOrigin = apiOrigin.replace(/^http/, "ws");
 
 /**

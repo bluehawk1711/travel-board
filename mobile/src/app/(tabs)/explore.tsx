@@ -405,6 +405,9 @@ export default function ExploreScreen() {
               {selected.formattedAddress ?? 'Address unavailable'}
             </ThemedText>
           </View>
+          {selected.attribution?.length ? (
+            <ThemedText type="small" themeColor="textSecondary">Source: {selected.attribution.join(', ')}</ThemedText>
+          ) : null}
 
           {(selected.catalogPlace?.primaryImageUrl || selected.photoName) ? (
             <View style={[styles.photoWrap, { backgroundColor: theme.backgroundElement }]}>

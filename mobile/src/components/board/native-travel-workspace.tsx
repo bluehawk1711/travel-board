@@ -87,6 +87,7 @@ export function TravelVisitDetails({ board, item, editable, close, saved, showMa
     <ThemedText type="small" themeColor="textSecondary">{[item.visit?.city, item.visit?.country, item.placeCategory].filter(Boolean).join(' · ') || current?.title}</ThemedText>
     {item.description && <ThemedText type="small">{item.description}</ThemedText>}
     {item.visit?.openingHours && <ThemedText type="small">Opening hours · {item.visit.openingHours}</ThemedText>}
+    {item.visit?.providerAttribution && <ThemedText type="small" themeColor="textSecondary">Place data: {item.visit.providerAttribution}</ThemedText>}
     <View style={tripStyles.wrap}>
       {item.lat != null && item.lng != null && <PillButton compact variant="secondary" label="Show on map" onPress={showMap} />}
       {item.visit?.photoCredit && <PillButton compact variant="ghost" label="Photo credit" onPress={() => setCredit(true)} />}
@@ -233,12 +234,12 @@ export function NativeTravelWorkspace({
     queryKey: ['catalog', 'near-trip', destination, first?.lat, first?.lng],
     queryFn: async ({ signal }) => {
       const page = await api.getCatalogPlaces(first?.lat != null && first.lng != null
-        ? { lat: first.lat, lng: first.lng, radius: 25_000, limit: 20 }
-        : { q: destination, limit: 20 }, signal);
+        ? { q: destination, lat: first.lat, lng: first.lng, radius: 25_000, limit: 20, providerFallback: true }
+        : { q: destination, limit: 20, providerFallback: true }, signal);
       return first ? page.items : page.items.filter((place) =>
         [place.city.name, place.region?.name, place.country?.name].some((label) => label?.toLowerCase() === destination?.toLowerCase()));
     },
-    enabled: editable && tab === 'board' && Boolean(first || destination), staleTime: 120_000,
+    enabled: editable && tab === 'board' && Boolean(first || destination), staleTime: 0, gcTime: 0,
   });
   const nearby = recommendations.data?.filter((place) => !items.some((stop) => stop.placeId === place.id)) ?? [];
   const groups = [...new Set(nearby.map((place) => nearbyPlaceGroup(place.category.slug)))];

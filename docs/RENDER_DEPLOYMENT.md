@@ -563,6 +563,8 @@ Or run **Build Capacitor Demo** in GitHub Actions with repository secret `CAPACI
 - [ ] `PLACES_NEARBY_PROVIDER` is unset.
 - [ ] Provider diagnostic route shows request counts.
 
+Production verification on 2026-12-16 found the Places API healthy after applying catalog migrations `0000`–`0004`, but TomTom suggestions returned HTTP 503 and the live admin catalog health proxy returned 404. The production environment was missing `PLACES_API_INTERNAL_KEY`; a new strong key is now in ignored root `.env.prod` and GitHub's `production-server` secrets. Set that exact same key on both Render services before retesting admin/provider routes. Do not mark TomTom enabled based only on a populated `TOMTOM_API_KEY`: the service also requires verified terms and billing gates, all four request caps, and a selected suggest/discover route. Configure and verify those values in Render before retrying a live provider request. GitHub does not propagate its secrets to Render.
+
 ### Cloudinary and uploads
 
 - [ ] All three Cloudinary values are set together.
@@ -602,6 +604,8 @@ Or run **Build Capacitor Demo** in GitHub Actions with repository secret `CAPACI
 | WebSocket updates disconnect | Service is asleep or multiple instances with local state | Use a paid always-on instance; keep Socket.IO on one Main API service |
 | Mobile login fails after deploy | Old API URL baked into the app bundle | Set `EXPO_PUBLIC_API_URL` and rebuild the app |
 | Web calls localhost API after deploy | `NEXT_PUBLIC_API_URL` missing at build time | Set it on the web host and rebuild |
+| Web home returns a React Server Components error (including minified React #441) | The production Server Component could not reach the API during rendering, commonly because `NEXT_PUBLIC_API_URL` was absent and the build embedded localhost, or because the API was temporarily unavailable | Set `NEXT_PUBLIC_API_URL=https://outscout-api-server.onrender.com` in Vercel project build environment and redeploy. Current source has a production API-origin fallback and renders a recoverable unavailable state if Explore fails; the Vercel deployment must include that source revision. |
+| `/favicon.ico` returns 404 | No favicon was available at the Next.js app icon path in the deployed revision | Keep `web/app/favicon.ico` tracked and redeploy the web app. Verify `GET https://<web-origin>/favicon.ico` returns 200 with an icon content type. |
 | Web shows CSP/connection error to API or maps | API origin is not HTTPS or does not match `NEXT_PUBLIC_API_URL`, or tiles host is blocked | Use an HTTPS API origin and rebuild; keep `https://tiles.openfreemap.org` reachable |
 | Google login returns to the wrong web domain | `FRONTEND_URL` does not match the web origin | Set the exact HTTPS web origin, redeploy, and update Google authorized origins |
 | Invitation/reset email not delivered | Resend domain not verified or sender invalid | Verify DNS records, check `MAIL_FROM`, inspect Render logs and Resend dashboard |

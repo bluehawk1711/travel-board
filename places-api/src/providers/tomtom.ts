@@ -271,6 +271,20 @@ export class TomTomPlacesProvider implements PlacesProvider {
         : addressParts.length
           ? addressParts.join(", ")
           : null,
+      locality:
+        typeof address?.municipality === "string"
+          ? address.municipality
+          : null,
+      region:
+        typeof address?.countrySubdivisionName === "string"
+          ? address.countrySubdivisionName
+          : typeof address?.countrySubdivision === "string"
+            ? address.countrySubdivision
+            : null,
+      country:
+        typeof address?.country === "string" ? address.country : null,
+      countryCodeIso2:
+        typeof address?.countryCode === "string" ? address.countryCode : null,
       categories,
       attribution: ["TomTom"],
     };

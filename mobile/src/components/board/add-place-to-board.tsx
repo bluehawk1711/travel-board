@@ -51,7 +51,7 @@ export function AddToBoardModal({ visible, place, onClose }: {
   async function savePlace(board: BoardDetail, sectionId?: string) {
     if (!place) return;
     const catalog = place.catalogPlace;
-    const photos = catalog ? await api.getCatalogPhotos(catalog.id).catch(() => []) : [];
+    const photos = catalog && !place.providerReference ? await api.getCatalogPhotos(catalog.id).catch(() => []) : [];
     const photo = photos.find(({ primary, publicUrl }) => primary || publicUrl === catalog?.primaryImageUrl);
     const target = sectionId ?? board.sections[0]?.id ?? (
       await api.createSection(board.id, board.boardType === 'ITINERARY' ? 'Day 1' : 'Saved')
@@ -67,6 +67,7 @@ export function AddToBoardModal({ visible, place, onClose }: {
       lng: place.location?.lng,
       visit: catalog ? {
         city: catalog.city.name, country: catalog.country?.name,
+        providerAttribution: place.attribution?.join(', ') ?? null,
         photoCredit: photo ? { sourceUrl: photo.sourceUrl, licenseUrl: photo.licenseUrl, attribution: photo.attribution } : null,
       } : undefined,
     });

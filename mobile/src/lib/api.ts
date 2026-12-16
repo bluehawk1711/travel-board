@@ -36,6 +36,7 @@ import type {
   NotificationListResult,
   PlaceDetails,
   PlaceResult,
+  ProviderPlaceReference,
   PublicProfile,
   SavedPlace,
   SavedPlacesPage,
@@ -75,7 +76,93 @@ export function asPlaceResult(place: CatalogPlace): PlaceResult {
     rating: null,
     userRatingCount: null,
     photoName: null,
+    providerReference: place.providerReference,
+    attribution: place.attribution,
   };
+}
+
+interface ProviderPlaceSuggestion {
+  reference: ProviderPlaceReference;
+  name: string;
+  location: { latitude: number; longitude: number } | null;
+  formattedAddress: string | null;
+  locality?: string | null;
+  region?: string | null;
+  country?: string | null;
+  countryCodeIso2?: string | null;
+  categories: string[];
+  attribution: string[];
+}
+
+interface ProviderSearchResponse {
+  items: ProviderPlaceSuggestion[];
+  attribution: string[];
+  provider: string;
+}
+
+function providerSessionId(): string {
+  const bytes = new Uint8Array(16);
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.getRandomValues) cryptoApi.getRandomValues(bytes);
+  else for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function placeSlug(value: string): string {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'place';
+}
+
+function providerSuggestionAsCatalogPlace(
+  place: ProviderPlaceSuggestion,
+  sessionId: string,
+): CatalogPlace {
+  const cityName = place.reference.providerType === 'area'
+    ? place.name
+    : place.locality ?? place.formattedAddress ?? '';
+  const categoryName = place.categories[0] ?? (place.reference.providerType === 'area' ? 'City' : 'Place');
+  const country = place.country;
+  return {
+    id: `external:${place.reference.provider}:${place.reference.providerType}:${place.reference.providerId}`,
+    name: place.name,
+    latitude: place.location?.latitude ?? 0,
+    longitude: place.location?.longitude ?? 0,
+    shortDescription: null,
+    formattedAddress: place.formattedAddress,
+    primaryImageUrl: null,
+    city: { name: cityName || place.name, slug: placeSlug(cityName || place.name) },
+    ...(place.region ? { region: { name: place.region, slug: placeSlug(place.region) } } : {}),
+    ...(country ? { country: { name: country, slug: placeSlug(country), isoCode: place.countryCodeIso2 ?? '' } } : {}),
+    category: { name: categoryName, slug: placeSlug(categoryName) },
+    providerReference: { ...place.reference, sessionId },
+    attribution: place.attribution,
+  };
+}
+
+async function suggestProviderPlaces(
+  query: string,
+  options: { latitude?: number; longitude?: number; radiusMeters?: number; maxResults?: number },
+  signal?: AbortSignal,
+): Promise<{ response: ProviderSearchResponse; sessionId: string }> {
+  const sessionId = providerSessionId();
+  const response = await apiFetch<ProviderSearchResponse>('/places/catalog/provider/suggest', {
+    method: 'POST',
+    signal,
+    quietErrors: true,
+    body: JSON.stringify({
+      query,
+      sessionId,
+      maxResults: Math.min(options.maxResults ?? 10, 10),
+      ...(options.latitude !== undefined && options.longitude !== undefined
+        ? { latitude: options.latitude, longitude: options.longitude }
+        : {}),
+      ...(options.radiusMeters ? { radiusMeters: Math.round(options.radiusMeters) } : {}),
+    }),
+  });
+  return { response, sessionId };
 }
 
 // expo-secure-store has no web support — fall back to in-memory on web.
@@ -176,17 +263,18 @@ export async function refreshAccessToken(): Promise<string | null> {
 
 async function apiFetch<T>(
   path: string,
-  init: RequestInit = {},
+  init: RequestInit & { quietErrors?: boolean } = {},
 ): Promise<T> {
+  const { quietErrors = false, ...requestInit } = init;
   // First call after a cold start may race the persisted URL override load.
   await apiUrlReady;
   const token = await getAccessToken();
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'ngrok-skip-browser-warning': '1',
-    ...(init.headers as Record<string, string> | undefined),
+    ...(requestInit.headers as Record<string, string> | undefined),
   };
-  if (init.body && typeof init.body === 'string') {
+  if (requestInit.body && typeof requestInit.body === 'string') {
     headers['Content-Type'] = 'application/json';
   }
   if (token) {
@@ -195,20 +283,20 @@ async function apiFetch<T>(
 
   const origin = getApiUrl();
   const url = `${origin}${path}`;
-  const method = init.method ?? 'GET';
+  const method = requestInit.method ?? 'GET';
 
   let response: Response;
   try {
-    response = await fetch(url, { ...init, headers });
+    response = await fetch(url, { ...requestInit, headers });
 
     // Local API and ngrok can briefly return gateway errors while services
     // finish starting or reconnect. Retry safe reads only; never replay writes.
     if ((method === 'GET' || method === 'HEAD') && [502, 503, 504].includes(response.status)) {
       for (const delay of [450, 1_000]) {
-        if (init.signal?.aborted) break;
+        if (requestInit.signal?.aborted) break;
         await new Promise((resolve) => setTimeout(resolve, delay));
-        if (init.signal?.aborted) break;
-        response = await fetch(url, { ...init, headers });
+        if (requestInit.signal?.aborted) break;
+        response = await fetch(url, { ...requestInit, headers });
         if (![502, 503, 504].includes(response.status)) break;
       }
     }
@@ -218,11 +306,11 @@ async function apiFetch<T>(
       const newToken = await refreshAccessToken();
       if (newToken) {
         headers.Authorization = `Bearer ${newToken}`;
-        response = await fetch(url, { ...init, headers });
+        response = await fetch(url, { ...requestInit, headers });
       }
     }
   } catch (err) {
-    logger.error('api', `${method} ${path} - network failure (${url})`, err);
+    if (!quietErrors) logger.error('api', `${method} ${path} - network failure (${url})`, err);
     throw err;
   }
 
@@ -230,7 +318,7 @@ async function apiFetch<T>(
     const tunnelOffline = new URL(origin).hostname.includes('.ngrok') && response.status >= 400 &&
       !response.headers.get('content-type')?.includes('application/json');
     const message = tunnelOffline ? UI_MESSAGES.COMMON.API_TUNNEL_OFFLINE : await extractErrorMessage(response);
-    logger.error(
+    if (!quietErrors) logger.error(
       'api',
       `${method} ${path} -> HTTP ${response.status} - ${message} (${url})`,
     );
@@ -365,17 +453,41 @@ export const api = {
   },
 
   getCatalogPlaces(filters: {
-    q?: string; city?: string; destination?: string; limit?: number; offset?: number; lat?: number; lng?: number; radius?: number;
+    q?: string; city?: string; destination?: string; limit?: number; offset?: number; lat?: number; lng?: number; radius?: number; providerFallback?: boolean;
   }, signal?: AbortSignal) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
+      if (key === 'providerFallback') continue;
       if (value !== undefined && value !== '') params.set(key, String(value));
     }
     const path = filters.lat != null && filters.lng != null ? '/nearby' : '';
-    return apiFetch<{ items: CatalogPlace[]; nextOffset: number | null }>(
-      `/places/catalog${path}?${params}`,
-      { signal },
-    );
+    return (async () => {
+      const local = await apiFetch<{ items: CatalogPlace[]; nextOffset: number | null }>(
+        `/places/catalog${path}?${params}`,
+        { signal },
+      );
+      const providerQuery = [filters.q?.trim(), filters.destination?.trim()]
+        .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index)
+        .join(' ');
+      if (!filters.providerFallback || !providerQuery || local.items.length || filters.offset) return local;
+      try {
+        const { response, sessionId } = await suggestProviderPlaces(providerQuery, {
+          latitude: filters.lat,
+          longitude: filters.lng,
+          radiusMeters: filters.radius,
+          maxResults: Math.min(filters.limit ?? 10, 10),
+        }, signal);
+        return {
+          items: response.items
+            .filter((place) => place.location !== null)
+            .map((place) => providerSuggestionAsCatalogPlace(place, sessionId)),
+          nextOffset: null,
+        };
+      } catch {
+        // The curated catalog remains usable if a commercial provider is not configured or is unavailable.
+        return local;
+      }
+    })();
   },
 
   getCatalogDestinations(offset: number, signal?: AbortSignal) {
@@ -387,6 +499,14 @@ export const api = {
 
   getCatalogDestination(slug: string, signal?: AbortSignal) {
     return apiFetch<CatalogDestination>(`/places/catalog/cities/${encodeURIComponent(slug)}`, { signal });
+  },
+
+  searchProviderPlaces(
+    query: string,
+    options: { latitude?: number; longitude?: number; radiusMeters?: number; maxResults?: number } = {},
+    signal?: AbortSignal,
+  ) {
+    return suggestProviderPlaces(query, options, signal);
   },
 
   getSavedPlaces(offset = 0, limit = 24, signal?: AbortSignal) {
@@ -445,7 +565,7 @@ export const api = {
     radius?: number,
   ): Promise<PlaceResult[]> {
     q = q.trim();
-    const catalog = await api.getCatalogPlaces({ q, lat, lng, radius, limit: 20 });
+    const catalog = await api.getCatalogPlaces({ q, lat, lng, radius, limit: 20, providerFallback: true });
     return catalog.items.map(asPlaceResult);
   },
 

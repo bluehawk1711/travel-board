@@ -35,13 +35,21 @@ async function ExploreFeedContent({
   const params = await searchParams;
   const sort: FeedSort = params.sort === "trending" ? "trending" : "newest";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
-  const feed = await fetchExploreFeed(
-    sort,
-    FEED_PAGE_SIZE,
-    (page - 1) * FEED_PAGE_SIZE,
-  );
+  let feed: Awaited<ReturnType<typeof fetchExploreFeed>>;
+  let feedUnavailable = false;
+  try {
+    feed = await fetchExploreFeed(
+      sort,
+      FEED_PAGE_SIZE,
+      (page - 1) * FEED_PAGE_SIZE,
+    );
+  } catch {
+    // A transient API outage must not fail the entire Server Components render.
+    feed = { items: [], hasMore: false };
+    feedUnavailable = true;
+  }
 
-  return <ExploreFeed feed={feed} sort={sort} page={page} />;
+  return <ExploreFeed feed={feed} sort={sort} page={page} unavailable={feedUnavailable} />;
 }
 
 function ExploreFeedSkeleton() {

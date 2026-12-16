@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { SaveToBoardButton } from "@/components/save-to-board";
 import type { BoardDetail, BoardItem } from "@/lib/board-types";
 import { createBoardItem, deleteBoardItem, updateBoardItem, createBoardSection } from "@/lib/boards";
-import { fetchCatalogPhotos, fetchCatalogPlace, listCatalogPlaces, nearbyCatalogPlaces, type CatalogPlace, type CatalogPlaceDetail } from "@/lib/catalog";
+import { fetchCatalogPhotos, fetchCatalogPlace, listCatalogPlaces, type CatalogPlace, type CatalogPlaceDetail } from "@/lib/catalog";
 import { queryKeys } from "@/lib/queries";
 import { PhotoAttribution, WorkspaceEmpty, WorkspacePhoto, WorkspaceSelect, actionClass, formatWorkspaceDate } from "./workspace-ui";
 
@@ -26,15 +26,14 @@ export function useTripRecommendations(board: BoardDetail) {
   return useQuery({
     queryKey: ["catalog", "trip-nearby", label, first?.lat, first?.lng],
     queryFn: async ({ signal }) => {
-      const result = first?.lat != null && first.lng != null
-        ? await nearbyCatalogPlaces(first.lat, first.lng, signal)
-        : await listCatalogPlaces({ q: label, limit: 24 }, signal);
+      const result = await listCatalogPlaces({ q: label, limit: 24, providerFallback: true }, signal);
       const area = normalized(label);
       return first || !area ? result.items : result.items.filter((place) =>
         [place.city.name, place.region.name, place.country.name].some((value) => normalized(value) === area));
     },
     enabled: Boolean(label || first),
-    staleTime: 120_000,
+    staleTime: 0,
+    gcTime: 0,
   });
 }
 
@@ -90,9 +89,10 @@ export function AddDestinationSheet({ board, dayId, place, onClose, onSaved }: {
   const nearby = useTripRecommendations(board);
   const catalog = useQuery({
     queryKey: ["catalog", "add-destination", query],
-    queryFn: ({ signal }) => listCatalogPlaces({ q: query, limit: 12 }, signal),
+    queryFn: ({ signal }) => listCatalogPlaces({ q: query, limit: 12, providerFallback: true }, signal),
     enabled: query.length >= 2 && !manual,
-    staleTime: 120_000,
+    staleTime: 0,
+    gcTime: 0,
   });
   const save = useMutation({
     mutationFn: async (data: FormData) => {
@@ -108,6 +108,20 @@ export function AddDestinationSheet({ board, dayId, place, onClose, onSaved }: {
         });
       }
       if (!selected) throw new Error("Choose a place to add.");
+      if (selected.providerReference) {
+        return createBoardItem(board.id, {
+          sectionId: day || null,
+          title: selected.name,
+          type: "PLACE",
+          placeId: selected.id,
+          placeCategory: selected.category.name,
+          description: selected.formattedAddress ?? undefined,
+          lat: selected.latitude,
+          lng: selected.longitude,
+          metadata: { kind: "PLACE_DETAILS", address: selected.formattedAddress, tags: [] },
+          visit: { city: selected.city.name || null, country: selected.country.name || null, providerAttribution: selected.attribution?.join(", ") ?? null },
+        });
+      }
       const [details, photos] = await Promise.allSettled([fetchCatalogPlace(selected.id), fetchCatalogPhotos(selected.id)]);
       const detail = details.status === "fulfilled" ? details.value : selected as CatalogPlaceDetail;
       const image = photos.status === "fulfilled" ? photos.value.find((photo) => photo.primary || photo.publicUrl === detail.primaryImageUrl) : null;
@@ -145,7 +159,7 @@ export function AddDestinationSheet({ board, dayId, place, onClose, onSaved }: {
             </label>
             {selected && <div className="flex items-center gap-3 rounded-2xl border bg-muted p-3" aria-live="polite">
               <span className="relative size-12 shrink-0 overflow-hidden rounded-lg"><WorkspacePhoto src={selected.primaryImageUrl} sizes="48px" /></span>
-              <div className="min-w-0 flex-1"><p className="truncate font-semibold">{selected.name}</p><p className="truncate text-xs text-muted-foreground">{selected.city.name}, {selected.country.name}</p></div>
+              <div className="min-w-0 flex-1"><p className="truncate font-semibold">{selected.name}</p><p className="truncate text-xs text-muted-foreground">{[selected.city.name, selected.country.name].filter(Boolean).join(", ")}</p></div>
               <Check className="size-4" aria-hidden />
             </div>}
             <div aria-live="polite">

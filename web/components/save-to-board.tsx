@@ -170,7 +170,7 @@ export function SaveToBoardButton({
 
       if (source.kind === "place") {
         const { place } = source;
-        const photos = await fetchCatalogPhotos(place.id).catch(() => []);
+        const photos = place.providerReference ? [] : await fetchCatalogPhotos(place.id).catch(() => []);
         const photo = photos.find(({ primary, publicUrl }) => primary || publicUrl === place.primaryImageUrl);
         const position =
           (selectedSection?.items ?? []).reduce(
@@ -187,7 +187,8 @@ export function SaveToBoardButton({
           description: place.shortDescription,
           imageUrl: photo?.publicUrl,
           visit: {
-            city: place.city.name, country: place.country.name,
+            city: place.city.name || null, country: place.country.name || null,
+            providerAttribution: place.attribution?.join(", ") ?? null,
             photoCredit: photo ? { sourceUrl: photo.sourceUrl, licenseUrl: photo.licenseUrl, attribution: photo.attribution } : null,
           },
           lat: place.latitude,

@@ -12,6 +12,7 @@ export interface VisitDetails {
   city?: string | null;
   country?: string | null;
   openingHours?: string | null;
+  providerAttribution?: string | null;
   durationMinutes?: number | null;
   estimatedCostMinor?: number | null;
   notes?: string | null;

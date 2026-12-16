@@ -69,6 +69,7 @@ export function DesktopVisitInspector({ board, selected, onOpen }: { board: Boar
         <div><h3 className="font-bold leading-tight">{selected.title}</h3><p className="text-xs text-muted-foreground">{[selected.visit?.city, selected.placeCategory].filter(Boolean).join(" · ")}</p></div>
         <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground"><Clock3 className="size-3.5" /> {[day?.title, selected.startTime, selected.visit?.durationMinutes && selected.visit.durationMinutes + " min"].filter(Boolean).join(" · ")}</p>
         {selected.visit?.notes && <p className="line-clamp-4 text-sm leading-relaxed text-muted-foreground">{selected.visit.notes}</p>}
+        {selected.visit?.providerAttribution && <p className="text-xs text-muted-foreground">Place data: {selected.visit.providerAttribution}</p>}
         <Button type="button" size="sm" variant="outline" className="w-full" onClick={() => onOpen(selected.id)}>Open visit <ArrowUpRight /></Button>
       </div> : <p className="border-t p-3 text-xs text-muted-foreground">Choose a place on the canvas to see its visit details.</p>}
     </details>

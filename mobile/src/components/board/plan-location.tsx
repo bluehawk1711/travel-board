@@ -31,18 +31,44 @@ export function PlanLocation({ location, onChange }: { location: string; onChang
     enabled: term.length >= 2 && term !== confirmed,
     retry: false,
   });
+  const providerCities = useQuery({
+    queryKey: ['provider-places', 'create-location', term],
+    queryFn: async ({ signal }) => (await api.searchProviderPlaces(term, { maxResults: 10 }, signal)).response.items
+      .filter((place) => place.reference.providerType === 'area')
+      .map((place) => place.name),
+    enabled: term.length >= 2 && term !== confirmed && places.isSuccess && places.data.items.length === 0,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
   const nearby = useMutation({
     mutationFn: async () => {
       const permissions = await Location.requestForegroundPermissionsAsync();
       if (!permissions.granted) throw new Error('Location permission is off. Enter your destination below.');
       const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
       const results = await api.getCatalogPlaces({ lat: coords.latitude, lng: coords.longitude, radius: 30_000, limit: 1 });
-      const city = results.items[0]?.city.name;
+      const catalogCity = results.items[0]?.city.name;
+      if (catalogCity) return catalogCity;
+      const [address] = await Location.reverseGeocodeAsync({ latitude: coords.latitude, longitude: coords.longitude });
+      const city = address?.city ?? address?.subregion ?? address?.region;
       if (!city) throw new Error('No covered city was found nearby. Enter your destination below.');
-      return city;
+      try {
+        const suggestions = await api.searchProviderPlaces(city, {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          radiusMeters: 30_000,
+          maxResults: 10,
+        });
+        return suggestions.response.items.find((place) => place.reference.providerType === 'area')?.name ?? city;
+      } catch {
+        return city;
+      }
     },
   });
-  const cities = [...new Set(places.data?.items.map((place) => place.city.name) ?? [])];
+  const cities = [...new Set([
+    ...(places.data?.items.map((place) => place.city.name) ?? []),
+    ...(places.data?.items.length ? [] : providerCities.data ?? []),
+  ])];
   return <View style={tripStyles.stack}>
     <SearchField placeholder="City or destination" value={input} onChangeText={(next) => {
       nearby.reset();
@@ -51,7 +77,7 @@ export function PlanLocation({ location, onChange }: { location: string; onChang
       onChange(next.trim().slice(0, 180));
     }} />
     {input.trim().length >= 2 && places.fetchStatus === 'fetching' ? <LoadingSection for="destinations" /> : null}
-    {cities.length > 0 && term === input.trim() && term !== confirmed ? <AppSelect label="Catalog cities" options={cities.map((city) => ({ label: city, value: city }))}
+    {cities.length > 0 && term === input.trim() && term !== confirmed ? <AppSelect label="City suggestions" options={cities.map((city) => ({ label: city, value: city }))}
       onChange={(city) => { nearby.reset(); chooseCity(city); }} /> : null}
     <View style={tripStyles.wrap}>
       <PillButton variant="secondary" compact loading={nearby.isPending} label="Use nearby city" onPress={() => nearby.mutate(undefined, { onSuccess: chooseCity })} />

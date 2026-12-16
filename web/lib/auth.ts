@@ -6,7 +6,10 @@
  * cookies set by the backend — invisible to JavaScript.
  */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL ??
+  (process.env.NODE_ENV === 'production'
+    ? 'https://outscout-api-server.onrender.com'
+    : 'http://localhost:4000');
 
 /** In-memory access token (survives SPA navigations, lost on full reload). */
 let accessToken: string | null = null;

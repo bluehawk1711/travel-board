@@ -44,8 +44,9 @@ export function BoardPlaceSheet({
   }, [search]);
   const places = useQuery({
     queryKey: ['catalog', 'board-place-picker', destination, query],
-    queryFn: ({ signal }) => api.getCatalogPlaces({ q: query, destination, limit: 20 }, signal),
-    staleTime: 60_000,
+    queryFn: ({ signal }) => api.getCatalogPlaces({ q: query, destination, limit: 20, providerFallback: true }, signal),
+    staleTime: 0,
+    gcTime: 0,
   });
   const loading = search !== query || places.isPending;
   return (
@@ -76,7 +77,8 @@ export function BoardPlaceSheet({
             )}
             <View style={styles.label}>
               <ThemedText type="smallBold" numberOfLines={2}>{place.name}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{place.city.name}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{place.city.name || place.formattedAddress}</ThemedText>
+              {place.attribution?.length ? <ThemedText type="small" themeColor="textSecondary">Source: {place.attribution.join(', ')}</ThemedText> : null}
             </View>
             {pendingPlaceId === place.id ? (
               <ThemedText type="small" themeColor="textSecondary">Adding…</ThemedText>
@@ -106,7 +108,7 @@ export function BoardPlaceDaySheet({ board, place, currentDayId, pendingDayId, e
         {place.primaryImageUrl ? <Image source={place.primaryImageUrl} style={styles.photo} contentFit="cover" /> : null}
         <View style={styles.label}>
           <ThemedText type="smallBold">{place.name}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">{place.city.name}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{place.city.name || place.formattedAddress}</ThemedText>
         </View>
       </View>
       {error ? <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{error}</ThemedText> : null}

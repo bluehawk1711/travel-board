@@ -26,7 +26,10 @@ export const collaborationApi = createCollaborationClient<ChatMessage>(authFetch
  * (see `.env.example`); defaults to the local backend.
  */
 export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+  process.env.NEXT_PUBLIC_API_URL ??
+  (process.env.NODE_ENV === 'production'
+    ? 'https://outscout-api-server.onrender.com'
+    : 'http://localhost:4000');
 
 /** Page size passed to `GET /explore` (API clamps to 50). */
 export const FEED_PAGE_SIZE = 20;
