@@ -13,11 +13,13 @@ flowchart LR
   Main --> FCM[Firebase Cloud Messaging]
   Places --> Catalog[(Catalog PostgreSQL)]
   Places --> Memory[Bounded process cache]
-  Places --> Storage[R2 media]
-  Main --> Storage
+  Places --> Storage[R2 catalog media]
+  Main --> Cloudinary[Cloudinary media]
+  Main --> ChatStorage[R2 or Cloudinary private media]
+  Main --> LocalDisk[Local disk fallback]
 ```
 
-The independent Places catalog, its main-API read/admin proxies, the legacy Google/OSM endpoints, and opt-in TomTom and Google Places API (New) adapters run as separate server-side paths. The commercial gateways are disabled by default, return no-store data, and reserve provider daily/monthly and hashed per-user daily/monthly request counts transactionally in Places PostgreSQL. Operation counts are tracked separately from provider billing cost. User-scoped counters expire after the UTC month; provider totals are retained by month. The adapters are not connected to client discovery or board saving. Catalog edits, photo metadata attaches/detaches and audit records commit together in the Places database; binary media remains owned by the reviewed R2 publishing CLI. The R2 publishing CLI is implemented and live storage configuration is pending. Public board images and avatars currently use local disk. The Capacitor demo (`capacitor/`, app id `app.outcasts.demo`) wraps the hosted web app rather than a static export, because public board pages, image optimization and auth cookies are server-rendered. Its WebView accepts one HTTPS origin, refuses cleartext and mixed content, hands external navigation (Google sign-in, links) to the system browser and keeps the Android back button on WebView history. Web and mobile call the main API for membership and admin checks. Service credentials stay on the server. Public web pages can server-render discovery and board metadata. Authenticated workspace data is fetched per request or per session.
+The independent Places catalog, its main-API read/admin proxies, the legacy Google/OSM endpoints, and opt-in TomTom and Google Places API (New) adapters run as separate server-side paths. The commercial gateways are disabled by default, return no-store data, and reserve provider daily/monthly and hashed per-user daily/monthly request counts transactionally in Places PostgreSQL. Operation counts are tracked separately from provider billing cost. User-scoped counters expire after the UTC month; provider totals are retained by month. The adapters are not connected to client discovery or board saving. Catalog edits, photo metadata attaches/detaches and audit records commit together in the Places database; binary media remains owned by the reviewed R2 publishing CLI. The R2 publishing CLI is implemented and live storage configuration is pending. Public uploads (covers, avatars, profile banners and board item photos) use Cloudinary when `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` are configured, and otherwise local disk under `UPLOAD_DIR`. Configure Cloudinary in production so uploads survive restarts and multiple instances. The Capacitor demo (`capacitor/`, app id `app.outcasts.demo`) wraps the hosted web app rather than a static export, because public board pages, image optimization and auth cookies are server-rendered. Its WebView accepts one HTTPS origin, refuses cleartext and mixed content, hands external navigation (Google sign-in, links) to the system browser and keeps the Android back button on WebView history. Web and mobile call the main API for membership and admin checks. Service credentials stay on the server. Public web pages can server-render discovery and board metadata. Authenticated workspace data is fetched per request or per session.
 
 ## Boards and collaboration
 
@@ -47,7 +49,7 @@ Web and Expo open the Board workspace first, with Itinerary, Budget and Map tabs
 
 Use server-generated R2 keys, verified MIME and dimensions, size limits and membership checks for uploads and private media. Strip metadata where appropriate. Store published place images and attribution independently of private attachments. Log request IDs and internal status without passwords, JWTs, OAuth tokens or reset/invite secrets.
 
-New chat image sends return 410. Previously sent images remain in private R2 or the private sibling of `UPLOAD_DIR` during local development. History exposes image availability and the API proxies bytes after checking current conversation membership. A reviewed retention and orphan reconciliation policy remains a deployment task.
+New chat image sends return 410. Retained private images use R2 when all four `CHAT_R2_*` values are configured; if R2 is absent or a write fails, configured Cloudinary authenticated storage is used; otherwise local development uses the private sibling of `UPLOAD_DIR`. History exposes image availability and the API proxies bytes after checking current conversation membership. A reviewed retention and orphan reconciliation policy remains a deployment task.
 
 ## Migrations
 

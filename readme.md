@@ -27,6 +27,7 @@ Trips open in the Board workspace with a freeform canvas, chronological visiting
 | [API contract](docs/API_CONTRACT.md) | Current endpoints and integration plans |
 | [Places data pipeline](docs/PLACES_DATA_PIPELINE.md) | Catalog, geographic scope and image provenance |
 | [Deployment](docs/DEPLOYMENT.md) | Service setup, rollout and recovery |
+| [Render deployment guide](docs/RENDER_DEPLOYMENT.md) | Step-by-step Render, web, Expo, Capacitor, Cloudinary/R2, provider and environment setup |
 | [Testing and acceptance](docs/TESTING_AND_ACCEPTANCE.md) | Integration, device and performance gates |
 | [Release checklist](docs/RELEASE_CHECKLIST.md) | Web and Android sign-off |
 | [Progress](docs/PROGRESS.md) | Latest evidence and next task |

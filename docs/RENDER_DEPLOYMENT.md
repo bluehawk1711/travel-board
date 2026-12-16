@@ -1,13 +1,16 @@
-# Render deployment guide — Main API and Places API
+# Deployment guide — Render, web, mobile and all services
 
-This guide deploys both backend services on Render:
+This guide deploys the two backend services on Render, the Next.js web app, the Expo app, the Capacitor demo and every external service the app uses.
 
 | Service | Repository root | Runtime | Public URL example | Health check |
 |---|---|---|---|---|
 | Main API (`backend`) | `backend` | Node | `https://outscout-api.onrender.com` | `/health` |
 | Places API (`places-api`) | `places-api` | Docker | `https://outscout-places-api.onrender.com` | `/ready` |
+| Web (`web`) | `web` | Node (Render) or Next.js (Vercel) | `https://outscout-web.onrender.com` | `/` |
+| Expo (`mobile`) | `mobile` | GitHub Actions / local native build | Android app `com.outscout.app` | Owner device check |
+| Capacitor demo (`capacitor`) | `capacitor` | GitHub Actions / Gradle | APK `app.outcasts.demo` | Owner device check |
 
-The web app and Expo app talk only to the Main API. The Main API proxies catalog and provider requests to the Places API. TomTom keys and database credentials stay on the server.
+The web app and Expo app talk only to the Main API. The Main API proxies catalog and provider requests to the Places API. TomTom keys, database URLs and other credentials stay on the server.
 
 > Never commit real values from `.env` files. Add secrets only in the Render dashboard. Root `.gitignore` excludes `.env`, `backend/.env` and `places-api/.env`. Render does not read a repository `.env` file at runtime; every value below must also exist in the Render service environment.
 
@@ -34,11 +37,15 @@ Create these accounts before starting:
 7. **TomTom** — https://my.tomtom.com or https://developer.tomtom.com
    - API key with access to **Places Search API** on **TomTom Orbis Maps**: Suggest, Discover and Details.
    - Set a hard spending limit in the TomTom account before enabling the adapter.
-8. **Cloudflare R2** (optional) — only for private chat images.
-   - If R2 is absent or fails, configured Cloudinary storage is used.
+8. **Cloudflare R2** (optional) — used by the catalog import CLI and as optional storage for retained private chat images.
+   - If R2 is absent or fails, configured Cloudinary storage handles runtime image storage. The catalog import CLI still needs R2; Cloudinary does not replace it for catalog publication.
 9. **Open-Meteo-compatible weather endpoint** (optional).
    - Local development uses Open-Meteo. Use a licensed or self-hosted endpoint for release.
 10. **OSRM routing endpoint** (optional) — for real driving, walking and cycling routes.
+11. **Web host** — a Render Web Service or Vercel project for `web/`.
+12. **GitHub Actions repository secrets** — for web, Expo and Capacitor builds.
+13. **Firebase Cloud Messaging** (optional) — service account for direct FCM device tokens.
+14. **MapLibre / OpenFreeMap** — no API key or server variable. The web and mobile apps load vector tiles from `https://tiles.openfreemap.org` directly.
 
 ---
 
@@ -50,9 +57,10 @@ Deploy in this order:
 2. Apply the Places API schema and deploy the Places API service.
 3. Apply the Main API schema and deploy the Main API service.
 4. Configure the Main API with the final Places API URL.
-5. Configure the web and mobile clients with the final Main API URL.
-6. Enable TomTom only after the Places API is healthy.
-7. Verify migrations, health checks, admin login and image uploads.
+5. Deploy the web host and set its exact origin as `FRONTEND_URL` on the Main API.
+6. Configure GitHub Actions secrets and build the Expo and Capacitor clients with the final API and web origins.
+7. Enable TomTom only after the Places API is healthy.
+8. Verify migrations, health checks, admin login, public image uploads and push/email delivery.
 
 ---
 
@@ -193,7 +201,7 @@ pnpm import:places prepare
 pnpm import:places publish
 ```
 
-Use a separate shell environment for the import CLI. Do not put Wikimedia or R2 secrets in client environments. After a publish, restart the Places API to clear its process cache.
+Use a separate shell environment for the import CLI. Do not put Wikimedia or R2 secrets in client environments. The publish command requires `R2_ENDPOINT`, `R2_BUCKET`, `R2_PUBLIC_BASE_URL`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`; it verifies the uploaded WebP bytes at the public URL before writing the catalog. Cloudinary is used by the Main API for app uploads and is not a substitute for R2 in this CLI. After a publish, restart the Places API to clear its process cache.
 
 ### 3.7 Verify Places API
 
@@ -398,12 +406,14 @@ If login or refresh fails with `Failed query ... users` or `relation ... does no
 4. Optionally set `CLOUDINARY_FOLDER=outscout`.
 5. Add all three credentials to the Main API service on Render. Set all three together or none.
 6. Redeploy the Main API.
-7. Upload a cover, avatar or place image from the app. The returned URL must start with `https://res.cloudinary.com/<cloud-name>/`.
-8. Send a chat image in a conversation. The app must show the image through the authenticated backend route, not a public Cloudinary URL.
+7. Upload a cover, avatar or profile banner from the app. The returned URL must start with `https://res.cloudinary.com/<cloud-name>/`.
+8. Verify the app renders that returned Cloudinary URL after reload.
+
+The public chat image send endpoint (`POST /chat/conversations/:id/images`) is intentionally disabled and returns HTTP 410. Cloudinary's authenticated delivery is used only by the private chat media service for retained private images when R2 is absent or fails. Existing private images are served through the authenticated backend image route, not a public Cloudinary URL.
 
 Cloudinary handles uploads up to the existing 5 MB image limit. The existing image validation accepts JPEG, PNG, WebP and GIF. Uploads are signed by the backend; no unsigned upload preset is needed.
 
-The backend uses public delivery for covers, avatars, profile banners and board item photos, and authenticated delivery for private chat images. Do not make the Cloudinary chat folder public.
+The backend uses public delivery for covers, avatars, profile banners and board item photos, and authenticated delivery for private chat images. Do not make the Cloudinary private folder public.
 
 ---
 
@@ -429,26 +439,88 @@ If you add a new bootstrap admin later, add its user UUID to `ADMIN_USER_IDS` on
 
 ---
 
-## 7. Web and mobile client variables
+## 7. Web, mobile and Capacitor deployment
 
-### Web (`web/.env.local` or host environment)
+### 7.1 Web (`web/`)
 
-| Variable | Value |
+Deploy `web/` as a Next.js server, not a static export. It uses App Router server rendering, image optimization, cookies and middleware/security headers.
+
+**Render Web Service** (or an equivalent Node host):
+
+| Field | Value |
 |---|---|
-| `NEXT_PUBLIC_API_URL` | `https://<main-api-host>` |
+| Root Directory | `web` |
+| Runtime | Node |
+| Build Command | `pnpm install --frozen-lockfile && pnpm build` |
+| Start Command | `pnpm start` |
+| Health Check Path | `/` |
+| Environment | `NODE_ENV=production`, `NEXT_PUBLIC_API_URL=https://<main-api-host>` |
 
-Set the web host's public origin as `FRONTEND_URL` on the Main API and add `https://<web-origin>/auth/callback` if your Google OAuth client uses a web callback flow.
+**Vercel**: import the repository, set Root Directory to `web`, framework preset Next.js, Node.js 22 or newer, and add `NEXT_PUBLIC_API_URL=https://<main-api-host>` for Production and Preview. No server secrets belong in the web environment.
 
-### Expo / mobile (`mobile/.env` or build-time environment)
+`NEXT_PUBLIC_API_URL` is embedded at build time. Rebuild and redeploy after changing the API origin. The origin must be HTTPS so the browser, cookies and Socket.IO work in production. The CSP in `web/next.config.ts` allows API/WebSocket connections to `NEXT_PUBLIC_API_URL` and tiles from `https://tiles.openfreemap.org`.
+
+Set the web host's exact public origin (no trailing slash) as `FRONTEND_URL` on the Main API. Google OAuth's authorized redirect URI is the API callback (`https://<main-api-host>/auth/google/callback`); after login the API redirects to `FRONTEND_URL/auth/callback`, which exists in the Next app. Add the web origin as an authorized JavaScript origin in Google Cloud Console. Set `APP_WEB_URL` to the same origin so email links use it.
+
+GitHub Actions workflow **Build Web** runs typecheck and production build, using the repository secret `NEXT_PUBLIC_API_URL`.
+
+### 7.2 Expo / mobile (`mobile/`)
 
 | Variable | Value |
 |---|---|
 | `EXPO_PUBLIC_API_URL` | `https://<main-api-host>` |
-| `EXPO_PUBLIC_WEB_URL` | `https://<web-origin>` |
-| `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` | Google OAuth Android client ID, if Google sign-in is used on Android |
+| `EXPO_PUBLIC_WEB_URL` | `https://<web-origin>` — used by shared board links |
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | Google OAuth Web client ID, used for native Google ID-token flow |
+| `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` | Google OAuth Android client ID for `com.outscout.app` |
 | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | Google OAuth iOS client ID, if Google sign-in is used on iOS |
 
-Expo variables are embedded at bundle time. Rebuild the app after changing them.
+`EXPO_PUBLIC_*` values are embedded at bundle time. Every change requires a new native build or bundle. `mobile/.env.example` lists the local defaults; production values come from GitHub Actions repository secrets.
+
+**GitHub Actions workflows:**
+
+| Workflow | Purpose | Required repository secrets |
+|---|---|---|
+| `build-web.yml` | Typecheck and build `web/` on push to `main` or manual run | `NEXT_PUBLIC_API_URL` |
+| `build-android.yml` | Debug/release APK (`com.outscout.app`); choose `build_type` and `version_code` | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_GOOGLE_*`; add the four `ANDROID_*` signing secrets when `build_type=release` |
+| `build-android-production.yml` | Signed Play Store AAB on `v*` tag or manual run with `version_code` | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_GOOGLE_*`, `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` |
+| `build-ios.yml` | iOS simulator archive on macOS runner | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_GOOGLE_*` |
+| `build-capacitor.yml` | Capacitor demo APK | `CAPACITOR_SERVER_URL` (optional; unset shows address launcher) |
+
+Android signing details, keystore handling and the upload certificate SHA-1 are in [DEPLOYMENT.md](DEPLOYMENT.md). Register the Android OAuth client for package `com.outscout.app` with both the upload certificate SHA-1 and, when Play App Signing is used, the Play signing certificate SHA-1. Register the iOS OAuth client for the iOS bundle identifier. Production Google OAuth also needs the Web client ID and secret on the Main API.
+
+Mobile runtime acceptance (camera, keyboard, gestures, notifications, sign-in on a device) belongs to the project owner. Agents do not start emulators or connect devices.
+
+### 7.3 Capacitor demo (`capacitor/`)
+
+The demo wraps the deployed Next.js web app in an Android WebView and uses package `app.outcasts.demo`, separate from Expo's `com.outscout.app`.
+
+```bash
+cd capacitor
+pnpm install --frozen-lockfile
+CAPACITOR_SERVER_URL=https://<web-origin> pnpm sync
+cd android
+./gradlew assembleDebug
+```
+
+Or run **Build Capacitor Demo** in GitHub Actions with repository secret `CAPACITOR_SERVER_URL`. The WebView accepts only an HTTPS origin. Without the secret, the bundled launcher asks for the server address on the device. External links and Google sign-in open in the system browser. See [capacitor/README.md](../capacitor/README.md).
+
+### 7.4 External services and optional integrations
+
+| Service | Required? | Deployment setup |
+|---|---|---|
+| Neon PostgreSQL | Yes | Main API `DATABASE_URL` and Places API `PLACES_DATABASE_URL` (separate databases recommended). Run both migration commands before serving traffic. Enable point-in-time restore and keep a backup before large migrations. |
+| Upstash Redis | Yes | Create a Redis database and put its REST URL/token in `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Postgres remains authoritative if Redis is lost. |
+| Cloudinary | Recommended | Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` and optional `CLOUDINARY_FOLDER`. Public uploads use it first. |
+| Cloudflare R2 | Optional / catalog import | Needed for the catalog publishing CLI (`R2_*` variables in `places-api/.env.example`). Optional private `CHAT_R2_*` values are used for retained private chat images when present; Cloudinary is the fallback. |
+| Resend | For email links | Verify the sender domain (SPF and DKIM in DNS), set `RESEND_API_KEY`, `MAIL_FROM`, optional `MAIL_REPLY_TO`, and `APP_WEB_URL`. Confirm password reset and invitation mail arrive in test inboxes. |
+| Google OAuth | For Google sign-in | Web client ID/secret and `GOOGLE_CALLBACK_URL` on the Main API; Web/Android/iOS client IDs in the Expo build; authorized origins/redirect URIs in Google Cloud Console. |
+| TomTom Places Search | Optional | Set the TomTom key, all four request caps and the attestation gates on the Places API. Follow sections 3.4–3.5 and keep `PLACES_NEARBY_PROVIDER` unset. |
+| Google Places API (New) | Optional, disabled | Server-only `GOOGLE_PLACES_NEW_*` gates and key on the Places API. It is not connected to client discovery or board saving. |
+| OpenFreeMap / MapLibre | Built-in | No key. Allow HTTPS access to `https://tiles.openfreemap.org` from clients; keep provider attribution visible. |
+| OSRM routing | Optional | Set `ROUTING_API_URL` for driving and optionally `ROUTING_WALKING_API_URL` / `ROUTING_CYCLING_API_URL` on the Main API. Unset modes show schematic connections. |
+| Open-Meteo-compatible weather | Optional | Set `WEATHER_API_URL` and optional `WEATHER_API_KEY` on the Main API. Local development uses Open-Meteo directly; use a licensed or self-hosted endpoint for release. |
+| Expo Push / FCM | Optional | Set `EXPO_ACCESS_TOKEN` only when Expo Push Security is enabled. For direct FCM tokens set `FCM_SERVICE_ACCOUNT_JSON`, or `FCM_PROJECT_ID` + `FCM_CLIENT_EMAIL` + `FCM_PRIVATE_KEY`. The mobile build must include the `outscout-updates` Android channel and notification permissions. |
+| Web Push | Not implemented | No deployment variable or subscription endpoint exists. |
 
 ---
 
@@ -493,11 +565,23 @@ Expo variables are embedded at bundle time. Rebuild the app after changing them.
 
 ### Cloudinary and uploads
 
-- [ ] All three Cloudinary values are set.
-- [ ] Public image upload returns a Cloudinary HTTPS URL.
-- [ ] Chat image upload works with R2 disabled and is readable by a conversation member.
-- [ ] Chat image URL is not public.
+- [ ] All three Cloudinary values are set together.
+- [ ] Public image upload returns a Cloudinary HTTPS URL and renders after reload.
+- [ ] Private chat media uses R2 when configured and Cloudinary when R2 is absent or fails; existing private images are readable through the authenticated route.
+- [ ] Chat media URL is not public. New chat image sends remain disabled and return 410.
 - [ ] Upload directory uses a persistent disk if Cloudinary is disabled.
+
+### Web, mobile and other services
+
+- [ ] Web build succeeds with the production `NEXT_PUBLIC_API_URL`.
+- [ ] `FRONTEND_URL` and `APP_WEB_URL` equal the deployed web origin.
+- [ ] Google OAuth callback and web origin are registered in Google Cloud Console.
+- [ ] GitHub Actions secrets are set for web, Android, iOS and Capacitor workflows.
+- [ ] Android OAuth client uses package `com.outscout.app` and the upload plus Play signing SHA-1 values.
+- [ ] Expo and Capacitor builds embed the final API/web origins; owner device acceptance is scheduled.
+- [ ] Resend domain is verified and test emails arrive.
+- [ ] `PLACES_DATABASE_URL` and `DATABASE_URL` point to separate migrated databases.
+- [ ] Optional weather, OSRM, push and provider settings are set or intentionally left unset.
 
 ---
 
@@ -517,6 +601,11 @@ Expo variables are embedded at bundle time. Rebuild the app after changing them.
 | Uploaded file disappears after deploy | Render local disk is ephemeral | Enable Cloudinary or attach a persistent disk and set `UPLOAD_DIR` |
 | WebSocket updates disconnect | Service is asleep or multiple instances with local state | Use a paid always-on instance; keep Socket.IO on one Main API service |
 | Mobile login fails after deploy | Old API URL baked into the app bundle | Set `EXPO_PUBLIC_API_URL` and rebuild the app |
+| Web calls localhost API after deploy | `NEXT_PUBLIC_API_URL` missing at build time | Set it on the web host and rebuild |
+| Web shows CSP/connection error to API or maps | API origin is not HTTPS or does not match `NEXT_PUBLIC_API_URL`, or tiles host is blocked | Use an HTTPS API origin and rebuild; keep `https://tiles.openfreemap.org` reachable |
+| Google login returns to the wrong web domain | `FRONTEND_URL` does not match the web origin | Set the exact HTTPS web origin, redeploy, and update Google authorized origins |
+| Invitation/reset email not delivered | Resend domain not verified or sender invalid | Verify DNS records, check `MAIL_FROM`, inspect Render logs and Resend dashboard |
+| Catalog import publish fails | R2 variables missing/invalid or public URL not reachable | Configure all `R2_*` values and verify the bucket public base URL; Cloudinary is not used by this CLI |
 
 ---
 
@@ -526,4 +615,4 @@ Expo variables are embedded at bundle time. Rebuild the app after changing them.
 - Deploy the previous commit from Render if a release fails.
 - Keep Neon point-in-time restore or a fresh backup before large schema changes.
 - Rotate the seeded admin password after handoff.
-- Keep `PLACES_API_INTERNAL_KEY`, TomTom key, database URLs, JWT secrets, Cloudinary secret and R2 keys out of logs and Git.
+- Keep `PLACES_API_INTERNAL_KEY`, TomTom key, database URLs, JWT secrets, Cloudinary secret, R2 keys, Resend key, FCM service account and GitHub signing secrets out of logs and Git.

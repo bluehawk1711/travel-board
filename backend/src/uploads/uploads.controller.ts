@@ -17,8 +17,8 @@ import { MAX_IMAGE_BYTES, validateImageFile } from './image-file';
 import { CloudinaryService } from './cloudinary.service';
 import { MESSAGES } from '../common/messages';
 
-/** Local disk storage (dev/MVP). Swap this for R2/S3 in production — the
- * endpoint contract (multipart `file` → `{ url }`) stays the same. */
+/** Public uploads use Cloudinary when configured; otherwise they use local disk.
+ * The endpoint contract (multipart `file` → `{ url }`) is unchanged. */
 export const UPLOAD_DIR =
   process.env.UPLOAD_DIR ?? join(process.cwd(), 'uploads');
 mkdirSync(UPLOAD_DIR, { recursive: true });

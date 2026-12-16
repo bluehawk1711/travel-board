@@ -9,7 +9,7 @@ The supplied mark uses two pebbles around a compass-shaped gap. The client copie
 | Charcoal `#111111` | Ink and mark |
 | Sage `#7A8F7A` | Presence, confirmed state and nature accents |
 | Sand `#EDE6D9` | Muted surfaces |
-| Outscout orange `#ED5E39` / `#F07859` | Primary action fills in light/dark mode, with dark ink |
+| Outscout orange `#ED5E39` / `#F07859` | Brand accent used sparingly: contextual highlights, active selection and confirmations. Prefer charcoal primary buttons with light ink unless an orange confirmation or contextual accent is appropriate. |
 | Parchment `#FAF8F3` / `#121110` | Light/dark page background |
 | Foreground `#111111` / `#F5F1E8` | Light/dark primary text |
 | Danger `#BA1A1A` | Destructive controls with matching semantic foreground |
@@ -22,7 +22,7 @@ Discovery prioritizes photography and masonry. Editing prioritizes day navigatio
 
 Expo uses Plus Jakarta Sans with white and black page surfaces. Use shared spacing and radius tokens, neutral separators and translucent glass on floating navigation, trip actions and menus. Use accent colors for selection and semantic feedback.
 
-Plan creation uses the six supplied experience photographs. Trip uses forest and sage, Hangout uses honey and peach, Date uses rose and plum, Hiking uses evergreen and stone, Night Out uses midnight and violet, and Custom uses Outscout orange and neutral surfaces. The palettes tint the experience cards, activity choices and format preview. Primary actions use the same Outscout orange throughout the flow.
+Plan creation uses the six supplied experience photographs. Trip uses forest and sage, Hangout uses honey and peach, Date uses rose and plum, Hiking uses evergreen and stone, Night Out uses midnight and violet, and Custom uses Outscout orange and neutral surfaces. The palettes tint the experience cards, activity choices, icon activity cards, format preview and contextual page washes. Web presents six stages (experience, activities, format, location, details and checklist) with equal editorial cards and cover editing in details. Expo presents five steps. Primary buttons use charcoal; `#ED5E39` is reserved for selected accents, focus context and appropriate confirmation actions.
 
 Own and public mobile profiles share the cover, avatar and action layout. Chat keeps conversation actions and text on neutral surfaces, with a tinted unread row, selected filter and outgoing bubble. Typing `@` in the composer shows eligible members above the input.
 
