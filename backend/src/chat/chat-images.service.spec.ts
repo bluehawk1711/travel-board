@@ -7,17 +7,16 @@ import {
 } from '@aws-sdk/client-s3';
 import { Readable } from 'node:stream';
 import { ChatImagesService } from './chat-images.service';
-import type { CloudinaryService } from '../uploads/cloudinary.service';
+import { CloudinaryService } from '../uploads/cloudinary.service';
 
 describe('ChatImagesService with an R2 client', () => {
-  const storage = new ChatImagesService(
-    new ConfigService({
-      CHAT_R2_ENDPOINT: 'https://r2.example.invalid',
-      CHAT_R2_BUCKET: 'chat-images-test',
-      CHAT_R2_ACCESS_KEY_ID: 'fixture',
-      CHAT_R2_SECRET_ACCESS_KEY: 'fixture',
-    }),
-  );
+  const config = new ConfigService({
+    CHAT_R2_ENDPOINT: 'https://r2.example.invalid',
+    CHAT_R2_BUCKET: 'chat-images-test',
+    CHAT_R2_ACCESS_KEY_ID: 'fixture',
+    CHAT_R2_SECRET_ACCESS_KEY: 'fixture',
+  });
+  const storage = new ChatImagesService(config, new CloudinaryService(config));
   const key = 'chat/test/photo.png';
 
   afterEach(() => jest.restoreAllMocks());

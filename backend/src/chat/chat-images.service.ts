@@ -25,7 +25,7 @@ export class ChatImagesService {
 
   constructor(
     config: ConfigService,
-    private readonly cloudinary = new CloudinaryService(config),
+    private readonly cloudinary: CloudinaryService,
   ) {
     const endpoint = config.get<string>('CHAT_R2_ENDPOINT')?.trim();
     this.bucket = config.get<string>('CHAT_R2_BUCKET')?.trim() ?? '';
