@@ -9,7 +9,7 @@ This guide deploys both backend services on Render:
 
 The web app and Expo app talk only to the Main API. The Main API proxies catalog and provider requests to the Places API. TomTom keys and database credentials stay on the server.
 
-> Never commit real values from `.env` files. Add secrets only in the Render dashboard. Root `.gitignore` excludes `.env`, `backend/.env` and `places-api/.env`.
+> Never commit real values from `.env` files. Add secrets only in the Render dashboard. Root `.gitignore` excludes `.env`, `backend/.env` and `places-api/.env`. Render does not read a repository `.env` file at runtime; every value below must also exist in the Render service environment.
 
 ---
 
@@ -505,7 +505,7 @@ Expo variables are embedded at bundle time. Rebuild the app after changing them.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `/auth/login` or `/auth/refresh` returns `Failed query ... users` | Main database is behind the migration journal | Run `NODE_ENV=production pnpm db:migrate`; verify 35 migrations and the `users` columns |
+| `/auth/login` or `/auth/refresh` returns `Failed query ... users` | Main database is behind the migration journal, or Render is still using a different `DATABASE_URL` than `backend/.env` | Run `NODE_ENV=production pnpm db:migrate`; verify 35 migrations and the `users` columns. Then copy the exact `DATABASE_URL` from `backend/.env` into Render → Main API → Environment and redeploy. Render does not read `backend/.env`. |
 | `relation "..." does not exist` | Missing table or catalog migration | Apply migrations to the correct database; check `DATABASE_URL` vs `PLACES_DATABASE_URL` |
 | API crashes on boot with `UPSTASH_REDIS_REST_URL` missing | Required Redis variable is absent | Add both Upstash REST variables |
 | Browser shows CORS error | `FRONTEND_URL` does not match web origin exactly | Set exact `https://` origin without trailing slash; redeploy |
