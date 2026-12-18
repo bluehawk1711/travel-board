@@ -3,13 +3,20 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  Matches,
   MaxLength,
 } from 'class-validator';
+import { USERNAME_PATTERN } from '../../../../shared/index';
 
 export class UpdateProfileDto {
   @IsOptional()
   @IsBoolean()
   privateProfile?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Matches(USERNAME_PATTERN, { message: 'Invalid username format' })
+  username?: string;
 
   @IsOptional()
   @IsString()

@@ -1,19 +1,50 @@
 import { Image } from 'expo-image';
-import { useId } from 'react';
+import { usePathname } from 'expo-router';
+import { useId, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useHeroStore } from '@/lib/hero-transition';
 
-export function PlacePhotoCard({ title, image, onPress, detail, tall = false, featured = false, compact = false, location, onSave }: {
+export function PlacePhotoCard({ title, image, onPress, detail, tall = false, featured = false, compact = false, location, onSave, heroEntityId }: {
   title: string; image: string | null; onPress: () => void; detail?: string; tall?: boolean;
   featured?: boolean; compact?: boolean; location?: string; onSave?: () => void;
+  /** When set, the card thumbnail expands into that entity's detail hero. */
+  heroEntityId?: string;
 }) {
   const theme = useTheme();
+  const pathname = usePathname();
+  const cardRef = useRef<View>(null);
+  const begin = useHeroStore((state) => state.begin);
+  const handlePress = () => {
+    if (!image || !heroEntityId || !cardRef.current) {
+      onPress();
+      return;
+    }
+    let navigated = false;
+    const go = () => {
+      if (navigated) return;
+      navigated = true;
+      onPress();
+    };
+    cardRef.current.measureInWindow((x, y, width, height) => {
+      if (width > 0 && height > 0) {
+        begin({
+          entityId: `place:${heroEntityId}`,
+          uri: image,
+          from: { x, y, width, height, borderRadius: 22 },
+          sourceRoute: pathname,
+        });
+      }
+      go();
+    });
+    setTimeout(go, 80);
+  };
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [styles.card, featured ? styles.featured : tall ? styles.tall : styles.wide, compact && styles.compact, { backgroundColor: theme.backgroundElement }, pressed && styles.pressed]}>
+    <Pressable ref={cardRef} accessibilityRole="link" accessibilityLabel={title} onPress={handlePress} style={({ pressed }) => [styles.card, featured ? styles.featured : tall ? styles.tall : styles.wide, compact && styles.compact, { backgroundColor: theme.backgroundElement }, pressed && styles.pressed]}>
       <View pointerEvents="none" style={styles.placeholder}>
         <Ionicons name="location-outline" size={28} color={theme.textSecondary} />
       </View>

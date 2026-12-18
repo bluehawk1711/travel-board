@@ -8,18 +8,18 @@
 @layer theme {
   :root {
     @variant light {
-      --color-primary: #ed5e39;
-      --color-primary-foreground: #19130f;
-      --color-ring: #9b331c;
-      --color-accent: #fcebe5;
-      --color-accent-foreground: #9b331c;
+      --color-primary: #111111;
+      --color-primary-foreground: #ffffff;
+      --color-ring: #555555;
+      --color-accent: #f1f1f1;
+      --color-accent-foreground: #111111;
     }
     @variant dark {
-      --color-primary: #f07859;
-      --color-primary-foreground: #19130f;
-      --color-ring: #ffa58c;
-      --color-accent: #3b2520;
-      --color-accent-foreground: #ffa58c;
+      --color-primary: #f5f5f5;
+      --color-primary-foreground: #111111;
+      --color-ring: #b5b5b5;
+      --color-accent: #262626;
+      --color-accent-foreground: #f5f5f5;
     }
   }
 }

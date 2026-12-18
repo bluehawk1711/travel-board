@@ -1,6 +1,7 @@
-import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -19,50 +20,157 @@ import {
 } from '@/components/auth-shell';
 import { GoogleButton } from '@/components/google-button';
 import { ThemedText } from '@/components/themed-text';
-import { PillButton } from '@/components/ui/pill-button';
-import { Spacing, TouchTarget } from '@/constants/theme';
+import { Chip, PillButton } from '@/components/ui/pill-button';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
+import { useOnboardingStore } from '@/lib/onboarding-store';
 import { queryClient } from '@/lib/query-client';
-import { APP, UI_MESSAGES } from '@travel-board/shared';
+import { APP, UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
 
-export default function SignInScreen() {
+type AuthMode = 'sign-in' | 'register';
+
+export default function AuthScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const params = useLocalSearchParams<{ mode?: string }>();
   const setSession = useAuthStore((state) => state.setSession);
+  const onboardingPlan = useOnboardingStore((state) => state.plan);
+  const onboardingInterests = useOnboardingStore((state) => state.interests);
+  const clearOnboardingProfile = useOnboardingStore((state) => state.clearProfile);
+
+  const [mode, setMode] = useState<AuthMode>(
+    params.mode === 'register' ? 'register' : 'sign-in',
+  );
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [modeMotion] = useState(() => new Animated.Value(1));
 
-  // Auth calls run through React Query mutations.
   const signInMutation = useMutation({
     mutationFn: (vars: { email: string; password: string }) =>
       api.login(vars.email, vars.password),
   });
-  const submitting = signInMutation.isPending;
+  const signUpMutation = useMutation({
+    mutationFn: (vars: {
+      name: string;
+      email: string;
+      password: string;
+      onboarding: OnboardingProfileInput;
+    }) => api.register(vars.name, vars.email, vars.password, vars.onboarding),
+  });
+  const submitting = signInMutation.isPending || signUpMutation.isPending;
+
+  const switchMode = useCallback(
+    (next: AuthMode) => {
+      if (next === mode) return;
+      setMode(next);
+      setError(null);
+      modeMotion.setValue(0);
+      Animated.timing(modeMotion, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }).start();
+    },
+    [mode, modeMotion],
+  );
+
+  useEffect(() => {
+    modeMotion.setValue(0);
+    Animated.timing(modeMotion, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [mode, modeMotion]);
 
   const submit = useCallback(async () => {
-    if (!email.trim() || !password) {
-      setError(UI_MESSAGES.AUTH.EMAIL_PASSWORD_REQUIRED);
+    if (mode === 'sign-in') {
+      if (!email.trim() || !password) {
+        setError(UI_MESSAGES.AUTH.EMAIL_PASSWORD_REQUIRED);
+        return;
+      }
+      setError(null);
+      track('clickEmailLogin');
+      try {
+        const tokens = await signInMutation.mutateAsync({
+          email: email.trim().toLowerCase(),
+          password,
+        });
+        queryClient.clear();
+        await setSession(tokens);
+      } catch (err) {
+        setError(
+          err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
+        );
+      }
+      return;
+    }
+
+    if (!name.trim() || !email.trim() || !password) {
+      setError(UI_MESSAGES.AUTH.ALL_FIELDS_REQUIRED);
+      return;
+    }
+    if (password.length < 8) {
+      setError(UI_MESSAGES.AUTH.PASSWORD_TOO_SHORT);
+      return;
+    }
+    if (password !== confirm) {
+      setError(UI_MESSAGES.AUTH.PASSWORDS_MISMATCH);
       return;
     }
     setError(null);
-    track('clickEmailLogin');
+    track('clickCreateAccount');
     try {
-      const tokens = await signInMutation.mutateAsync({
+      const tokens = await signUpMutation.mutateAsync({
+        name: name.trim(),
         email: email.trim().toLowerCase(),
         password,
+        onboarding: {
+          onboardingPlan,
+          onboardingInterests,
+        },
       });
-      await setSession(tokens);
       queryClient.clear();
+      await clearOnboardingProfile();
+      await setSession(tokens);
+      // The route guard moves new accounts with no username to the swipe-in
+      // username setup screen before the app opens.
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
       );
     }
-  }, [email, password, router, setSession, signInMutation]);
+  }, [
+    mode,
+    name,
+    email,
+    password,
+    confirm,
+    setSession,
+    signInMutation,
+    signUpMutation,
+    onboardingPlan,
+    onboardingInterests,
+    clearOnboardingProfile,
+  ]);
+
+  const animatedForm = {
+    opacity: modeMotion,
+    transform: [
+      {
+        translateX: modeMotion.interpolate({
+          inputRange: [0, 1],
+          outputRange: [14, 0],
+        }),
+      },
+    ],
+  } as const;
 
   return (
     <SafeAreaView
@@ -79,77 +187,159 @@ export default function SignInScreen() {
           showsVerticalScrollIndicator={false}
         >
           <AuthShell
-            title={UI_MESSAGES.AUTH.WELCOME_BACK}
-            subtitle={APP.tagline}
+            title={
+              mode === 'sign-in'
+                ? UI_MESSAGES.AUTH.WELCOME_BACK
+                : UI_MESSAGES.AUTH.CREATE_ACCOUNT
+            }
+            subtitle={
+              mode === 'sign-in' ? APP.tagline : UI_MESSAGES.AUTH.JOIN_TAGLINE
+            }
             footer={
               <View style={styles.footerRow}>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {UI_MESSAGES.AUTH.NEW_HERE}
+                  {mode === 'sign-in'
+                    ? UI_MESSAGES.AUTH.NEW_HERE
+                    : UI_MESSAGES.AUTH.HAVE_ACCOUNT}
                 </ThemedText>
                 <Pressable
-                  onPress={() => router.replace('/(auth)/sign-up')}
+                  onPress={() =>
+                    switchMode(mode === 'sign-in' ? 'register' : 'sign-in')
+                  }
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={UI_MESSAGES.AUTH.CREATE_ACCOUNT}
+                  accessibilityLabel={
+                    mode === 'sign-in'
+                      ? UI_MESSAGES.AUTH.CREATE_ACCOUNT
+                      : UI_MESSAGES.AUTH.SIGN_IN
+                  }
                 >
                   <ThemedText
                     type="smallBold"
                     style={[styles.footerLink, { color: theme.primary }]}
                   >
-                    {UI_MESSAGES.AUTH.CREATE_ACCOUNT}
+                    {mode === 'sign-in'
+                      ? UI_MESSAGES.AUTH.CREATE_ACCOUNT
+                      : UI_MESSAGES.AUTH.SIGN_IN}
                   </ThemedText>
                 </Pressable>
               </View>
             }
           >
-            <AuthField
-              label={UI_MESSAGES.AUTH.EMAIL_LABEL}
-              value={email}
-              onChangeText={setEmail}
-              placeholder="you@example.com"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              textContentType="emailAddress"
-              keyboardType="email-address"
-              returnKeyType="next"
-            />
-            <AuthField
-              label={UI_MESSAGES.AUTH.PASSWORD_LABEL}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Your password"
-              secureTextEntry
-              autoComplete="password"
-              textContentType="password"
-              returnKeyType="go"
-              onSubmitEditing={() => void submit()}
-            />
-            <Pressable
-              onPress={() => router.push('/(auth)/forgot-password')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={UI_MESSAGES.AUTH.FORGOT_PASSWORD}
-              style={styles.forgotRow}
+            <View
+              style={[
+                styles.modeRow,
+                { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
+              ]}
+              accessibilityRole="tablist"
             >
-              <ThemedText type="small" style={[styles.link, { color: theme.primary }]}>
-                {UI_MESSAGES.AUTH.FORGOT_PASSWORD}
-              </ThemedText>
-            </Pressable>
+              <View style={styles.modeChip}>
+                <Chip
+                  label={UI_MESSAGES.AUTH.MODE_SIGN_IN}
+                  active={mode === 'sign-in'}
+                  onPress={() => switchMode('sign-in')}
+                />
+              </View>
+              <View style={styles.modeChip}>
+                <Chip
+                  label={UI_MESSAGES.AUTH.MODE_REGISTER}
+                  active={mode === 'register'}
+                  onPress={() => switchMode('register')}
+                />
+              </View>
+            </View>
 
-            {error ? <AuthError message={error} /> : null}
+            <Animated.View style={[styles.form, animatedForm]}>
+              {mode === 'register' ? (
+                <AuthField
+                  label={UI_MESSAGES.AUTH.NAME_LABEL}
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="Your name"
+                  autoCapitalize="words"
+                  autoComplete="name"
+                  textContentType="name"
+                  returnKeyType="next"
+                />
+              ) : null}
+              <AuthField
+                label={UI_MESSAGES.AUTH.EMAIL_LABEL}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@example.com"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                textContentType="emailAddress"
+                keyboardType="email-address"
+                returnKeyType="next"
+              />
+              <AuthField
+                label={UI_MESSAGES.AUTH.PASSWORD_LABEL}
+                value={password}
+                onChangeText={setPassword}
+                placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'}
+                secureTextEntry
+                autoComplete={mode === 'register' ? 'new-password' : 'password'}
+                textContentType={mode === 'register' ? 'newPassword' : 'password'}
+                returnKeyType={mode === 'register' ? 'next' : 'go'}
+                onSubmitEditing={() => {
+                  if (mode === 'sign-in') void submit();
+                }}
+                rightSlot={
+                  mode === 'sign-in' ? (
+                    <Pressable
+                      onPress={() => router.push('/(auth)/forgot-password')}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={UI_MESSAGES.AUTH.FORGOT_PASSWORD}
+                    >
+                      <ThemedText type="small" style={[styles.link, { color: theme.primary }]}>
+                        {UI_MESSAGES.AUTH.FORGOT_PASSWORD}
+                      </ThemedText>
+                    </Pressable>
+                  ) : undefined
+                }
+              />
+              {mode === 'register' ? (
+                <AuthField
+                  label={UI_MESSAGES.AUTH.CONFIRM_PASSWORD_LABEL}
+                  value={confirm}
+                  onChangeText={setConfirm}
+                  placeholder="Repeat your password"
+                  secureTextEntry
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  returnKeyType="go"
+                  onSubmitEditing={() => void submit()}
+                />
+              ) : null}
 
-            <PillButton
-              label={UI_MESSAGES.AUTH.SIGN_IN}
-              onPress={() => void submit()}
-              loading={submitting}
-              disabled={submitting}
-              style={styles.submitButton}
-            />
+              {error ? <AuthError message={error} /> : null}
 
-            <AuthDivider label={UI_MESSAGES.AUTH.OR} />
+              <PillButton
+                label={
+                  mode === 'sign-in'
+                    ? UI_MESSAGES.AUTH.SIGN_IN
+                    : UI_MESSAGES.AUTH.CREATE_ACCOUNT
+                }
+                onPress={() => void submit()}
+                loading={submitting}
+                disabled={submitting}
+                style={styles.submitButton}
+              />
 
-            <GoogleButton />
+              <AuthDivider label={UI_MESSAGES.AUTH.OR} />
+
+              <GoogleButton
+                onboardingProfile={
+                  mode === 'register'
+                    ? { onboardingPlan, onboardingInterests }
+                    : undefined
+                }
+                onAccountCreated={mode === 'register' ? clearOnboardingProfile : undefined}
+              />
+            </Animated.View>
           </AuthShell>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -171,22 +361,32 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.five,
     gap: Spacing.four,
   },
+  modeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    padding: Spacing.one,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  modeChip: {
+    flex: 1,
+  },
+  form: {
+    gap: Spacing.three,
+  },
   submitButton: {
     alignSelf: 'stretch',
   },
   link: {
     textDecorationLine: 'underline',
   },
-  forgotRow: {
-    alignSelf: 'flex-end',
-    paddingVertical: Spacing.half,
-  },
   footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    minHeight: TouchTarget - 16,
+    minHeight: 32,
   },
   footerLink: {
     textDecorationLine: 'underline',

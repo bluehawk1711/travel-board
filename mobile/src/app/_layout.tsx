@@ -16,7 +16,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Uniwind } from 'uniwind';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { ApiUrlButton } from '@/components/api-url-button';
 import { ToastViewport } from '@/components/toast';
+import { HeroOverlay } from '@/components/ui/hero-overlay';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { Spacing } from '@/constants/theme';
 import { useAuthGuard } from '@/hooks/use-auth-guard';
@@ -121,7 +123,12 @@ export default function RootLayout() {
             <Stack.Screen name="chat/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />
             <Stack.Screen name="chat/[id]/details" options={{ presentation: 'card', animation: 'slide_from_right' }} />
             <Stack.Screen name="notifications" />
+            <Stack.Screen name="experience/new" options={{ presentation: 'card', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="experiences/index" options={{ presentation: 'card', animation: 'slide_from_right' }} />
+            <Stack.Screen name="experiences/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />
           </Stack>
+          <HeroOverlay />
+          <ApiUrlButton />
         </ThemeProvider>
       </GestureHandlerRootView>
     </PersistQueryClientProvider>

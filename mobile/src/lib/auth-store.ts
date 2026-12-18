@@ -40,6 +40,7 @@ interface AuthState {
   user: AuthUser | null;
   hydrate: () => Promise<void>;
   setSession: (tokens: TokensResponse) => Promise<void>;
+  setUser: (user: AuthUser) => void;
   signOut: () => Promise<void>;
 }
 
@@ -70,6 +71,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     // notification badge are already cached by the time the tabs mount.
     void prefetchHomeData(tokens.user);
   },
+  setUser: (user) => set({ user }),
   signOut: async () => {
     try {
       await api.logout();

@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { canEditBoard, UI_MESSAGES } from '@travel-board/shared';
@@ -23,6 +24,7 @@ export function AddToBoardModal({ visible, place, onClose }: {
   onClose: () => void;
 }) {
   const theme = useTheme();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -30,14 +32,20 @@ export function AddToBoardModal({ visible, place, onClose }: {
   const [creatingBoard, setCreatingBoard] = useState(false);
   const [newBoardTitle, setNewBoardTitle] = useState('');
   const [createdBoard, setCreatedBoard] = useState<BoardDetail | null>(null);
+  const [addedBoard, setAddedBoard] = useState<BoardDetail | null>(null);
+  const [duplicate, setDuplicate] = useState<BoardDetail | null>(null);
+  const [boardSearch, setBoardSearch] = useState('');
   const boards = useQuery({
     queryKey: queryKeys.boards.mine(),
     queryFn: api.getMyBoards,
     enabled: visible,
   });
-  const editable = (boards.data ?? []).filter((board) =>
-    !board.archivedAt && canEditBoard(board),
-  );
+  const editable = (boards.data ?? [])
+    .filter((board) => !board.archivedAt && canEditBoard(board))
+    .filter((board) => {
+      const q = boardSearch.trim().toLowerCase();
+      return !q || `${board.title} ${board.destination ?? ''}`.toLowerCase().includes(q);
+    });
 
   function close() {
     Keyboard.dismiss();
@@ -45,6 +53,9 @@ export function AddToBoardModal({ visible, place, onClose }: {
     setNewBoardTitle('');
     setDayChoice(null);
     setCreatedBoard(null);
+    setAddedBoard(null);
+    setDuplicate(null);
+    setBoardSearch('');
     onClose();
   }
 
@@ -76,7 +87,7 @@ export function AddToBoardModal({ visible, place, onClose }: {
       queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() }),
     ]);
     showToast(UI_MESSAGES.BOARDS.SAVED_TO_BOARD(board.title), 'success');
-    close();
+    setAddedBoard(board);
   }
 
   async function run(id: string, action: () => Promise<void>) {
@@ -91,15 +102,26 @@ export function AddToBoardModal({ visible, place, onClose }: {
     }
   }
 
+  function hasPlace(detail: BoardDetail) {
+    if (!place) return false;
+    const ids = [place.placeId, place.catalogPlace?.id].filter(Boolean);
+    return detail.sections.some((section) => section.items.some((item) => item.placeId != null && ids.includes(item.placeId)));
+  }
+
   function chooseBoard(board: MyBoard) {
-    if (board.id === dayChoice?.id) {
+    if (board.id === dayChoice?.id && !duplicate) {
       setDayChoice(null);
       return;
     }
+    setDuplicate(null);
     void run(board.id, async () => {
       const detail = await api.getBoard(board.id);
       if (detail.sections.length > 1) setDayChoice(detail);
-      else await savePlace(detail);
+      if (hasPlace(detail)) {
+        setDuplicate(detail);
+        return;
+      }
+      if (detail.sections.length <= 1) await savePlace(detail);
     });
   }
 
@@ -122,13 +144,85 @@ export function AddToBoardModal({ visible, place, onClose }: {
     });
   }
 
+  if (addedBoard) {
+    return (
+      <AppSheet visible={visible} title={UI_MESSAGES.BOARDS.SAVE_TO_BOARD} onClose={close}>
+        <View style={[styles.addedCard, { backgroundColor: theme.successContainer, borderColor: theme.borderSubtle }]}>
+          <Ionicons name="checkmark-circle" size={26} color={theme.success} />
+          <View style={styles.boardTitle}>
+            <ThemedText type="smallBold">Added to {addedBoard.title}</ThemedText>
+            {place ? <ThemedText type="small" themeColor="textSecondary">{place.name}</ThemedText> : null}
+          </View>
+        </View>
+        <PillButton
+          label="View Board"
+          onPress={() => {
+            const id = addedBoard.id;
+            close();
+            router.push({ pathname: '/board/[id]', params: { id } });
+          }}
+        />
+        <PillButton label="Done" variant="secondary" onPress={close} />
+      </AppSheet>
+    );
+  }
+
   return (
     <AppSheet visible={visible} title={UI_MESSAGES.BOARDS.SAVE_TO_BOARD} onClose={close}>
       {place ? <ThemedText type="small" themeColor="textSecondary">{place.name}</ThemedText> : null}
-      {!creatingBoard && (boards.isPending ? <LoadingSection for="boards" /> : boards.isError ? (
+      {duplicate ? (
+        <View style={[styles.addedCard, { backgroundColor: theme.warningContainer, borderColor: theme.borderSubtle }]}>
+          <Ionicons name="information-circle-outline" size={24} color={theme.warning} />
+          <View style={styles.boardTitle}>
+            <ThemedText type="smallBold">Already on {duplicate.title}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              View the existing stop or add another visit.
+            </ThemedText>
+          </View>
+        </View>
+      ) : null}
+      {duplicate ? (
+        <View style={styles.duplicateActions}>
+          <PillButton
+            variant="secondary"
+            label="View existing"
+            onPress={() => {
+              const id = duplicate.id;
+              close();
+              router.push({ pathname: '/board/[id]', params: { id } });
+            }}
+          />
+          <PillButton
+            label={dayChoice && dayChoice.sections.length > 1 ? 'Choose a day' : 'Add another visit'}
+            loading={busyId === duplicate.id}
+            disabled={busyId !== null}
+            onPress={() => {
+              const target = duplicate;
+              if (dayChoice && dayChoice.sections.length > 1) {
+                setDuplicate(null);
+                return;
+              }
+              setDuplicate(null);
+              void run(target.id, () => savePlace(target));
+            }}
+          />
+        </View>
+      ) : null}
+      {!creatingBoard && !duplicate && !addedBoard && (
+        <ThemedInput
+          accessibilityLabel="Search boards"
+          placeholder="Search boards"
+          value={boardSearch}
+          onChangeText={setBoardSearch}
+          style={[styles.input, { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle, color: theme.text }]}
+        />
+      )}
+      {!creatingBoard && !duplicate && (boards.isPending ? <LoadingSection for="boards" /> : boards.isError ? (
         <PillButton label="Retry boards" variant="ghost" onPress={() => void boards.refetch()} />
       ) : editable.length === 0 ? (
-        <ThemedText type="small" themeColor="textSecondary">{UI_MESSAGES.BOARDS.NO_BOARDS_YET}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {boardSearch.trim() ? 'No boards match that search.' : UI_MESSAGES.BOARDS.NO_BOARDS_YET}
+        </ThemedText>
       ) : editable.map((board) => (
         <View key={board.id} style={styles.boardGroup}>
           <Pressable
@@ -145,7 +239,7 @@ export function AddToBoardModal({ visible, place, onClose }: {
             </View>
             <Ionicons name={dayChoice?.id === board.id ? 'chevron-up' : 'chevron-forward'} size={18} color={theme.textSecondary} />
           </Pressable>
-          {dayChoice?.id === board.id ? (
+          {dayChoice?.id === board.id && !duplicate ? (
             <View style={styles.days}>
               <ThemedText type="small" themeColor="textSecondary">{UI_MESSAGES.BOARDS.SAVE_TO_DAY}</ThemedText>
               <View style={styles.dayChoices}>
@@ -157,7 +251,7 @@ export function AddToBoardModal({ visible, place, onClose }: {
           ) : null}
         </View>
       )))}
-      {creatingBoard ? (
+      {creatingBoard && !addedBoard ? (
         <View style={styles.create}>
           <ThemedInput
             accessibilityLabel={UI_MESSAGES.BOARDS.BOARD_TITLE_PLACEHOLDER}
@@ -192,4 +286,6 @@ const styles = StyleSheet.create({
   dayChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   create: { gap: Spacing.two },
   input: { minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.lg, paddingHorizontal: Spacing.three },
+  addedCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, padding: Spacing.three, borderRadius: Radius.lg, borderWidth: StyleSheet.hairlineWidth },
+  duplicateActions: { gap: Spacing.two },
 });

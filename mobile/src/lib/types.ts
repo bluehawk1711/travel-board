@@ -74,6 +74,7 @@ export interface MyBoard {
 export interface AuthUser {
   id: string;
   email: string;
+  username: string | null;
   name: string;
   avatarUrl: string | null;
   bannerUrl?: string | null;

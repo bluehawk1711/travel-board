@@ -108,7 +108,7 @@ export default function SearchScreen() {
             <View style={styles.section}>
               <ThemedText accessibilityRole="header" type="default" style={styles.heading}>Attractions</ThemedText>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
-                {catalog.slice(0, 12).map((item) => <PlacePhotoCard key={item.id} title={item.name} image={item.primaryImageUrl} tall onPress={() => openPlace(item.id)} />)}
+                {catalog.slice(0, 12).map((item) => <PlacePhotoCard key={item.id} title={item.name} image={item.primaryImageUrl} heroEntityId={item.id} tall onPress={() => openPlace(item.id)} />)}
               </ScrollView>
             </View>
             <View style={styles.inset}><PillButton variant="ghost" label="Explore the map" onPress={() => router.push('/(tabs)/explore')} /></View>
@@ -116,7 +116,7 @@ export default function SearchScreen() {
         ) : (
           <View style={styles.results}>
             <ThemedText type="subtitle" accessibilityRole="header">Places</ThemedText>
-            {catalog.map((item) => <PlacePhotoCard key={item.id} title={item.name} detail={item.city.name || item.formattedAddress || item.attribution?.join(', ')} image={item.primaryImageUrl} onPress={() => {
+            {catalog.map((item) => <PlacePhotoCard key={item.id} title={item.name} detail={item.city.name || item.formattedAddress || item.attribution?.join(', ')} image={item.primaryImageUrl} heroEntityId={item.providerReference ? undefined : item.id} onPress={() => {
               if (item.providerReference) setPickedPlace(asPlaceResult(item));
               else openPlace(item.id);
             }} />)}

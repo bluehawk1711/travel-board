@@ -8,8 +8,8 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -26,6 +26,7 @@ import { api, asPlaceResult } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { queryKeys } from '@/lib/query-keys';
 import { hapticFeedback } from '@/lib/haptics';
+import { useHeroStore } from '@/lib/hero-transition';
 
 export default function CatalogScreen() {
   const { city, place, date } = useLocalSearchParams<{ city?: string; place?: string; date?: string }>();
@@ -117,6 +118,9 @@ function CatalogList({ city }: { city?: string }) {
 function PlaceDetail({ id, date }: { id: string; date?: string }) {
   const theme = useTheme();
   const router = useRouter();
+  const heroRef = useRef<View>(null);
+  const setHeroDestination = useHeroStore((state) => state.setDestination);
+  const returnHero = useHeroStore((state) => state.returnHero);
   const queryClient = useQueryClient();
   const viewerId = useAuthStore((state) => state.user?.id);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -147,6 +151,31 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
   const photos = useQuery({ queryKey: ['catalog', 'photos', id], queryFn: ({ signal }) => api.getCatalogPhotos(id, signal) });
   const item = place.data;
   const primaryPhoto = photos.data?.find((photo) => photo.primary);
+  const measureHero = () => {
+    if (!item?.primaryImageUrl) return;
+    heroRef.current?.measureInWindow((x, y, width) => {
+      if (width > 0) {
+        setHeroDestination(`place:${id}`, { x, y, width, height: 230, borderRadius: 0 });
+      }
+    });
+  };
+  useEffect(() => {
+    if (!item?.primaryImageUrl) return;
+    const timer = setTimeout(measureHero, 60);
+    return () => clearTimeout(timer);
+  }, [item?.primaryImageUrl, id]);
+  const leaveDetail = () => {
+    const active = useHeroStore.getState().active;
+    if (active?.entityId === `place:${id}` && returnHero(active.entityId)) {
+      setTimeout(() => {
+        if (router.canGoBack()) router.back();
+        else router.replace('/(tabs)');
+      }, 235);
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
+  };
   const openLink = async (url: string) => {
     setLinkFailed(false);
     if (!url.startsWith('https://')) { setLinkFailed(true); return; }
@@ -155,8 +184,9 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
 
   return (
     <>
-      <ScreenHeader title={item?.city.name ?? 'Place'} divider />
+      <ScreenHeader title={item?.city.name ?? 'Place'} divider onBack={leaveDetail} />
       {item ? (
+        <View ref={heroRef} style={styles.heroWrap} onLayout={measureHero}>
         <AnimatedScrollView
           headerImage={item.primaryImageUrl ? { uri: item.primaryImageUrl } : undefined}
           headerMaxHeight={item.primaryImageUrl ? 230 : 1}
@@ -176,6 +206,18 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
               {item.tags?.slice(0, 3).map((tag) => <View key={tag} style={[styles.categoryTag, { backgroundColor: theme.backgroundElement }]}><ThemedText type="small">{tag}</ThemedText></View>)}
             </View>
           </View>
+          <View style={styles.actionRow}>
+            <View style={styles.actionGrow}>
+              <PillButton label="Add to Board" onPress={() => setPickerOpen(true)} />
+            </View>
+            <View style={styles.actionGrow}>
+              <PillButton
+                variant="secondary"
+                label="Share Experience"
+                onPress={() => router.push(`/experience/new?placeId=${encodeURIComponent(id)}` as Href)}
+              />
+            </View>
+          </View>
           {item.description || item.shortDescription ? (
             <View style={[styles.detailCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
               <ThemedText type="smallBold">About this place</ThemedText>
@@ -190,10 +232,7 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
             <ThemedText type="small" themeColor="textSecondary">{item.openingHours ?? 'Verified opening hours are unavailable.'}</ThemedText>
           </View>
           <View style={styles.actionRow}>
-            <View style={styles.actionGrow}><PillButton label="Save to board" onPress={() => setPickerOpen(true)} /></View>
-            <View style={styles.actionGrow}><PillButton variant="secondary" label={saved ? 'Saved' : 'Save place'} loading={toggleSaved.isPending} onPress={savePlace} /></View>
-          </View>
-          <View style={styles.actionRow}>
+            <View style={styles.actionGrow}><PillButton variant="secondary" label={saved ? 'Saved place' : 'Save place'} loading={toggleSaved.isPending} onPress={savePlace} /></View>
             <View style={styles.actionGrow}><PillButton variant="secondary" label="Directions" onPress={() => void openLink(item.navigationUrl)} /></View>
           </View>
           {toggleSaved.isError ? <ThemedText accessibilityRole="alert" themeColor="danger">Couldn’t update saved places. Try again.</ThemedText> : null}
@@ -210,6 +249,7 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
           {photos.isError ? <PillButton compact label="Retry photo credits" variant="ghost" onPress={() => void photos.refetch()} /> : null}
           {linkFailed ? <ThemedText accessibilityRole="alert" themeColor="danger">Couldn’t open the link.</ThemedText> : null}
         </AnimatedScrollView>
+        </View>
       ) : (
         <View style={styles.list}>
           {place.isPending ? <LoadingSection for="place" /> : <CatalogStatus loading={false} failed={place.isError} retry={() => void place.refetch()} empty="This place is unavailable." />}
@@ -244,6 +284,7 @@ function CatalogRow({ name, subtitle, image, onPress }: { name: string; subtitle
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  heroWrap: { flex: 1 },
   list: { padding: Spacing.four, paddingBottom: Spacing.six, rowGap: Spacing.three },
   section: { gap: Spacing.three },
   cities: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },

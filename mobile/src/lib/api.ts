@@ -47,7 +47,7 @@ import type {
   TokensResponse,
   UserBoardsResult,
 } from './types';
-import { createCollaborationClient, createTravelWorkspaceClient, UI_MESSAGES, type BoardDrive, type BoardRole, type DiscoveryBanner, type DrivePlaces, type NotificationPreferences, type OnboardingProfileInput, type PlaceForecast, type PlaceReviews, type ReportReason, type TravelMode, type TripCoverCredit, type UserSettings, type VisitPlacement } from '@travel-board/shared';
+import { createCollaborationClient, createTravelWorkspaceClient, UI_MESSAGES, type BoardDrive, type BoardRole, type DiscoveryBanner, type DrivePlaces, type ExperienceAudience, type ExperienceFeedPage, type ExperiencePost, type NotificationPreferences, type OnboardingProfileInput, type PlaceForecast, type PlaceReviews, type ReportReason, type TravelMode, type TripCoverCredit, type UserSettings, type VisitPlacement } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
 import { resolveDevelopmentPhoto } from './development-photo';
@@ -346,6 +346,72 @@ async function extractErrorMessage(response: Response): Promise<string> {
     // non-JSON error body — fall through
   }
   return `Request failed (${response.status})`;
+}
+
+function absoluteAssetUrl(url: string) {
+  return url.startsWith('/') ? `${getApiUrl()}${url}` : url;
+}
+
+function normalizeExperience(post: ExperiencePost): ExperiencePost {
+  return {
+    ...post,
+    media: post.media.map((item) => ({ ...item, url: absoluteAssetUrl(item.url) })),
+  };
+}
+
+async function uploadWithProgress<T>(
+  path: string,
+  file: { uri: string; name: string; type: string },
+  onProgress?: (percent: number) => void,
+): Promise<T> {
+  await apiUrlReady;
+  const run = (token: string | null) =>
+    new Promise<T>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const form = new FormData();
+      form.append('file', file as unknown as Blob);
+      xhr.open('POST', `${getApiUrl()}${path}`);
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('ngrok-skip-browser-warning', '1');
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress?.(Math.round((event.loaded / event.total) * 100));
+        }
+      };
+      xhr.onerror = () => reject(new ApiError(UI_MESSAGES.COMMON.API_UNAVAILABLE, 0));
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText) as T);
+          } catch {
+            reject(new ApiError(UI_MESSAGES.COMMON.API_UNAVAILABLE, xhr.status));
+          }
+          return;
+        }
+        let message = `Request failed (${xhr.status})`;
+        try {
+          const body = JSON.parse(xhr.responseText) as { message?: string | string[] };
+          message = Array.isArray(body.message)
+            ? body.message.join(', ')
+            : body.message ?? message;
+        } catch {
+          // keep generic message
+        }
+        reject(new ApiError(message, xhr.status));
+      };
+      xhr.send(form);
+    });
+  let token = await getAccessToken();
+  try {
+    return await run(token);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      token = await refreshAccessToken();
+      if (token) return run(token);
+    }
+    throw error;
+  }
 }
 
 // ── Auth ────────────────────────────────────────────────────
@@ -1157,6 +1223,7 @@ export const api = {
 
   updateMyProfile(payload: {
     name?: string;
+    username?: string;
     bio?: string;
     avatarUrl?: string;
     bannerUrl?: string;
@@ -1348,6 +1415,69 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ targetType, targetId, emoji }),
     });
+  },
+
+  // ── Experiences ────────────────────────────────────────────
+
+  async getExperiences(options: {
+    cursor?: string | null;
+    limit?: number;
+    authorId?: string;
+  } = {}, signal?: AbortSignal): Promise<ExperienceFeedPage> {
+    const params = new URLSearchParams();
+    if (options.cursor) params.set('cursor', options.cursor);
+    if (options.limit) params.set('limit', String(options.limit));
+    if (options.authorId) params.set('authorId', options.authorId);
+    const page = await apiFetch<ExperienceFeedPage>(
+      `/experiences?${params.toString()}`,
+      { signal, quietErrors: true },
+    );
+    return { ...page, items: page.items.map(normalizeExperience) };
+  },
+
+  async getExperience(id: string, signal?: AbortSignal): Promise<ExperiencePost> {
+    return normalizeExperience(await apiFetch<ExperiencePost>(`/experiences/${id}`, { signal }));
+  },
+
+  async createExperience(payload: {
+    placeId: string;
+    caption: string;
+    audience: ExperienceAudience;
+    mediaIds: string[];
+    idempotencyKey: string;
+  }): Promise<ExperiencePost> {
+    return normalizeExperience(
+      await apiFetch<ExperiencePost>('/experiences', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    );
+  },
+
+  async updateExperience(
+    id: string,
+    patch: { caption?: string; audience?: ExperienceAudience },
+  ): Promise<ExperiencePost> {
+    return normalizeExperience(
+      await apiFetch<ExperiencePost>(`/experiences/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }),
+    );
+  },
+
+  deleteExperience(id: string): Promise<{ deleted: boolean }> {
+    return apiFetch(`/experiences/${id}`, { method: 'DELETE' });
+  },
+
+  uploadExperienceMedia(
+    file: { uri: string; name: string; type: string },
+    onProgress?: (percent: number) => void,
+  ): Promise<{ id: string; url: string; mimeType: string; sizeBytes: number }> {
+    return uploadWithProgress<{ id: string; url: string; mimeType: string; sizeBytes: number }>('/experiences/media', file, onProgress).then((result) => ({
+      ...result,
+      url: absoluteAssetUrl(result.url),
+    }));
   },
 
   // ── Notifications ──────────────────────────────────────────

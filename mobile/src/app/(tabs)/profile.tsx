@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
+  FlatList,
   Pressable,
   Share,
   StyleSheet,
@@ -17,6 +18,7 @@ import {
   durationLabel,
   type BoardCardModel,
 } from '@/components/board-card';
+import { ExperienceCard } from '@/components/experiences/experience-card';
 import { Reveal } from '@/components/premium/motion';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ProfileMasthead } from '@/components/profile/profile-masthead';
@@ -119,6 +121,12 @@ export default function ProfileScreen() {
     enabled: Boolean(user),
   });
 
+  const experiencesQuery = useQuery({
+    queryKey: queryKeys.experiences.feed(user?.id),
+    queryFn: ({ signal }) => api.getExperiences({ authorId: user!.id, limit: 6 }, signal),
+    enabled: Boolean(user),
+  });
+
   const profile = profileQuery.data;
   const myBoards = useMemo(() => (myBoardsQuery.data ?? []).filter((board) => board.role), [myBoardsQuery.data]);
   const savedBoards = useMemo(() => savedQuery.data ?? [], [savedQuery.data]);
@@ -216,6 +224,50 @@ export default function ProfileScreen() {
             </ThemedText>
           </Pressable>
         ))}
+      </Reveal>
+
+      <Reveal delay={100} style={styles.experienceSection}>
+        <View style={styles.experienceHeader}>
+          <ThemedText type="smallBold" accessibilityRole="header">Experiences</ThemedText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Share an experience"
+            hitSlop={8}
+            onPress={() => router.push('/experience/new' as Href)}
+          >
+            <ThemedText type="smallBold" themeColor="textSecondary">Share a tip</ThemedText>
+          </Pressable>
+        </View>
+        {experiencesQuery.isPending ? (
+          <LoadingSection for="following" compact />
+        ) : experiencesQuery.isError ? (
+          <PillButton compact variant="ghost" label="Retry experiences" onPress={() => void experiencesQuery.refetch()} />
+        ) : (experiencesQuery.data?.items.length ?? 0) === 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Share an experience"
+            onPress={() => router.push('/experience/new' as Href)}
+            style={[styles.experienceEmpty, { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle }]}
+          >
+            <ThemedText type="smallBold">Share one useful thing about a place.</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">Your tips appear here and on your profile.</ThemedText>
+          </Pressable>
+        ) : (
+          <FlatList
+            horizontal
+            data={experiencesQuery.data?.items ?? []}
+            keyExtractor={(item) => item.id}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.experienceRow}
+            renderItem={({ item }) => (
+              <ExperienceCard
+                post={item}
+                compact
+                onDeleted={() => void queryClient.invalidateQueries({ queryKey: queryKeys.experiences.all() })}
+              />
+            )}
+          />
+        )}
       </Reveal>
 
       {/* Active trip banner */}
@@ -444,6 +496,10 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full,
   },
   emptyText: { textAlign: 'center', paddingVertical: Spacing.three },
+  experienceSection: { gap: Spacing.two },
+  experienceHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  experienceRow: { gap: Spacing.three, paddingRight: Spacing.four },
+  experienceEmpty: { gap: Spacing.one, padding: Spacing.three, borderRadius: Radius.lg, borderWidth: StyleSheet.hairlineWidth },
 
   newTile: {
     flex: 1,

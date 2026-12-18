@@ -1,25 +1,36 @@
 import { Ionicons } from '@/components/ui/brand-icons';
-import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useRouter, type Href } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+  BackHandler,
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Motion } from '@/constants/motion';
 import { Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFeedback } from '@/lib/haptics';
+import { ThemedText } from '@/components/themed-text';
 import { UI_MESSAGES } from '@travel-board/shared';
 
 /**
- * Bottom navigation — a floating rounded bar (home / search / create / chats /
- * boards) that hovers above the content with a hairline border and a soft
- * shadow. The active destination switches to its filled glyph and a bolder
- * label; the icon and label settle with a short spring on every switch.
+ * Floating bottom navigation. The center Create control is a menu trigger:
+ * one shared progress value grows the same rounded surface upward from its
+ * top edge, rotates the plus into an X and reveals two actions. The tab row
+ * and content underneath never move.
  */
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -27,7 +38,6 @@ type IconName = React.ComponentProps<typeof Ionicons>['name'];
 type Destination = {
   key: string;
   label: string;
-  /** Route name — omitted for the center Create action. */
   route?: string;
   icon: { active: IconName; inactive: IconName };
 };
@@ -47,7 +57,7 @@ const DESTINATIONS: Destination[] = [
   },
   {
     key: 'create',
-    label: UI_MESSAGES.NAV.CREATE,
+    label: 'Create',
     icon: { active: 'add', inactive: 'add' },
   },
   {
@@ -64,6 +74,10 @@ const DESTINATIONS: Destination[] = [
   },
 ];
 
+const OPEN_DURATION = Motion.duration.menuOpen;
+const CLOSE_DURATION = Motion.duration.menuClose;
+const ACTION_DELAY = 170;
+
 type BottomTabBarProps = {
   state: { index: number; routes: { key: string; name: string }[] };
   navigation: {
@@ -76,62 +90,193 @@ type BottomTabBarProps = {
   };
 };
 
+function clamp01(value: number) {
+  'worklet';
+  return Math.max(0, Math.min(1, value));
+}
+
 function TabItem({
   destination,
   focused,
+  menuProgress,
   onPress,
+  onCreatePress,
 }: {
   destination: Destination;
   focused: boolean;
+  menuProgress: SharedValue<number>;
   onPress: () => void;
+  onCreatePress?: () => void;
 }) {
   const theme = useTheme();
-  const color = focused || !destination.route ? theme.primaryDark : theme.textSecondary;
+  const isCreate = destination.key === 'create';
+  const color = isCreate
+    ? focused
+      ? theme.text
+      : theme.textSecondary
+    : focused
+      ? theme.text
+      : theme.textSecondary;
 
-  const progress = useSharedValue(focused ? 1 : 0);
+  const focus = useSharedValue(focused ? 1 : 0);
   useEffect(() => {
-    progress.set(withSpring(focused ? 1 : 0, {
-      damping: 18,
-      stiffness: 270,
-      overshootClamping: true,
-      reduceMotion: ReduceMotion.System,
-    }));
-  }, [focused, progress]);
+    focus.set(
+      withTiming(focused ? 1 : 0, {
+        duration: Motion.duration.tab,
+        easing: Motion.easing.enter,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  }, [focused, focus]);
 
-  const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -2 * progress.get() }, { scale: 0.92 + progress.get() * 0.12 }],
+  const quietStyle = useAnimatedStyle(() => {
+    const quiet = isCreate ? 0 : menuProgress.get() * 0.5;
+    return { opacity: 1 - quiet };
+  });
+
+  const activeIconStyle = useAnimatedStyle(() =>
+    isCreate
+      ? {
+          transform: [{ rotate: `${menuProgress.get() * 45}deg` }],
+          opacity: 1,
+        }
+      : { opacity: focus.get() },
+  );
+  const inactiveIconStyle = useAnimatedStyle(() => ({
+    opacity: isCreate ? 0 : 1 - focus.get(),
   }));
-  const selectionStyle = useAnimatedStyle(() => ({
-    opacity: progress.get(),
-    transform: [{ scale: 0.78 + progress.get() * 0.22 }],
+  const activeLabelStyle = useAnimatedStyle(() => ({
+    opacity: isCreate ? 1 - menuProgress.get() : focus.get(),
+  }));
+  const inactiveLabelStyle = useAnimatedStyle(() => ({
+    opacity: isCreate ? 0 : 1 - focus.get(),
+  }));
+  const closeLabelStyle = useAnimatedStyle(() => ({
+    opacity: menuProgress.get(),
   }));
 
   return (
     <Pressable
-      accessibilityRole={destination.route ? 'tab' : 'button'}
-      accessibilityLabel={destination.label}
-      accessibilityState={destination.route ? { selected: focused } : undefined}
-      onPress={onPress}
+      accessibilityRole={isCreate ? 'button' : 'tab'}
+      accessibilityLabel={isCreate ? (focused ? 'Close create menu' : 'Create menu') : destination.label}
+      accessibilityHint={isCreate ? 'Opens board creation and experience sharing' : undefined}
+      accessibilityState={
+        isCreate
+          ? { expanded: focused, selected: focused }
+          : { selected: focused }
+      }
+      onPress={isCreate ? onCreatePress : onPress}
       style={({ pressed }) => [styles.item, pressed && styles.pressed]}
     >
-      <Animated.View pointerEvents="none" style={[styles.selection, { backgroundColor: theme.primaryContainer }, selectionStyle]} />
-      <Animated.View style={iconStyle}>
-        <Ionicons
-          name={focused ? destination.icon.active : destination.icon.inactive}
-          size={24}
-          color={color}
-        />
+      <Animated.View style={[styles.iconWrap, quietStyle]}>
+        {isCreate ? (
+          <Animated.View style={activeIconStyle}>
+            <Ionicons name="add" size={25} color={color} />
+          </Animated.View>
+        ) : (
+          <>
+            <Animated.View style={[styles.iconLayer, inactiveIconStyle]}>
+              <Ionicons name={destination.icon.inactive} size={24} color={color} />
+            </Animated.View>
+            <Animated.View style={[styles.iconLayer, activeIconStyle]}>
+              <Ionicons name={destination.icon.active} size={24} color={color} />
+            </Animated.View>
+          </>
+        )}
       </Animated.View>
-      <Animated.Text
-        numberOfLines={1}
-        style={[
-          styles.label,
-          { color, fontWeight: focused ? '700' : '600' },
-        ]}
-      >
-        {destination.label}
-      </Animated.Text>
+      <View style={styles.labelWrap}>
+        {isCreate ? (
+          <>
+            <Animated.Text
+              numberOfLines={1}
+              style={[
+                styles.label,
+                styles.labelLayer,
+                { color: theme.textSecondary, fontWeight: focused ? '700' : '600' },
+                activeLabelStyle,
+              ]}
+            >
+              Create
+            </Animated.Text>
+            <Animated.Text
+              numberOfLines={1}
+              style={[
+                styles.label,
+                styles.labelLayer,
+                { color: theme.text, fontWeight: '700' },
+                closeLabelStyle,
+              ]}
+            >
+              Close
+            </Animated.Text>
+          </>
+        ) : (
+          <>
+            <Animated.Text
+              numberOfLines={1}
+              style={[
+                styles.label,
+                styles.labelLayer,
+                { color: theme.textSecondary, fontWeight: '600' },
+                inactiveLabelStyle,
+              ]}
+            >
+              {destination.label}
+            </Animated.Text>
+            <Animated.Text
+              numberOfLines={1}
+              style={[
+                styles.label,
+                styles.labelLayer,
+                { color: theme.text, fontWeight: '700' },
+                activeLabelStyle,
+              ]}
+            >
+              {destination.label}
+            </Animated.Text>
+          </>
+        )}
+      </View>
     </Pressable>
+  );
+}
+
+function MenuRow({
+  title,
+  art,
+  onPress,
+  style,
+  disabled,
+}: {
+  title: string;
+  art: number;
+  onPress: () => void;
+  style: object;
+  disabled: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <Animated.View
+      style={[
+        styles.menuRow,
+        { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
+        style,
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        disabled={disabled}
+        onPress={onPress}
+        style={({ pressed }) => [styles.menuRowPress, pressed && { opacity: 0.7 }]}
+      >
+        <Image source={art} style={styles.menuArt} contentFit="cover" />
+        <ThemedText type="smallBold" style={styles.menuLabel} numberOfLines={1}>
+          {title}
+        </ThemedText>
+        <Ionicons name="chevron-forward" size={17} color={theme.textSecondary} />
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -139,15 +284,73 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-
+  const { height } = useWindowDimensions();
   const activeName = state.routes[state.index]?.name;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuHeight, setMenuHeight] = useState(150);
+  const progress = useSharedValue(0);
+  const navigating = useRef(false);
+  const actionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const setMenu = (open: boolean) => {
+    setMenuOpen(open);
+    progress.set(
+      withTiming(open ? 1 : 0, {
+        duration: open ? OPEN_DURATION : CLOSE_DURATION,
+        easing: open ? Motion.easing.enter : Motion.easing.exit,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  };
+
+  const closeMenu = () => {
+    if (menuOpen) setMenu(false);
+  };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setMenu(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !menuOpen) return;
+    const target = globalThis as unknown as {
+      addEventListener?: (type: string, listener: (event: { key?: string }) => void) => void;
+      removeEventListener?: (type: string, listener: (event: { key?: string }) => void) => void;
+    };
+    const listener = (event: { key?: string }) => {
+      if (event.key === 'Escape') setMenu(false);
+    };
+    target.addEventListener?.('keydown', listener);
+    return () => target.removeEventListener?.('keydown', listener);
+  }, [menuOpen]);
+
+  useEffect(
+    () => () => {
+      if (actionTimer.current) clearTimeout(actionTimer.current);
+    },
+    [],
+  );
+
+  const runAction = (route: '/board/create' | '/experience/new') => {
+    if (navigating.current) return;
+    navigating.current = true;
+    hapticFeedback('selection');
+    setMenu(false);
+    actionTimer.current = setTimeout(() => {
+      navigating.current = false;
+      router.push(route as Href);
+    }, ACTION_DELAY);
+  };
 
   const handlePress = (destination: Destination) => {
-    // Create is an action, not a route.
-    if (!destination.route) {
-      hapticFeedback('light');
-      router.push('/board/create');
-      return;
+    if (!destination.route) return;
+    if (menuOpen) {
+      setMenu(false);
     }
     const route = state.routes.find((r) => r.name === destination.route);
     if (!route) return;
@@ -162,6 +365,25 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
     }
   };
 
+  const clipStyle = useAnimatedStyle(() => ({
+    height: progress.get() * menuHeight,
+    opacity: progress.get() > 0 ? 1 : 0,
+  }));
+  const rowOneStyle = useAnimatedStyle(() => {
+    const local = clamp01((progress.get() - 0.2) / 0.62);
+    return {
+      opacity: local,
+      transform: [{ translateY: (1 - local) * 10 }],
+    };
+  });
+  const rowTwoStyle = useAnimatedStyle(() => {
+    const local = clamp01((progress.get() - 0.34) / 0.62);
+    return {
+      opacity: local,
+      transform: [{ translateY: (1 - local) * 12 }],
+    };
+  });
+
   return (
     <View
       style={[
@@ -170,6 +392,14 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
       ]}
       pointerEvents="box-none"
     >
+      {menuOpen ? (
+        <Pressable
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          onPress={closeMenu}
+          style={[styles.backdrop, { height }]}
+        />
+      ) : null}
       <View
         style={[
           styles.bar,
@@ -180,14 +410,58 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
           Shadows.nav,
         ]}
       >
-        {DESTINATIONS.map((destination) => (
-          <TabItem
-            key={destination.key}
-            destination={destination}
-            focused={destination.route ? activeName === destination.route : false}
-            onPress={() => handlePress(destination)}
-          />
-        ))}
+        <Animated.View
+          style={[styles.menuClip, clipStyle]}
+          pointerEvents={menuOpen ? 'auto' : 'none'}
+          accessibilityElementsHidden={!menuOpen}
+          importantForAccessibility={menuOpen ? 'auto' : 'no-hide-descendants'}
+        >
+          <Animated.View
+            style={styles.menuContent}
+            onLayout={(event) => {
+              const next = Math.ceil(event.nativeEvent.layout.height);
+              if (next > 0 && Math.abs(next - menuHeight) > 1) setMenuHeight(next);
+            }}
+          >
+            <MenuRow
+              title="Create ScoutBoard"
+              art={require('@/assets/experience/trip.jpg')}
+              onPress={() => runAction('/board/create')}
+              style={rowOneStyle}
+              disabled={!menuOpen}
+            />
+            <MenuRow
+              title="Share Experience"
+              art={require('@/assets/experience/hangout.jpg')}
+              onPress={() => runAction('/experience/new')}
+              style={rowTwoStyle}
+              disabled={!menuOpen}
+            />
+          </Animated.View>
+        </Animated.View>
+        <View style={styles.tabRow}>
+          {DESTINATIONS.map((destination) => (
+            <TabItem
+              key={destination.key}
+              destination={destination}
+              focused={
+                destination.key === 'create'
+                  ? menuOpen
+                  : destination.route != null && activeName === destination.route
+              }
+              menuProgress={progress}
+              onPress={() => handlePress(destination)}
+              onCreatePress={
+                destination.key === 'create'
+                  ? () => {
+                      hapticFeedback('light');
+                      setMenu(!menuOpen);
+                    }
+                  : undefined
+              }
+            />
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -203,13 +477,60 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.two,
   },
+  backdrop: {
+    position: 'absolute',
+    left: -Spacing.four,
+    right: -Spacing.four,
+    bottom: 0,
+    backgroundColor: 'transparent',
+  },
   bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
     width: '100%',
     maxWidth: 560,
     borderRadius: 34,
     borderWidth: 1,
+    overflow: 'hidden',
+    zIndex: 1,
+  },
+  menuClip: {
+    overflow: 'hidden',
+  },
+  menuContent: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: Spacing.two,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.two,
+    gap: Spacing.two,
+  },
+  menuRow: {
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 58,
+  },
+  menuRowPress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    minHeight: 58,
+  },
+  menuArt: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+  },
+  menuLabel: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  tabRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingVertical: Spacing.one + Spacing.half,
     paddingHorizontal: Spacing.half,
   },
@@ -219,11 +540,34 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
     paddingVertical: Spacing.one,
+    minHeight: 54,
   },
-  pressed: { opacity: 0.6 },
-  selection: { ...StyleSheet.absoluteFill, left: 3, right: 3, borderRadius: 22 },
+  pressed: { opacity: 0.65 },
+  iconWrap: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconLayer: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  labelWrap: {
+    width: '100%',
+    height: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   label: {
     fontSize: 11,
     letterSpacing: -0.1,
+    textAlign: 'center',
+  },
+  labelLayer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
   },
 });

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -13,6 +14,7 @@ import {
   ilike,
   inArray,
   isNull,
+  ne,
   notInArray,
   sql,
 } from 'drizzle-orm';
@@ -437,11 +439,22 @@ export class UsersService {
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
     const { name, bio, avatarUrl, bannerUrl, privateProfile } = dto;
+    const username = dto.username?.toLowerCase();
     const updated = await this.db.transaction(async (tx) => {
+      if (username) {
+        const taken = await tx.query.users.findFirst({
+          where: and(eq(users.username, username), ne(users.id, userId)),
+          columns: { id: true },
+        });
+        if (taken) {
+          throw new ConflictException(MESSAGES.AUTH.USERNAME_TAKEN);
+        }
+      }
       const [row] = await tx
         .update(users)
         .set({
           name,
+          username,
           // An empty string means "clear the bio" — store NULL, not ''.
           // `undefined` keeps Drizzle's skip-undefined behavior for partials.
           bio: bio === undefined ? undefined : bio === '' ? null : bio,
@@ -454,6 +467,7 @@ export class UsersService {
         .returning({
           id: users.id,
           email: users.email,
+          username: users.username,
           name: users.name,
           avatarUrl: users.avatarUrl,
           bannerUrl: users.bannerUrl,

@@ -61,6 +61,9 @@ export interface OnboardingProfileInput {
   onboardingInterests?: OnboardingInterest[];
 }
 
+/** Usernames are lowercase handles: 3–20 letters, numbers or underscores. */
+export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
+
 export * from './driving';
 export * from './journal';
 export * from './trip';
@@ -147,22 +150,21 @@ export const THEME = {
     surface: { light: '#FFFFFF', dark: '#1C1C1E' },
     /** Slightly elevated surface (nested cards, inputs). */
     surfaceElevated: { light: '#F1F0EC', dark: '#252527' },
-    /** Brand accent — primary confirmations and active states. */
-    primary: { light: '#ED5E39', dark: '#F07859' },
-    /** Deeper terracotta — hover/pressed states, gradient bottoms. */
-    primaryDark: { light: '#D94E2C', dark: '#FF9275' },
-    primaryForeground: { light: '#262626', dark: '#171717' },
-    /** Primary container (tinted terracotta for hover/selected). */
-    primaryContainer: { light: '#FDE7E0', dark: '#3A2420' },
+    /** Primary actions are monochrome; reserve #ED5E39 for rare brand moments. */
+    primary: { light: '#191919', dark: '#F5F5F5' },
+    primaryDark: { light: '#000000', dark: '#FFFFFF' },
+    primaryForeground: { light: '#FFFFFF', dark: '#121212' },
+    /** Primary container (neutral selected surface). */
+    primaryContainer: { light: '#ECECEC', dark: '#2B2B2D' },
     /** Secondary/muted surface — warm neutral. */
     secondary: { light: '#F1F0EC', dark: '#252527' },
     secondaryForeground: { light: '#191919', dark: '#F5F5F5' },
     /** Muted text / placeholder. */
     muted: { light: '#F1F0EC', dark: '#252527' },
     mutedForeground: { light: '#717171', dark: '#A3A3A3' },
-    /** Accent (hover/selected tinted terracotta). */
-    accent: { light: '#FDE7E0', dark: '#3A2420' },
-    accentForeground: { light: '#A53D22', dark: '#FFB39F' },
+    /** Accent (neutral selected surface). */
+    accent: { light: '#ECECEC', dark: '#2B2B2D' },
+    accentForeground: { light: '#191919', dark: '#F5F5F5' },
     /** Destructive/red. */
     destructive: { light: '#C62828', dark: '#FFB4AB' }
 ,
@@ -189,8 +191,8 @@ export const THEME = {
     border: { light: '#E6E4DF', dark: '#333335' },
     /** Input background. */
     input: { light: '#F1F0EC', dark: '#252527' },
-    /** Focus ring — brand accent. */
-    ring: { light: '#ED5E39', dark: '#F07859' },
+    /** Focus ring — high-contrast neutral. */
+    ring: { light: '#191919', dark: '#F5F5F5' },
     /** Overlay/scrim on top of photography. */
     scrim: { light: 'rgba(17, 17, 17, 0.55)', dark: 'rgba(0, 0, 0, 0.62)' },
   },
@@ -426,6 +428,20 @@ export const UI_MESSAGES = {
     /** Primary button labels (sign-in / sign-up forms). */
     SIGN_IN: 'Sign in',
     CREATE_ACCOUNT: 'Create account',
+    /** Single auth screen mode switch. */
+    MODE_SIGN_IN: 'Sign in',
+    MODE_REGISTER: 'Create account',
+    /** Username setup shown after a new account is created. */
+    USERNAME_TITLE: 'Choose a username',
+    USERNAME_SUBTITLE: 'This is how other travelers will find you on Outscout.',
+    USERNAME_LABEL: 'Username',
+    USERNAME_PLACEHOLDER: 'your_username',
+    USERNAME_HINT: '3–20 characters. Use letters, numbers or underscores.',
+    USERNAME_INVALID: 'Use 3–20 letters, numbers or underscores',
+    USERNAME_SAVE: 'Complete setup',
+    USERNAME_TAKEN: 'That username is already taken',
+    SETUP_COMPLETE_TITLE: 'Account setup complete',
+    SETUP_COMPLETE_BODY: 'Your Outscout account is ready.',
     /** Field labels — inputs show a persistent label, not just a placeholder. */
     EMAIL_LABEL: 'Email',
     PASSWORD_LABEL: 'Password',
@@ -593,6 +609,9 @@ export const UI_MESSAGES = {
     API_URL_SAVED: 'API URL saved - new requests use it now',
     API_URL_SAVE: 'Save URL',
     API_URL_RESET: 'Use build default',
+    API_URL_QUICK_TITLE: 'Change API URL',
+    API_URL_QUICK_LABEL: 'Change API URL',
+    API_URL_QUICK_SAVED: 'API URL saved',
     /** Diagnostics section — on-device error/API-failure log viewer. */
     DIAGNOSTICS: 'Diagnostics',
     VIEW_LOGS: 'View logs',
@@ -832,6 +851,44 @@ export interface PlaceReviews {
   average: number | null;
   own: { rating: number; body: string | null } | null;
   items: { userId: string; name: string; avatarUrl: string | null; rating: number; body: string | null; updatedAt: string }[];
+}
+
+export const EXPERIENCE_AUDIENCES = ['PUBLIC', 'FOLLOWERS'] as const;
+export type ExperienceAudience = (typeof EXPERIENCE_AUDIENCES)[number];
+
+export interface ExperiencePlaceSummary {
+  placeId: string;
+  name: string;
+  locality: string;
+  imageUrl: string | null;
+  category: string | null;
+  attribution: string | null;
+}
+
+export interface ExperienceMediaSummary {
+  id: string;
+  url: string;
+  mimeType: string;
+  position: number;
+}
+
+export interface ExperiencePost {
+  id: string;
+  authorId: string;
+  author: { id: string; name: string; avatarUrl: string | null };
+  place: ExperiencePlaceSummary;
+  caption: string;
+  audience: ExperienceAudience;
+  status: 'PUBLISHED' | 'HIDDEN' | 'REMOVED';
+  isOwner: boolean;
+  media: ExperienceMediaSummary[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExperienceFeedPage {
+  items: ExperiencePost[];
+  nextCursor: string | null;
 }
 
 export function forecastCondition(code: number): string {
