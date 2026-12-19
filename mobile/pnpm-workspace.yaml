@@ -1,5 +1,4 @@
 allowBuilds:
-  '@shopify/react-native-skia': true
   unrs-resolver: true
 minimumReleaseAgeExclude:
 - expo-dev-client@57.0.20

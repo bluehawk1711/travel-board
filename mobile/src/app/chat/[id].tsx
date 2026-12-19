@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
@@ -60,6 +60,7 @@ import {
   messageDay,
 } from '@/lib/chat-display';
 import { queryKeys } from '@/lib/query-keys';
+import { isUuid } from '@/lib/uuid';
 import { hapticFeedback } from '@/lib/haptics';
 import { getBoardSocket } from '@/lib/socket';
 import type {
@@ -69,7 +70,9 @@ import type {
 } from '@/lib/types';
 
 export default function ChatViewScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id: routeId } = useLocalSearchParams<{ id?: string | string[] }>();
+  const id = Array.isArray(routeId) ? routeId[0] : routeId;
+  if (!isUuid(id)) return <Redirect href="/(tabs)/chat" />;
   return <ConversationScreen key={id} id={id} />;
 }
 

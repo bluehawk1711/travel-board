@@ -186,9 +186,13 @@ export class TomTomPlacesProvider implements PlacesProvider {
     const headers = {
       "TomTom-Api-Key": this.options.apiKey,
       "TomTom-Api-Version": "3",
-      Attributes: body
-        ? "results(id,type,title,subtitles,poiTypes,position,address)"
-        : "id,type,title,subtitles,poiTypes,position,address",
+      // Orbis Suggest omits geometry by design. Position is available from
+      // Details, requested only after a user selects a result.
+      Attributes: path.endsWith("/suggest")
+        ? "results(id,type,title,subtitles,poiTypes,address)"
+        : body
+          ? "results(id,type,title,subtitles,poiTypes,position,address)"
+          : "id,type,title,subtitles,poiTypes,position,address",
       ...(body ? { "Content-Type": "application/json" } : {}),
       "Session-Id": scopedSessionId,
       ...(language ? { "Accept-Language": language } : {}),
@@ -276,15 +280,19 @@ export class TomTomPlacesProvider implements PlacesProvider {
           ? address.municipality
           : null,
       region:
-        typeof address?.countrySubdivisionName === "string"
-          ? address.countrySubdivisionName
-          : typeof address?.countrySubdivision === "string"
-            ? address.countrySubdivision
+        typeof address?.countrySubdivision === "string"
+          ? address.countrySubdivision
+          : typeof address?.countrySubdivisionName === "string"
+            ? address.countrySubdivisionName
             : null,
       country:
         typeof address?.country === "string" ? address.country : null,
       countryCodeIso2:
-        typeof address?.countryCode === "string" ? address.countryCode : null,
+        typeof address?.countryCodeIso2 === "string"
+          ? address.countryCodeIso2
+          : typeof address?.countryCode === "string"
+            ? address.countryCode
+            : null,
       categories,
       attribution: ["TomTom"],
     };

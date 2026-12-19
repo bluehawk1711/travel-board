@@ -470,23 +470,22 @@ GitHub Actions workflow **Build Web** runs typecheck and production build, using
 |---|---|
 | `EXPO_PUBLIC_API_URL` | `https://<main-api-host>` |
 | `EXPO_PUBLIC_WEB_URL` | `https://<web-origin>` — used by shared board links |
-| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | Google OAuth Web client ID, used for native Google ID-token flow |
-| `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` | Google OAuth Android client ID for `com.outscout.app` |
-| `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | Google OAuth iOS client ID, if Google sign-in is used on iOS |
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | Google OAuth Web client ID; native ID tokens use this as their audience and the API verifies it |
+| `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | Google OAuth iOS client ID; the Expo config plugin derives the required reversed URL scheme from it |
 
-`EXPO_PUBLIC_*` values are embedded at bundle time. Every change requires a new native build or bundle. `mobile/.env.example` lists the local defaults; production values come from GitHub Actions repository secrets.
+Mobile Google sign-in uses Android Credential Manager and the iOS Google Sign-In SDK. It does not open the browser on native builds. The Android OAuth client is registered in Google Cloud using package `com.outscout.app` and each signing certificate SHA-1; its client ID is not passed to the app. The web client ID is needed on both platforms; the iOS client ID is needed for iOS builds and provides the reversed URL scheme during prebuild. `EXPO_PUBLIC_*` values are embedded at bundle time, so changes require a new native build. `mobile/.env.example` lists local defaults; production values come from GitHub Actions repository secrets.
 
 **GitHub Actions workflows:**
 
 | Workflow | Purpose | Required repository secrets |
 |---|---|---|
 | `build-web.yml` | Typecheck and build `web/` on push to `main` or manual run | `NEXT_PUBLIC_API_URL` |
-| `build-android.yml` | Debug/release APK (`com.outscout.app`); choose `build_type` and `version_code` | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_GOOGLE_*`; add the four `ANDROID_*` signing secrets when `build_type=release` |
-| `build-android-production.yml` | Signed Play Store AAB on `v*` tag or manual run with `version_code` | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_GOOGLE_*`, `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` |
-| `build-ios.yml` | iOS simulator archive on macOS runner | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_GOOGLE_*` |
+| `build-android.yml` | Debug/release APK (`com.outscout.app`); choose `build_type` and `version_code` | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`; add the four `ANDROID_*` signing secrets when `build_type=release` |
+| `build-android-production.yml` | Signed Play Store AAB on `v*` tag or manual run with `version_code` | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` |
+| `build-ios.yml` | iOS simulator archive on macOS runner | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` |
 | `build-capacitor.yml` | Capacitor demo APK | `CAPACITOR_SERVER_URL` (optional; unset shows address launcher) |
 
-Android signing details, keystore handling and the upload certificate SHA-1 are in [DEPLOYMENT.md](DEPLOYMENT.md). Register the Android OAuth client for package `com.outscout.app` with both the upload certificate SHA-1 and, when Play App Signing is used, the Play signing certificate SHA-1. Register the iOS OAuth client for the iOS bundle identifier. Production Google OAuth also needs the Web client ID and secret on the Main API.
+Android signing details, keystore handling and the upload certificate SHA-1 are in [DEPLOYMENT.md](DEPLOYMENT.md). Register the Android OAuth client for package `com.outscout.app` with both the upload certificate SHA-1 and, when Play App Signing is used, the Play signing certificate SHA-1. Register the iOS OAuth client for the iOS bundle identifier and set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` for iOS builds. Production Google OAuth also needs the Web client ID and secret on the Main API.
 
 Mobile runtime acceptance (camera, keyboard, gestures, notifications, sign-in on a device) belongs to the project owner. Agents do not start emulators or connect devices.
 
@@ -564,6 +563,12 @@ Or run **Build Capacitor Demo** in GitHub Actions with repository secret `CAPACI
 - [ ] Provider diagnostic route shows request counts.
 
 Production verification on 2026-12-16 found the Places API healthy after applying catalog migrations `0000`–`0004`, but TomTom suggestions returned HTTP 503 and the live admin catalog health proxy returned 404. The production environment was missing `PLACES_API_INTERNAL_KEY`; a new strong key is now in ignored root `.env.prod` and GitHub's `production-server` secrets. Set that exact same key on both Render services before retesting admin/provider routes. Do not mark TomTom enabled based only on a populated `TOMTOM_API_KEY`: the service also requires verified terms and billing gates, all four request caps, and a selected suggest/discover route. Configure and verify those values in Render before retrying a live provider request. GitHub does not propagate its secrets to Render.
+
+### TomTom follow-up — 2026-12-18
+
+The configured production TomTom key was tested directly against the current Orbis Places API and returned five suggestions for a Jaipur query. The provider adapter had requested `position` from Suggest, but current TomTom Suggest responses do not provide coordinates; coordinates come from Details. The adapter now requests supported Suggest attributes only, the mobile client retains coordinate-free suggestions instead of filtering them out, and selecting a suggestion resolves Details before creating a board item. See TomTom's [Suggest response](https://docs.tomtom.com/places-search-api/documentation/places-search/suggest) and [Details response](https://docs.tomtom.com/places-search-api/documentation/places-search/details).
+
+The Main API provider proxy was still returning HTTP 503 during the pre-deploy check. Deploy the current `places-api` and `backend` source revisions, then verify `/health`, `/ready`, an authenticated `/places/catalog/provider/suggest` request and a Details resolution through the Main API. The direct key test confirms provider credentials and search access; it does not prove the deployed proxy has the current adapter/configuration. Keep commercial-provider gates and spend caps enabled, and do not place provider keys in either client bundle.
 
 ### Cloudinary and uploads
 

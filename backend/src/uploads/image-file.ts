@@ -29,10 +29,7 @@ export async function validateImageFile(file?: Express.Multer.File) {
  * Removes common embedded metadata segments (EXIF/XMP/comments) before storing
  * user media. Camera photos can include GPS coordinates in EXIF.
  */
-export function stripImageMetadata(
-  bytes: Buffer,
-  contentType: string,
-): Buffer {
+export function stripImageMetadata(bytes: Buffer, contentType: string): Buffer {
   try {
     if (contentType === 'image/jpeg') return stripJpeg(bytes);
     if (contentType === 'image/png') return stripPng(bytes);

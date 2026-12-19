@@ -240,11 +240,6 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
                         <View style={styles.cardCopy}>
                           <ThemedText type="smallBold">{option.label}</ThemedText>
                           <ThemedText type="small" themeColor="textSecondary">{option.kicker}</ThemedText>
-                          <View style={styles.swatches} accessible={false}>
-                            {[option.accent, option.soft, option.surface, option.dark ? option.highlight : option.ink].map((color, at) => (
-                              <View key={at} style={[styles.swatch, { backgroundColor: color }]} />
-                            ))}
-                          </View>
                         </View>
                       </Pressable>
                     </Reveal>
@@ -402,8 +397,6 @@ const styles = StyleSheet.create({
   experience: { flex: 1, borderRadius: Radius.lg, borderWidth: 2, overflow: 'hidden' },
   photo: { width: '100%', aspectRatio: 1.85 },
   cardCopy: { padding: 10, gap: 3 },
-  swatches: { flexDirection: 'row', gap: 3, paddingTop: 4 },
-  swatch: { flex: 1, height: 5, borderRadius: 3 },
   check: { position: 'absolute', right: 8, top: 8, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   activityField: { flexDirection: 'row', alignItems: 'center', gap: 8 },

@@ -62,6 +62,22 @@ export function AddToBoardModal({ visible, place, onClose }: {
   async function savePlace(board: BoardDetail, sectionId?: string) {
     if (!place) return;
     const catalog = place.catalogPlace;
+    let selectedLocation = place.location;
+    let selectedName = place.name;
+    let selectedAddress = place.formattedAddress;
+    if (!selectedLocation && place.providerReference) {
+      const details = await api.getProviderPlaceDetails(
+        place.providerReference,
+        place.providerReference.sessionId,
+      );
+      if (!details.location) throw new ApiError(UI_MESSAGES.BOARDS.SAVE_ITEM_FAILED, 503);
+      selectedLocation = {
+        lat: details.location.latitude,
+        lng: details.location.longitude,
+      };
+      selectedName = details.name || selectedName;
+      selectedAddress = details.formattedAddress || selectedAddress;
+    }
     const photos = catalog && !place.providerReference ? await api.getCatalogPhotos(catalog.id).catch(() => []) : [];
     const photo = photos.find(({ primary, publicUrl }) => primary || publicUrl === catalog?.primaryImageUrl);
     const target = sectionId ?? board.sections[0]?.id ?? (
@@ -69,13 +85,13 @@ export function AddToBoardModal({ visible, place, onClose }: {
     ).id;
     await api.createItem(board.id, target, {
       type: 'PLACE',
-      title: place.name,
-      description: place.catalogPlace?.shortDescription ?? place.formattedAddress ?? undefined,
+      title: selectedName,
+      description: place.catalogPlace?.shortDescription ?? selectedAddress ?? undefined,
       imageUrl: photo?.publicUrl,
       placeCategory: place.catalogPlace?.category.name,
       placeId: place.placeId,
-      lat: place.location?.lat,
-      lng: place.location?.lng,
+      lat: selectedLocation?.lat,
+      lng: selectedLocation?.lng,
       visit: catalog ? {
         city: catalog.city.name, country: catalog.country?.name,
         providerAttribution: place.attribution?.join(', ') ?? null,

@@ -210,8 +210,7 @@ export const MESSAGES = {
   EXPERIENCES: {
     NOT_FOUND: 'This experience is unavailable',
     FORBIDDEN: 'You can only change your own experience',
-    INVALID_CONTENT:
-      'Add a place and write a tip or attach at least one photo',
+    INVALID_CONTENT: 'Add a place and write a tip or attach at least one photo',
     CAPTION_TOO_LONG: 'Keep the tip to 1,200 characters or fewer',
     INVALID_PLACE: 'Choose a place from the catalog',
     INVALID_MEDIA: 'One or more photos are invalid or already used',
@@ -220,8 +219,7 @@ export const MESSAGES = {
     INVALID_CURSOR: 'The feed cursor is invalid',
     INVALID_AUDIENCE: 'Choose Public or Followers',
     INVALID_IDEMPOTENCY: 'Provide a valid publish key',
-    PLACE_UNAVAILABLE:
-      'This place is not available in the catalog right now',
+    PLACE_UNAVAILABLE: 'This place is not available in the catalog right now',
     PUBLISHED: 'Experience published',
     UPDATED: 'Experience updated',
     DELETED: 'Experience deleted',

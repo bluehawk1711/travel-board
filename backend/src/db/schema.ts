@@ -1856,16 +1856,19 @@ export const experiencesRelations = relations(experiences, ({ one, many }) => ({
   media: many(experienceMedia),
 }));
 
-export const experienceMediaRelations = relations(experienceMedia, ({ one }) => ({
-  experience: one(experiences, {
-    fields: [experienceMedia.experienceId],
-    references: [experiences.id],
+export const experienceMediaRelations = relations(
+  experienceMedia,
+  ({ one }) => ({
+    experience: one(experiences, {
+      fields: [experienceMedia.experienceId],
+      references: [experiences.id],
+    }),
+    owner: one(users, {
+      fields: [experienceMedia.ownerId],
+      references: [users.id],
+    }),
   }),
-  owner: one(users, {
-    fields: [experienceMedia.ownerId],
-    references: [users.id],
-  }),
-}));
+);
 
 // ─────────────────────────────────────────────────────────────
 // Inferred types

@@ -8,14 +8,17 @@ import {
   IsNotEmpty,
   IsString,
   MaxLength,
+  Matches,
   MinLength,
 } from 'class-validator';
 import {
   ONBOARDING_INTEREST_LABELS,
   ONBOARDING_PLAN_LABELS,
+  USERNAME_PATTERN,
   type OnboardingInterest,
   type OnboardingPlan,
 } from '../../../../shared/index';
+import { MESSAGES } from '../../common/messages';
 
 export class RegisterDto {
   @IsEmail()
@@ -31,6 +34,13 @@ export class RegisterDto {
   @IsNotEmpty()
   @MaxLength(100)
   name!: string;
+
+  /** A handle is captured during mobile registration; older clients may omit it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  @Matches(USERNAME_PATTERN, { message: MESSAGES.AUTH.USERNAME_INVALID })
+  username?: string;
 
   @IsOptional()
   @IsIn(Object.keys(ONBOARDING_PLAN_LABELS))

@@ -62,7 +62,10 @@ describe('stripImageMetadata', () => {
   });
 
   it('removes WebP EXIF chunks and clears the EXIF feature flag', () => {
-    const vp8x = webpChunk('VP8X', Buffer.from([0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+    const vp8x = webpChunk(
+      'VP8X',
+      Buffer.from([0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    );
     const exif = webpChunk('EXIF', Buffer.from('Exif secret'));
     const image = webpChunk('VP8 ', Buffer.from([1, 2, 3]));
     const body = Buffer.concat([vp8x, exif, image]);

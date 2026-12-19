@@ -51,3 +51,52 @@ test('plain-text ngrok upstream errors use the shared recovery message', async (
   await assert.rejects(client.api.getCatalogPlaces({ destination: 'Amber fort', limit: 20 }),
     (error) => error.status === 502 && error.message === 'tunnel-offline');
 });
+
+test('coordinate-free provider suggestions remain visible and can resolve Details on selection', async () => {
+  const calls = [];
+  const client = loadApi(async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith('/places/catalog/provider/suggest')) {
+      return json({
+        provider: 'tomtom',
+        attribution: ['TomTom'],
+        items: [{
+          reference: { provider: 'tomtom', providerId: 'poi_1', providerType: 'poi' },
+          name: 'Jaipur Coffee House',
+          location: null,
+          formattedAddress: 'Jaipur, Rajasthan',
+          locality: 'Jaipur',
+          region: 'Rajasthan',
+          country: 'India',
+          countryCodeIso2: 'IN',
+          categories: ['Coffee shop'],
+          attribution: ['TomTom'],
+        }],
+      });
+    }
+    if (url.endsWith('/places/catalog/provider/details')) {
+      return json({
+        reference: { provider: 'tomtom', providerId: 'poi_1', providerType: 'poi' },
+        name: 'Jaipur Coffee House',
+        location: { latitude: 26.9124, longitude: 75.7873 },
+        formattedAddress: 'Jaipur, Rajasthan, India',
+        categories: ['Coffee shop'],
+        attribution: ['TomTom'],
+      });
+    }
+    return json({ items: [], nextOffset: null });
+  });
+
+  const response = await client.api.getCatalogPlaces({ q: 'coffee Jaipur', limit: 5 });
+  assert.equal(response.items.length, 1);
+  assert.equal(response.items[0].coordinatesAvailable, false);
+  assert.equal(client.asPlaceResult(response.items[0]).location, null);
+
+  const suggestion = response.items[0];
+  const details = await client.api.getProviderPlaceDetails(
+    suggestion.providerReference,
+    suggestion.providerReference.sessionId,
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(details.location)), { latitude: 26.9124, longitude: 75.7873 });
+  assert.equal(calls.at(-1).url.endsWith('/places/catalog/provider/details'), true);
+});

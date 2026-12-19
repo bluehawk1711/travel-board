@@ -16,7 +16,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Uniwind } from 'uniwind';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import { ApiUrlButton } from '@/components/api-url-button';
 import { ToastViewport } from '@/components/toast';
 import { HeroOverlay } from '@/components/ui/hero-overlay';
 import { LoadingSection } from '@/components/ui/loading-section';
@@ -128,7 +127,6 @@ export default function RootLayout() {
             <Stack.Screen name="experiences/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />
           </Stack>
           <HeroOverlay />
-          <ApiUrlButton />
         </ThemeProvider>
       </GestureHandlerRootView>
     </PersistQueryClientProvider>

@@ -215,6 +215,8 @@ export interface CatalogPlace {
   name: string;
   latitude: number;
   longitude: number;
+  /** False when a provider suggest result omits coordinates until details are opened. */
+  coordinatesAvailable?: boolean;
   shortDescription: string | null;
   formattedAddress: string | null;
   primaryImageUrl: string | null;

@@ -30,16 +30,11 @@ import type {
   UpdateExperienceDto,
 } from './dto/experiences.dto';
 
-const {
-  experiences,
-  experienceMedia,
-  users,
-  follows,
-  userBlocks,
-} = schema;
+const { experiences, experienceMedia, users, follows, userBlocks } = schema;
 
 const PRIVATE_EXPERIENCE_DIR =
-  process.env.EXPERIENCE_MEDIA_DIR ?? join(process.cwd(), 'private-experiences');
+  process.env.EXPERIENCE_MEDIA_DIR ??
+  join(process.cwd(), 'private-experiences');
 const FORMAT_BY_MIME: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -83,7 +78,10 @@ function decodeCursor(cursor: string) {
   }
 }
 
-function catalogSnapshot(value: unknown, placeId: string): ExperiencePlaceSnapshot {
+function catalogSnapshot(
+  value: unknown,
+  placeId: string,
+): ExperiencePlaceSnapshot {
   if (!value || typeof value !== 'object') {
     throw new BadRequestException(MESSAGES.EXPERIENCES.INVALID_PLACE);
   }
@@ -99,7 +97,10 @@ function catalogSnapshot(value: unknown, placeId: string): ExperiencePlaceSnapsh
   ) {
     throw new BadRequestException(MESSAGES.EXPERIENCES.INVALID_PLACE);
   }
-  const locality = [city.name, typeof region?.name === 'string' ? region.name : null]
+  const locality = [
+    city.name,
+    typeof region?.name === 'string' ? region.name : null,
+  ]
     .filter(Boolean)
     .join(', ');
   return {
@@ -147,10 +148,7 @@ export class ExperiencesService {
         .select({ targetId: follows.targetId })
         .from(follows)
         .where(
-          and(
-            eq(follows.followerId, viewerId),
-            eq(follows.targetType, 'USER'),
-          ),
+          and(eq(follows.followerId, viewerId), eq(follows.targetType, 'USER')),
         ),
     ]);
     return {
@@ -175,7 +173,8 @@ export class ExperiencesService {
   ) {
     if (row.status !== 'PUBLISHED') return false;
     if (viewerId && row.authorId === viewerId) return true;
-    if (!viewerId) return row.audience === 'PUBLIC' && !row.authorPrivateProfile;
+    if (!viewerId)
+      return row.audience === 'PUBLIC' && !row.authorPrivateProfile;
     if (graph.blocked.has(row.authorId)) return false;
     if (row.authorPrivateProfile && !graph.following.has(row.authorId))
       return false;
@@ -308,7 +307,10 @@ export class ExperiencesService {
 
   async findOne(viewerId: string | undefined, id: string) {
     const [row] = await this.db
-      .select({ experience: experiences, authorPrivateProfile: users.privateProfile })
+      .select({
+        experience: experiences,
+        authorPrivateProfile: users.privateProfile,
+      })
       .from(experiences)
       .innerJoin(users, eq(users.id, experiences.authorId))
       .where(eq(experiences.id, id))
@@ -391,7 +393,10 @@ export class ExperiencesService {
         throw new NotFoundException(MESSAGES.EXPERIENCES.NOT_FOUND);
     } else {
       const [row] = await this.db
-        .select({ experience: experiences, authorPrivateProfile: users.privateProfile })
+        .select({
+          experience: experiences,
+          authorPrivateProfile: users.privateProfile,
+        })
         .from(experiences)
         .innerJoin(users, eq(users.id, experiences.authorId))
         .where(eq(experiences.id, media.experienceId))
@@ -420,9 +425,7 @@ export class ExperiencesService {
   private async readMedia(media: MediaRow): Promise<Buffer> {
     if (media.storageKey && media.storageKey.includes('/')) {
       const format =
-        FORMAT_BY_MIME[media.mimeType] ??
-        media.mimeType.split('/')[1] ??
-        'jpg';
+        FORMAT_BY_MIME[media.mimeType] ?? media.mimeType.split('/')[1] ?? 'jpg';
       try {
         const bytes = await this.cloudinary.downloadPrivate(
           media.storageKey,
@@ -556,7 +559,8 @@ export class ExperiencesService {
     if (row.authorId !== user.id) {
       throw new ForbiddenException(MESSAGES.EXPERIENCES.FORBIDDEN);
     }
-    const caption = dto.caption !== undefined ? dto.caption.trim() : row.caption;
+    const caption =
+      dto.caption !== undefined ? dto.caption.trim() : row.caption;
     if (caption.length > 1200) {
       throw new BadRequestException(MESSAGES.EXPERIENCES.CAPTION_TOO_LONG);
     }

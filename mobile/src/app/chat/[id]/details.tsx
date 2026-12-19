@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   FlatList,
@@ -27,9 +27,16 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { conversationName } from '@/lib/chat-display';
 import { queryKeys } from '@/lib/query-keys';
+import { isUuid } from '@/lib/uuid';
 
 export default function GroupDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id: routeId } = useLocalSearchParams<{ id?: string | string[] }>();
+  const id = Array.isArray(routeId) ? routeId[0] : routeId;
+  if (!isUuid(id)) return <Redirect href="/(tabs)/chat" />;
+  return <GroupDetailContent id={id} />;
+}
+
+function GroupDetailContent({ id }: { id: string }) {
   const router = useRouter();
   const theme = useTheme();
   const viewer = useAuthStore((state) => state.user);
