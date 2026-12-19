@@ -42,6 +42,12 @@ export class CloudinaryService {
   }
 
   async uploadPublic(bytes: Buffer): Promise<string> {
+    return (await this.uploadPublicAsset(bytes)).url;
+  }
+
+  async uploadPublicAsset(
+    bytes: Buffer,
+  ): Promise<{ url: string; publicId: string }> {
     if (!this.enabled) throw new Error('Cloudinary is not configured.');
     const result = await this.upload(bytes, {
       folder: this.folder,
@@ -49,10 +55,29 @@ export class CloudinaryService {
       type: 'upload',
       overwrite: false,
       unique_filename: true,
+      strip_metadata: true,
     });
-    if (!result.secure_url)
+    if (!result.secure_url || !result.public_id)
       throw new Error('Cloudinary did not return an image URL.');
-    return result.secure_url;
+    return { url: result.secure_url, publicId: result.public_id };
+  }
+
+  async destroyPublic(publicId: string): Promise<void> {
+    if (!this.enabled) return;
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: 'image',
+      type: 'upload',
+      invalidate: true,
+    });
+  }
+
+  async destroyPrivate(publicId: string): Promise<void> {
+    if (!this.enabled) return;
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: 'image',
+      type: 'authenticated',
+      invalidate: true,
+    });
   }
 
   async uploadPrivate(bytes: Buffer, publicId: string): Promise<void> {

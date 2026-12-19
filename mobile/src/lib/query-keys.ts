@@ -52,6 +52,14 @@ export const queryKeys = {
   followers: (id: string, viewerId?: string) => ['followers', id, viewerId ?? 'anonymous'] as const,
   following: (id: string, viewerId?: string) => ['following', id, viewerId ?? 'anonymous'] as const,
 
+  /** Traveler experiences (place tips). */
+  experiences: {
+    all: () => ['experiences'] as const,
+    feed: (authorId?: string) =>
+      (authorId ? (['experiences', 'feed', authorId] as const) : (['experiences', 'feed'] as const)),
+    detail: (id: string) => ['experiences', 'detail', id] as const,
+  },
+
   /** Notifications. */
   notifications: () => ['notifications'] as const,
   unreadNotifications: () => ['unreadNotifications'] as const,

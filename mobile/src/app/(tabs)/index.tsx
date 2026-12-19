@@ -1,7 +1,7 @@
 import { LoadingSection } from '@/components/ui/loading-section';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { Avatar } from '@/components/avatar';
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { AppSheet } from '@/components/ui/app-sheet';
 import { PlacePhotoCard } from '@/components/discovery/place-photo-card';
+import { ExperienceCard } from '@/components/experiences/experience-card';
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
 import { PillButton } from '@/components/ui/pill-button';
@@ -37,6 +38,11 @@ export default function HomeScreen() {
     queryFn: ({ signal }) => api.getCatalogPlaces({ limit: 50 }, signal),
     staleTime: 60_000,
   });
+  const experiences = useQuery({
+    queryKey: queryKeys.experiences.feed(),
+    queryFn: ({ signal }) => api.getExperiences({ limit: 6 }, signal),
+    staleTime: 30_000,
+  });
   const all = places.data?.items ?? [];
   const categories = [...new Map(all.map((place) => [place.category.slug, place.category])).values()];
   const visible = category ? all.filter((place) => place.category.slug === category) : all;
@@ -54,7 +60,7 @@ export default function HomeScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={places.isRefetching} onRefresh={() => void places.refetch()} />}
+        refreshControl={<RefreshControl refreshing={places.isRefetching || experiences.isRefetching} onRefresh={() => { void places.refetch(); void experiences.refetch(); }} />}
         ListHeaderComponent={(
           <View style={styles.header}>
             <View style={styles.brandRow}>
@@ -73,6 +79,46 @@ export default function HomeScreen() {
               <ThemedText type="subtitle" accessibilityRole="header">{greeting}{firstName ? `, ${firstName}` : ''}.</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">Find places worth a trip.</ThemedText>
             </View>
+            <View style={styles.experienceSection}>
+              <View style={styles.brandRow}>
+                <ThemedText type="default" style={styles.heading} accessibilityRole="header">Experiences</ThemedText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="See all experiences"
+                  hitSlop={8}
+                  onPress={() => router.push('/experiences' as Href)}
+                >
+                  <ThemedText type="smallBold" themeColor="textSecondary">See all</ThemedText>
+                </Pressable>
+              </View>
+              {experiences.isPending ? (
+                <LoadingSection for="following" compact />
+              ) : experiences.isError ? (
+                <View style={styles.experienceEmpty}>
+                  <ThemedText type="small" themeColor="textSecondary">Couldn’t load traveler tips.</ThemedText>
+                  <PillButton compact variant="ghost" label="Retry" onPress={() => void experiences.refetch()} />
+                </View>
+              ) : (experiences.data?.items.length ?? 0) === 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Share an experience"
+                  onPress={() => router.push('/experience/new' as Href)}
+                  style={[styles.experienceEmpty, { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle }]}
+                >
+                  <ThemedText type="smallBold">Share one useful thing about a place.</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">Help someone else plan their next stop.</ThemedText>
+                </Pressable>
+              ) : (
+                <FlatList
+                  horizontal
+                  data={experiences.data?.items ?? []}
+                  keyExtractor={(item) => item.id}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.experienceRow}
+                  renderItem={({ item }) => <ExperienceCard post={item} compact />}
+                />
+              )}
+            </View>
             <View style={styles.brandRow}>
               <ThemedText type="default" style={styles.heading} accessibilityRole="header">Inspirations</ThemedText>
               <View style={styles.actions}>
@@ -90,6 +136,7 @@ export default function HomeScreen() {
               detail={item.category.name}
               location={`${item.city.name}${item.region?.name ? `, ${item.region.name}` : ''}`}
               image={item.primaryImageUrl}
+              heroEntityId={item.id}
               featured
               compact={grid}
               onPress={() => router.push({ pathname: '/catalog', params: { place: item.id } })}
@@ -125,4 +172,13 @@ const styles = StyleSheet.create({
   greeting: { gap: 2 },
   heading: { fontWeight: '800' },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  experienceSection: { gap: Spacing.two },
+  experienceRow: { gap: Spacing.three, paddingRight: Spacing.four },
+  experienceEmpty: {
+    gap: Spacing.two,
+    padding: Spacing.three,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'flex-start',
+  },
 });

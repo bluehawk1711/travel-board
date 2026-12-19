@@ -35,6 +35,8 @@ export const MESSAGES = {
   },
   AUTH: {
     EMAIL_EXISTS: 'An account with this email already exists',
+    USERNAME_TAKEN: 'That username is already taken',
+    USERNAME_INVALID: 'Use 3–20 letters, numbers or underscores',
     INVALID_CREDENTIALS: 'Invalid credentials',
     INVALID_REFRESH_TOKEN: 'Invalid or expired refresh token',
     USER_NOT_FOUND: 'User not found',
@@ -204,6 +206,25 @@ export const MESSAGES = {
     INVALID_TYPE: 'Only JPEG, PNG, WebP and GIF images are allowed',
     TOO_LARGE: 'Image exceeds the 5MB limit',
     UPLOAD_UNAVAILABLE: 'Image storage is temporarily unavailable',
+  },
+  EXPERIENCES: {
+    NOT_FOUND: 'This experience is unavailable',
+    FORBIDDEN: 'You can only change your own experience',
+    INVALID_CONTENT:
+      'Add a place and write a tip or attach at least one photo',
+    CAPTION_TOO_LONG: 'Keep the tip to 1,200 characters or fewer',
+    INVALID_PLACE: 'Choose a place from the catalog',
+    INVALID_MEDIA: 'One or more photos are invalid or already used',
+    TOO_MANY_MEDIA: 'Attach up to six photos',
+    DUPLICATE_MEDIA: 'Each photo can only be used once',
+    INVALID_CURSOR: 'The feed cursor is invalid',
+    INVALID_AUDIENCE: 'Choose Public or Followers',
+    INVALID_IDEMPOTENCY: 'Provide a valid publish key',
+    PLACE_UNAVAILABLE:
+      'This place is not available in the catalog right now',
+    PUBLISHED: 'Experience published',
+    UPDATED: 'Experience updated',
+    DELETED: 'Experience deleted',
   },
   SETTINGS: {
     DELETE_EMAIL_MISMATCH:

@@ -1,6 +1,6 @@
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@/components/ui/brand-icons';
@@ -64,10 +64,10 @@ export function GoogleButton({
       .googleMobile(idToken, onboardingProfile)
       .then(async (tokens) => {
         if (!active) return;
-        await setSession(tokens);
         await onAccountCreated?.();
         queryClient.clear();
-        router.replace('/(tabs)');
+        await setSession(tokens);
+        router.replace((tokens.user.username ? '/(tabs)' : '/(auth)/username') as Href);
       })
       .catch((err) => {
         if (!active) return;

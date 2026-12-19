@@ -133,6 +133,8 @@ export const users = pgTable(
     email: text('email').notNull().unique(),
     /** Null for OAuth-only accounts (e.g. Google login). */
     passwordHash: text('password_hash'),
+    /** Unique lowercase handle. Null until the post-registration setup finishes. */
+    username: text('username').unique(),
     name: text('name').notNull(),
     avatarUrl: text('avatar_url'),
     bannerUrl: text('banner_url'),
@@ -1762,6 +1764,110 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
 }));
 
 // ─────────────────────────────────────────────────────────────
+// experiences (traveler place tips)
+// ─────────────────────────────────────────────────────────────
+
+export const experienceAudienceEnum = pgEnum('experience_audience', [
+  'PUBLIC',
+  'FOLLOWERS',
+]);
+
+export const experienceStatusEnum = pgEnum('experience_status', [
+  'PUBLISHED',
+  'HIDDEN',
+  'REMOVED',
+]);
+
+/** Permitted catalog summary stored with a post; never a full provider payload. */
+export interface ExperiencePlaceSnapshot {
+  placeId: string;
+  name: string;
+  locality: string;
+  imageUrl: string | null;
+  category: string | null;
+  attribution: string | null;
+}
+
+export const experiences = pgTable(
+  'experiences',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    placeId: text('place_id').notNull(),
+    placeSource: text('place_source').notNull().default('catalog'),
+    place: jsonb('place').$type<ExperiencePlaceSnapshot>().notNull(),
+    caption: text('caption').notNull().default(''),
+    audience: experienceAudienceEnum('audience').notNull().default('PUBLIC'),
+    status: experienceStatusEnum('status').notNull().default('PUBLISHED'),
+    idempotencyKey: text('idempotency_key').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('experiences_author_idempotency_idx').on(
+      table.authorId,
+      table.idempotencyKey,
+    ),
+    index('experiences_feed_idx').on(table.createdAt, table.id),
+    index('experiences_author_idx').on(table.authorId, table.createdAt),
+    index('experiences_place_idx').on(table.placeId),
+  ],
+);
+
+export const experienceMedia = pgTable(
+  'experience_media',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    experienceId: uuid('experience_id').references(() => experiences.id, {
+      onDelete: 'cascade',
+    }),
+    url: text('url').notNull(),
+    storageKey: text('storage_key'),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('experience_media_experience_idx').on(
+      table.experienceId,
+      table.position,
+    ),
+    index('experience_media_owner_idx').on(table.ownerId, table.createdAt),
+  ],
+);
+
+export const experiencesRelations = relations(experiences, ({ one, many }) => ({
+  author: one(users, {
+    fields: [experiences.authorId],
+    references: [users.id],
+  }),
+  media: many(experienceMedia),
+}));
+
+export const experienceMediaRelations = relations(experienceMedia, ({ one }) => ({
+  experience: one(experiences, {
+    fields: [experienceMedia.experienceId],
+    references: [experiences.id],
+  }),
+  owner: one(users, {
+    fields: [experienceMedia.ownerId],
+    references: [users.id],
+  }),
+}));
+
+// ─────────────────────────────────────────────────────────────
 // Inferred types
 // ─────────────────────────────────────────────────────────────
 
@@ -1806,3 +1912,7 @@ export type PushToken = typeof pushTokens.$inferSelect;
 export type NewPushToken = typeof pushTokens.$inferInsert;
 export type Notification = typeof notifications.$inferSelect;
 export type NewNotification = typeof notifications.$inferInsert;
+export type Experience = typeof experiences.$inferSelect;
+export type NewExperience = typeof experiences.$inferInsert;
+export type ExperienceMedia = typeof experienceMedia.$inferSelect;
+export type NewExperienceMedia = typeof experienceMedia.$inferInsert;

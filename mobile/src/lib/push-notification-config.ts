@@ -6,6 +6,6 @@ export function androidPushChannelOptions(importance: number) {
     name: 'Outscout updates',
     importance,
     vibrationPattern: [0, 180, 100, 180],
-    lightColor: '#ED5E39',
+    lightColor: '#111111',
   };
 }

@@ -12,6 +12,8 @@ const labels = {
   comments: 'Loading comments',
   reactions: 'Loading reactions',
   feed: 'Loading inspiration',
+  experience: 'Loading experiences',
+  picker: 'Loading place picker',
 };
 
 export function LoadingSection({ for: target, style, compact = false, grid = false }: {
@@ -28,6 +30,23 @@ export function LoadingSection({ for: target, style, compact = false, grid = fal
     placeholders = <View style={styles.grid}>
       {[0, 1, 2, 3].map((index) => <Skeleton key={index} style={styles.tile} />)}
     </View>;
+  } else if (target === 'experience') {
+    placeholders = (
+      <>
+        <View style={[styles.expCard, { borderColor: 'transparent' }]}>
+          <Skeleton style={styles.expPhoto} />
+          <View style={styles.expBody}>
+            <View style={styles.expAuthorRow}>
+              <Skeleton style={styles.expAvatar} />
+              <View style={styles.lines}><Skeleton style={[styles.line, styles.short]} /><Skeleton style={[styles.line, { width: '34%' }]} /></View>
+            </View>
+            <Skeleton style={styles.line} />
+            <Skeleton style={[styles.line, { width: '72%' }]} />
+            <Skeleton style={styles.expPlace} />
+          </View>
+        </View>
+      </>
+    );
   } else if (target === 'feed') {
     placeholders = <><Skeleton style={styles.hero} /><Skeleton style={styles.hero} /></>;
   } else if (target === 'profile' || target === 'place' || target === 'map') {
@@ -92,4 +111,10 @@ const styles = StyleSheet.create({
   lines: { flex: 1, gap: Spacing.two, alignSelf: 'stretch', justifyContent: 'center' },
   line: { width: '78%', height: 12 },
   short: { width: '55%', height: 9 },
+  expCard: { borderRadius: 20, overflow: 'hidden', gap: 0 },
+  expPhoto: { width: '100%', height: 220, borderRadius: 0 },
+  expBody: { padding: Spacing.three, gap: Spacing.two },
+  expAuthorRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  expAvatar: { width: 34, height: 34, borderRadius: 17 },
+  expPlace: { height: 54, borderRadius: 16 },
 });

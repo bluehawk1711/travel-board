@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -80,7 +80,7 @@ const INTERESTS: InterestOption[] = [
   },
 ];
 
-export type AuthRoute = '/(auth)/sign-in' | '/(auth)/sign-up';
+export type AuthMode = 'sign-in' | 'register';
 
 /** Welcome, planning style, then interests. Choices stay local until signup. */
 export default function OnboardingScreen() {
@@ -122,9 +122,12 @@ export default function OnboardingScreen() {
     }).start();
   }, [entrance, reduceMotion, step]);
 
-  const goToAuth = async (route: AuthRoute) => {
+  const goToAuth = async (mode: AuthMode = 'sign-in') => {
     await markSeen();
-    router.replace(route);
+    const route = mode === 'register'
+      ? '/(auth)/sign-in?mode=register'
+      : '/(auth)/sign-in';
+    router.replace(route as Href);
   };
 
   const handleInterestToggle = (interest: OnboardingInterest) => {
@@ -224,7 +227,7 @@ export default function OnboardingScreen() {
               textColor={THEME.colors.primaryForeground[scheme]}
               style={styles.primaryAction}
             />
-            <LogInRow onLogIn={() => void goToAuth('/(auth)/sign-in')} />
+            <LogInRow onLogIn={() => void goToAuth('sign-in')} />
           </ScrollView>
         ) : step === 1 ? (
           <ScrollView
@@ -268,7 +271,7 @@ export default function OnboardingScreen() {
               style={styles.primaryAction}
             />
             <Pressable
-              onPress={() => void goToAuth('/(auth)/sign-up')}
+              onPress={() => void goToAuth('register')}
               accessibilityRole="button"
               style={styles.skipButton}
             >
@@ -276,7 +279,7 @@ export default function OnboardingScreen() {
                 {UI_MESSAGES.ONBOARDING.SKIP_FOR_NOW}
               </ThemedText>
             </Pressable>
-            <LogInRow onLogIn={() => void goToAuth('/(auth)/sign-in')} />
+            <LogInRow onLogIn={() => void goToAuth('sign-in')} />
           </ScrollView>
         ) : (
           <ScrollView
@@ -322,14 +325,14 @@ export default function OnboardingScreen() {
             ) : null}
             <PillButton
               label={UI_MESSAGES.AUTH.CREATE_ACCOUNT}
-              onPress={() => void goToAuth('/(auth)/sign-up')}
+              onPress={() => void goToAuth('register')}
               backgroundColor={accent}
               textColor={THEME.colors.primaryForeground[scheme]}
               icon={<Ionicons name="arrow-forward" size={18} color={THEME.colors.primaryForeground[scheme]} />}
               style={styles.primaryAction}
             />
             <Pressable
-              onPress={() => void goToAuth('/(auth)/sign-up')}
+              onPress={() => void goToAuth('register')}
               accessibilityRole="button"
               style={styles.skipButton}
             >
@@ -337,7 +340,7 @@ export default function OnboardingScreen() {
                 {UI_MESSAGES.ONBOARDING.SKIP_FOR_NOW}
               </ThemedText>
             </Pressable>
-            <LogInRow onLogIn={() => void goToAuth('/(auth)/sign-in')} />
+            <LogInRow onLogIn={() => void goToAuth('sign-in')} />
           </ScrollView>
         )}
       </Animated.View>

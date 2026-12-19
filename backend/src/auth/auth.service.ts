@@ -28,6 +28,7 @@ const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 export interface AuthUser {
   id: string;
   email: string;
+  username: string | null;
   name: string;
   avatarUrl: string | null;
   bannerUrl?: string | null;
@@ -410,6 +411,7 @@ export class AuthService {
   private toAuthUser(user: {
     id: string;
     email: string;
+    username?: string | null;
     name: string;
     avatarUrl: string | null;
     bannerUrl?: string | null;
@@ -419,6 +421,7 @@ export class AuthService {
     return {
       id: user.id,
       email: user.email,
+      username: user.username ?? null,
       name: user.name,
       avatarUrl: user.avatarUrl,
       bannerUrl: user.bannerUrl ?? null,
