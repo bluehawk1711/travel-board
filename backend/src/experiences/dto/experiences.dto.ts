@@ -47,6 +47,14 @@ export class CreateExperienceDto {
   @MaxLength(1200)
   caption?: string;
 
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(8)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  highlights?: string[];
+
   @IsIn(EXPERIENCE_AUDIENCES)
   audience!: ExperienceAudience;
 
@@ -69,6 +77,14 @@ export class UpdateExperienceDto {
   @IsString()
   @MaxLength(1200)
   caption?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(8)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  highlights?: string[];
 
   @IsOptional()
   @IsIn(EXPERIENCE_AUDIENCES)

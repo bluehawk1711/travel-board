@@ -64,6 +64,9 @@ export interface OnboardingProfileInput {
 /** Usernames are lowercase handles: 3–20 letters, numbers or underscores. */
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 
+/** Maximum interests selectable from the profile editor. */
+export const PROFILE_INTERESTS_MAX = 5;
+
 export * from './driving';
 export * from './journal';
 export * from './trip';
@@ -616,6 +619,102 @@ export const UI_MESSAGES = {
     DIAGNOSTICS: 'Diagnostics',
     VIEW_LOGS: 'View logs',
     LOGS_HINT: 'Failed API requests and app errors, kept on this device',
+    /** Appearance panel copy. */
+    APPEARANCE: {
+      AUTO_SAVED: 'Auto-saved',
+      SAVING: 'Saving…',
+      THEME: 'Theme',
+      THEME_SYSTEM: 'System',
+      THEME_LIGHT: 'Light',
+      THEME_DARK: 'Dark',
+      THEME_SUMMARY_SYSTEM: 'System · Follows device',
+      THEME_SUMMARY_LIGHT: 'Light · Warm Alabaster',
+      THEME_SUMMARY_DARK: 'Dark · Midnight',
+      DISPLAY_CURRENCY: 'Display currency',
+      CURRENCY_HINT: 'Used on trip budgets',
+      CURRENCY_NAMES: {
+        USD: 'United States Dollar',
+        EUR: 'Euro',
+        GBP: 'British Pound',
+        JPY: 'Japanese Yen',
+        INR: 'Indian Rupee',
+      },
+      INTERACTION: 'Interaction',
+      HAPTIC_FEEDBACK: 'Haptic feedback',
+      HAPTIC_FEEDBACK_HINT: 'Subtle touch feedback when saving places or switching boards.',
+      REDUCE_MOTION: 'Reduce motion',
+      REDUCE_MOTION_HINT: 'Use instant transitions across experience themes.',
+    },
+    /** Manage profile editor copy. */
+    PROFILE: {
+      TITLE: 'Manage profile',
+      PREVIEW: 'Preview',
+      CHANGE_BANNER: 'Change banner',
+      CHANGE_PHOTO: 'Change photo',
+      DISPLAY_NAME: 'Display name',
+      USERNAME: 'Username',
+      USERNAME_AVAILABLE: 'Available',
+      USERNAME_CHECKING: 'Checking…',
+      USERNAME_TAKEN: 'Taken',
+      HOME_BASE: 'Home base',
+      HOME_BASE_PLACEHOLDER: 'City, Country',
+      BIO: 'Bio',
+      BIO_PLACEHOLDER: 'Tell travelers about yourself',
+      BIO_COUNTER: (count: number, max: number) => `${count} / ${max}`,
+      INTERESTS: 'Interests',
+      INTERESTS_SELECTED: (count: number, max: number) =>
+        `${count} / ${max} selected`,
+      PRIVATE_PROFILE: 'Private profile',
+      PRIVATE_PROFILE_HINT:
+        'Only approved followers can see your profile details, follower lists, and public boards.',
+      DISPLAY_NAME_PLACEHOLDER: 'Display name',
+      USERNAME_PLACEHOLDER: 'username',
+      DISCARD: 'Discard',
+      SAVE_CHANGES: 'Save changes',
+      SAVED: 'Saved!',
+    },
+    /** Password & security panel copy. */
+    SECURITY: {
+      TITLE: 'Password & security',
+      PROTECTED: 'Protected',
+      JUST_NOW: 'just now',
+      TIME_AGO: (value: number, unit: 'minute' | 'hour' | 'day' | 'month' | 'year') =>
+        `${value} ${unit}${value === 1 ? '' : 's'} ago`,
+      PASSWORD_UPDATED: (relative: string) =>
+        relative === 'just now' ? 'Password updated just now' : `Password updated ${relative}`,
+      PASSWORD_SET: 'Password set',
+      GOOGLE_ONLY: 'Signed in with Google',
+      TWO_FACTOR_OFF: '2FA off',
+      SIGN_IN_RECOVERY: 'Sign-in & recovery',
+      RESET_TITLE: 'Reset password via email',
+      RESET_TITLE_GOOGLE: 'Set a password via email',
+      RESET_HINT: 'We will send a secure one-time link to your verified inbox.',
+      RESET_ACTION: 'Email a password reset link',
+      RESET_ACTION_GOOGLE: 'Email a link to set your password',
+      RESET_SENT: 'Check your inbox for the link. It works once and expires in one hour.',
+      TWO_FACTOR_TITLE: 'Two-factor authentication',
+      TWO_FACTOR_HINT: 'Authenticator app sign-in is not available yet.',
+      ACTIVE_DEVICES: 'Active devices',
+      ACTIVE_COUNT: (count: number) => `${count} active`,
+      THIS_DEVICE: 'This device',
+      ACTIVE_NOW: 'Active now',
+      LAST_ACTIVE: (relative: string) => `Last active ${relative}`,
+      REVOKE: 'Revoke',
+      DEVICES_EMPTY: 'No active devices',
+      DEVICES_ERROR: 'Could not load active devices.',
+      SESSION_FALLBACK: 'Signed-in session',
+      SIGN_OUT: 'Sign out',
+      DELETE_TITLE: 'Delete account',
+      DELETE_HINT: 'Permanently erase your boards, saved places, and profile.',
+      DELETE_ACTION: 'Delete',
+      DELETE_SHEET_TITLE: 'Delete your account',
+      DELETE_SHEET_BODY:
+        'Your account and the boards you own will be permanently deleted. Enter your email and your password if you use one.',
+      DELETE_EMAIL_LABEL: 'Confirm email address',
+      DELETE_PASSWORD_LABEL: 'Current password (if you use one)',
+      DELETE_CONFIRM_ACTION: 'Permanently delete account',
+      VERSION: 'Outscout · v1.0.0',
+    },
   },
   /** On-device diagnostics log viewer (mobile). */
   LOGS: {
@@ -856,6 +955,18 @@ export interface PlaceReviews {
 export const EXPERIENCE_AUDIENCES = ['PUBLIC', 'FOLLOWERS'] as const;
 export type ExperienceAudience = (typeof EXPERIENCE_AUDIENCES)[number];
 
+/** Suggested quick-highlight chips for an experience field note. */
+export const EXPERIENCE_HIGHLIGHTS = [
+  'Best at sunrise',
+  'Cash only',
+  'Hidden entrance',
+  'Quiet morning',
+  'Book ahead',
+  'Go at sunset',
+  'Local guide',
+  'Worth the walk',
+] as const;
+
 export interface ExperiencePlaceSummary {
   placeId: string;
   name: string;
@@ -878,6 +989,7 @@ export interface ExperiencePost {
   author: { id: string; name: string; avatarUrl: string | null };
   place: ExperiencePlaceSummary;
   caption: string;
+  highlights: string[];
   audience: ExperienceAudience;
   status: 'PUBLISHED' | 'HIDDEN' | 'REMOVED';
   isOwner: boolean;

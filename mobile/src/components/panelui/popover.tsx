@@ -55,11 +55,11 @@ import {
 import Animated, {
   FadeOut,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FocusRestorePortal } from '@/components/panelui/portal';
 import { Scrim } from '@/components/panelui/scrim';

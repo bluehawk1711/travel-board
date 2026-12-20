@@ -222,6 +222,7 @@ export class ExperiencesService {
         },
         place: row.place,
         caption: row.caption,
+        highlights: row.highlights ?? [],
         audience: row.audience,
         status: row.status,
         isOwner: viewerId === row.authorId,
@@ -531,6 +532,7 @@ export class ExperiencesService {
           placeSource: 'catalog',
           place: snapshot,
           caption,
+          highlights: dto.highlights ?? [],
           audience: dto.audience,
           idempotencyKey: dto.idempotencyKey,
         })
@@ -578,6 +580,7 @@ export class ExperiencesService {
       .update(experiences)
       .set({
         caption,
+        ...(dto.highlights !== undefined ? { highlights: dto.highlights } : {}),
         ...(dto.audience ? { audience: dto.audience } : {}),
         updatedAt: new Date(),
       })

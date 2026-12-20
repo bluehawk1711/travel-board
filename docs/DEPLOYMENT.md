@@ -14,6 +14,8 @@ Push setup uses the `outscout-updates` channel declared by the `expo-notificatio
 
 If Metro retains a previously failed route import, stop the existing Metro process and run `pnpm --dir mobile start --clear` after updating the JavaScript. Install the newly built GitHub Actions APK to enable native printing. A missing native module during route import can also cause a secondary Router `ErrorBoundary` or missing-default-export error. Root and board routes expose the standard Router error boundary, while optional exports and notifications load inside their guarded actions. Native runtime acceptance remains with the owner; these checks do not launch a device or emulator.
 
+The mobile app uses a flat `node_modules` tree (`nodeLinker: hoisted` in `mobile/pnpm-workspace.yaml`) so Metro resolves packages such as `zustand` from real folders instead of pnpm symlinks. After a dependency or config change, stop every running Metro process and run `pnpm --dir mobile start --clear`; a debug dev-build APK from GitHub Actions does not bundle JavaScript, so rebuilding the APK does not fix a local Metro resolution error. If the error persists, delete `mobile/node_modules`, then run `pnpm --dir mobile install --frozen-lockfile` and restart Metro with clearing. Do not run two Metro processes on the same port.
+
 This is the intended staging and release setup. No infrastructure provisioning, production change or migration is part of the initial audit.
 
 | Deployable | Build/operation |
@@ -26,7 +28,7 @@ This is the intended staging and release setup. No infrastructure provisioning, 
 
 Main environment needs `DATABASE_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, Google OAuth configuration and `FRONTEND_URL`. Examples are in `backend/.env.example` and `places-api/.env.example`. Configure `RESEND_API_KEY`, a verified `MAIL_FROM`, `APP_WEB_URL` and optional `MAIL_REPLY_TO` for transactional links. Catalog reads use `PLACES_API_URL` and `PLACES_API_TIMEOUT_MS`. Set the same strong, randomly generated `PLACES_API_INTERNAL_KEY` on both servers to enable authenticated administration. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` and optional `CLOUDINARY_FOLDER` on the Main API so public uploads use Cloudinary instead of ephemeral local disk. Use `NEXT_PUBLIC_API_URL` for web and `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WEB_URL` for Expo. Keep Cloudinary, R2, mail, JWT and database credentials in server environments.
 
-TomTom remains disabled by default. To enable the adapter only after account review, configure on the Places API server: `TOMTOM_ENABLED=true`, `TOMTOM_API_KEY`, a positive `TOMTOM_MONTHLY_REQUEST_CAP`, `TOMTOM_TERMS_VERIFIED=true`, `TOMTOM_BILLING_LIMIT_CONFIGURED=true`, and the shared `PLACES_API_INTERNAL_KEY`. Apply Places migration `0003_clumsy_shape` first. The two `*_VERIFIED`/`*_CONFIGURED` values are operator attestations and do not create or enforce an account-console spend limit. The database counter limits total requests; TomTom's public page lists operation-specific free tiers, so verify actual plan quotas and configure a conservative cap. This adapter is not yet connected to board saving or the client search UI.
+TomTom remains disabled by default. Enable it only after account review. The full local and production setup is in **TomTom Places setup** below and in [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md). The web places page, board pickers and mobile search fall back to the TomTom Suggest route when the local catalog has no matches, and provider results are attributed and temporary.
 
 Google Places API (New) is disabled by default. Its server-only configuration is `GOOGLE_PLACES_NEW_ENABLED`, `GOOGLE_PLACES_NEW_API_KEY`, a positive `GOOGLE_PLACES_NEW_MONTHLY_REQUEST_CAP`, `GOOGLE_PLACES_NEW_TERMS_VERIFIED`, `GOOGLE_PLACES_NEW_RETENTION_VERIFIED`, `GOOGLE_PLACES_NEW_DISPLAY_VERIFIED`, `GOOGLE_PLACES_NEW_BILLING_LIMIT_CONFIGURED`, and the shared `PLACES_API_INTERNAL_KEY`. Every boolean gate must be exactly `true`; apply Places migration `0003_clumsy_shape` before activation. The gates are operator attestations and do not enforce provider-console billing limits or establish legal compatibility. Do not enable until the actual account's terms, data retention, attribution, EEA applicability, MapLibre display path and billing settings have been verified. Google responses are no-store, not wired to client discovery, and not board-saveable. The local catalog remains the active default.
 
@@ -89,6 +91,59 @@ The dev launcher now waits for the main API and Places catalog proxy before star
 Check the main API at `http://localhost:4000/explore?sort=newest&limit=20&offset=0` and the catalog at `http://localhost:4001/ready`. Main migration `0017` supplies `boards.archived_at`. A database that is behind the current Drizzle journal can answer `/health` while returning 500 for discovery queries.
 
 Local development uses Open-Meteo for weather. Release environments need a licensed or self-hosted Open-Meteo-compatible `WEATHER_API_URL` and, when required, a server-only `WEATHER_API_KEY`. [Open-Meteo pricing and terms](https://open-meteo.com/en/pricing)
+
+## TomTom Places setup (web, mobile and API)
+
+The web app never calls TomTom directly. Clients call the Main API, the Main API calls the Places API, and only the Places API holds `TOMTOM_API_KEY`. If the web places page shows no TomTom results, check all three services in this order.
+
+### 1. Places API (`places-api/.env` locally, or Render service `outscout-places-api`)
+
+Set every gate below. The four request caps must be positive integers. `TOMTOM_TERMS_VERIFIED=true` and `TOMTOM_BILLING_LIMIT_CONFIGURED=true` are operator attestations; also set a real spending limit in the TomTom dashboard.
+
+```dotenv
+PLACES_API_INTERNAL_KEY=<same strong random key as the Main API>
+TOMTOM_ENABLED=true
+TOMTOM_API_KEY=<TomTom Orbis Maps Places Search key>
+TOMTOM_MONTHLY_REQUEST_CAP=15000
+TOMTOM_DAILY_REQUEST_CAP=500
+TOMTOM_USER_MONTHLY_REQUEST_CAP=3000
+TOMTOM_USER_DAILY_REQUEST_CAP=100
+TOMTOM_TERMS_VERIFIED=true
+TOMTOM_BILLING_LIMIT_CONFIGURED=true
+PLACES_SUGGEST_PROVIDER=tomtom
+PLACES_DISCOVER_PROVIDER=tomtom
+```
+
+Leave `PLACES_NEARBY_PROVIDER` unset; the TomTom adapter has no Nearby operation. If a provider route is enabled while any gate is false, the Places API refuses to start. Apply catalog migrations `0003` and `0004` before enabling (`pnpm --dir places-api build && pnpm --dir places-api db:migrate`, or Render pre-deploy `node dist/migrate.js`). Restart the Places API after changing these values.
+
+### 2. Main API (`backend/.env` / `backend/.env.local`, or Render service `outscout-api`)
+
+```dotenv
+PLACES_API_URL=http://127.0.0.1:4001
+PLACES_API_INTERNAL_KEY=<same key as the Places API>
+```
+
+Use the public HTTPS Places API origin for `PLACES_API_URL` in production. Without `PLACES_API_INTERNAL_KEY` (or when the keys differ), `/places/catalog/provider/*` and `/places/catalog/tomtom/*` return HTTP 503. Restart the Main API after changing these values.
+
+### 3. Web (`web/.env.local`, or the web host environment)
+
+`NEXT_PUBLIC_API_URL` must point to the Main API (`http://localhost:4000` locally or `https://<main-api-host>` in production). Do not put `TOMTOM_API_KEY` in web or mobile variables. Rebuild the Next.js web app when `NEXT_PUBLIC_API_URL` changes.
+
+### 4. Verify
+
+1. `GET http://127.0.0.1:4001/health` and `/ready` return 200.
+2. A direct routed Suggest request returns `"provider":"tomtom"`:
+
+```bash
+curl -X POST http://127.0.0.1:4001/internal/provider-route/suggest \
+  -H "Authorization: Bearer $PLACES_API_INTERNAL_KEY" \
+  -H "x-outscout-user: 11111111-1111-4111-8111-111111111111" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"Amber Fort","sessionId":"22222222-2222-4222-8222-222222222222","maxResults":3}'
+```
+
+3. Restart the Main API and Places API, then search on the web `/places` page (or a board place picker). Results from TomTom include `Place data: TomTom`; opening one goes to `/places/provider`, which loads provider Details and requires a signed-in web session.
+4. Check the provider usage counter: `GET https://<places-api-host>/internal/usage/providers` with the shared internal key. A 503 from a provider route means a missing gate, wrong shared key, wrong `PLACES_API_URL`, exhausted cap or invalid TomTom key.
 
 ## Trip planning services
 

@@ -3,7 +3,6 @@ import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AccessibilityInfo,
   Animated,
   Pressable,
   ScrollView,
@@ -17,15 +16,16 @@ import { LogInRow } from '@/components/onboarding/log-in-row';
 import { ThemedText } from '@/components/themed-text';
 import { PillButton } from '@/components/ui/pill-button';
 import { Radius, Spacing } from '@/constants/theme';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { useOnboardingStore } from '@/lib/onboarding-store';
 import { hapticFeedback } from '@/lib/haptics';
 import {
   APP,
+  BRAND_COLORS,
   ONBOARDING_INTEREST_LABELS,
   ONBOARDING_PLAN_DESCRIPTIONS,
   ONBOARDING_PLAN_LABELS,
-  THEME,
   UI_MESSAGES,
   type OnboardingInterest,
   type OnboardingPlan,
@@ -88,26 +88,18 @@ export default function OnboardingScreen() {
   const scheme = useResolvedScheme();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const accent = THEME.colors.primary[scheme];
+  const accent = BRAND_COLORS.terracotta;
+  const accentForeground = BRAND_COLORS.charcoal;
   const plan = useOnboardingStore((state) => state.plan);
   const interests = useOnboardingStore((state) => state.interests);
   const setPlan = useOnboardingStore((state) => state.setPlan);
   const toggleInterest = useOnboardingStore((state) => state.toggleInterest);
   const markSeen = useOnboardingStore((state) => state.markSeen);
   const [step, setStep] = useState(0);
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceMotion = useReducedMotion();
   const [interestLimitReached, setInterestLimitReached] = useState(false);
   const [entrance] = useState(() => new Animated.Value(1));
   const cardWidth = useMemo(() => Math.floor((width - 52) / 2), [width]);
-
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      setReduceMotion,
-    );
-    return () => subscription.remove();
-  }, []);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -224,7 +216,7 @@ export default function OnboardingScreen() {
               label={UI_MESSAGES.ONBOARDING.GET_STARTED}
               onPress={() => setStep(1)}
               backgroundColor={accent}
-              textColor={THEME.colors.primaryForeground[scheme]}
+              textColor={accentForeground}
               style={styles.primaryAction}
             />
             <LogInRow onLogIn={() => void goToAuth('sign-in')} />
@@ -252,7 +244,6 @@ export default function OnboardingScreen() {
                   description={ONBOARDING_PLAN_DESCRIPTIONS[option.id]}
                   selected={plan === option.id}
                   accent={accent}
-                  scheme={scheme}
                   theme={theme}
                   onPress={() => void setPlan(option.id)}
                 />
@@ -266,8 +257,8 @@ export default function OnboardingScreen() {
               onPress={() => setStep(2)}
               disabled={!plan}
               backgroundColor={accent}
-              textColor={THEME.colors.primaryForeground[scheme]}
-              icon={<Ionicons name="arrow-forward" size={18} color={THEME.colors.primaryForeground[scheme]} />}
+              textColor={accentForeground}
+              icon={<Ionicons name="arrow-forward" size={18} color={accentForeground} />}
               style={styles.primaryAction}
             />
             <Pressable
@@ -303,7 +294,6 @@ export default function OnboardingScreen() {
                   label={ONBOARDING_INTEREST_LABELS[option.id]}
                   selected={interests.includes(option.id)}
                   accent={accent}
-                  scheme={scheme}
                   theme={theme}
                   compact
                   onPress={() => handleInterestToggle(option.id)}
@@ -327,8 +317,8 @@ export default function OnboardingScreen() {
               label={UI_MESSAGES.AUTH.CREATE_ACCOUNT}
               onPress={() => void goToAuth('register')}
               backgroundColor={accent}
-              textColor={THEME.colors.primaryForeground[scheme]}
-              icon={<Ionicons name="arrow-forward" size={18} color={THEME.colors.primaryForeground[scheme]} />}
+              textColor={accentForeground}
+              icon={<Ionicons name="arrow-forward" size={18} color={accentForeground} />}
               style={styles.primaryAction}
             />
             <Pressable
@@ -355,7 +345,6 @@ function SelectionCard({
   description,
   selected,
   accent,
-  scheme,
   theme,
   compact = false,
   onPress,
@@ -366,7 +355,6 @@ function SelectionCard({
   description?: string;
   selected: boolean;
   accent: string;
-  scheme: 'light' | 'dark';
   theme: ReturnType<typeof useTheme>;
   compact?: boolean;
   onPress: () => void;
@@ -405,7 +393,7 @@ function SelectionCard({
               type="smallBold"
               numberOfLines={2}
               style={{
-                color: selected ? THEME.colors.primaryForeground[scheme] : '#FFFFFF',
+                color: selected ? BRAND_COLORS.charcoal : '#FFFFFF',
                 textAlign: 'center',
               }}
             >
@@ -415,7 +403,7 @@ function SelectionCard({
         ) : null}
         {selected && !compact ? (
           <View style={[styles.check, { backgroundColor: accent }]}>
-            <Ionicons name="checkmark" size={15} color={THEME.colors.primaryForeground[scheme]} />
+            <Ionicons name="checkmark" size={15} color={BRAND_COLORS.charcoal} />
           </View>
         ) : null}
       </View>
@@ -425,7 +413,7 @@ function SelectionCard({
             type="smallBold"
             numberOfLines={1}
             style={{
-              color: selected ? THEME.colors.primaryForeground[scheme] : theme.text,
+              color: selected ? BRAND_COLORS.charcoal : theme.text,
               fontSize: 16,
               lineHeight: 21,
             }}
@@ -437,7 +425,7 @@ function SelectionCard({
               type="small"
               numberOfLines={2}
               style={{
-                color: selected ? THEME.colors.primaryForeground[scheme] : theme.textSecondary,
+                color: selected ? BRAND_COLORS.charcoal : theme.textSecondary,
               }}
             >
               {description}

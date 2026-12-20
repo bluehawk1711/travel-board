@@ -257,6 +257,22 @@ export function ExperienceCard({
           </View>
         ) : null}
 
+        {post.highlights?.length ? (
+          <View style={styles.highlights}>
+            {post.highlights.map((label) => (
+              <View
+                key={label}
+                style={[styles.highlight, { backgroundColor: theme.backgroundElement }]}
+              >
+                <Ionicons name="sparkles-outline" size={12} color={theme.textSecondary} />
+                <ThemedText type="small" themeColor="textSecondary" style={styles.highlightText}>
+                  {label}
+                </ThemedText>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         {placeLabel}
 
         {compact && post.media.length > 1 ? (
@@ -450,6 +466,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: -0.2,
   },
+  highlights: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.one + 2,
+  },
+  highlight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.two + 2,
+    paddingVertical: 5,
+  },
+  highlightText: { fontSize: 11, lineHeight: 15, fontWeight: '600' },
   placeLabel: {
     flexDirection: 'row',
     alignItems: 'center',

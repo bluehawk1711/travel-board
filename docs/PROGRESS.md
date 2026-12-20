@@ -506,3 +506,42 @@
 - Replaced the mobile browser OAuth prompt with native Android Credential Manager and iOS Google Sign-In through Expo's `react-native-nitro-google-signin` integration. The app exchanges the returned Google ID token through the existing API endpoint; web keeps its browser OAuth flow.
 - Added the Expo config plugin and build-time iOS URL scheme derivation. Updated Android and iOS GitHub workflows to provide the iOS client ID during prebuild and removed the unused Android client ID environment variable.
 - Native sign-in needs a new Android/iOS build because the integration adds native code. No local app build or device test was run; owner verification with the configured Google clients and signing SHA-1s remains required.
+
+## 2026-12-20 - Mobile Appearance and Manage profile redesign
+
+- Redesigned the mobile Appearance panel (warm page, white cards, theme previews, currency list, haptic/reduce-motion switches) and added a persisted reduce-motion preference combined with the OS setting through a shared hook. Added a lighter accent token (`#F07859` light, `#F58E72` dark) for selected states and switches.
+- Redesigned the mobile Manage profile editor to match the mockup: fort banner fallback (`board-cover.webp`) when no banner is set, avatar and banner pickers, display name, live username availability, home base, bio counter, interest chips, private-profile switch and sticky Discard/Save changes footer. Public profile masthead uses the same non-black banner fallback.
+- Added `users.home_base` (migration `0037_public_sister_grimm.sql`, applied to the configured database), profile updates for `homeBase`/`onboardingInterests`, `GET /users/username-available`, and `AuthUser` exposure of the new fields.
+- Checks passed: backend lint, build and tests (30 unit suites, 168 tests; 7 e2e suites, 44 tests); mobile TypeScript and targeted lint. Device UI remains unverified and owner-tested.
+
+## 2026-12-20 - Mobile Password & security panel
+
+- Added the mobile Password & security screen: protected header pill, account summary with password-change time, email reset-password action, two-factor row, active device list with per-device revoke and this-device marker, sign out row, delete-account card and bottom sheet, and version line. The two-factor toggle stays off and disabled because authenticator-app sign-in is not implemented yet.
+- Extended the backend for sessions: migration `0038_brave_adam_warlock.sql` (applied to the configured database) adds `users.password_changed_at` plus `refresh_tokens.device_name`, `platform` and `last_used_at`. Access tokens carry the session id. Added `GET /auth/sessions` and `DELETE /auth/sessions/:id`; sign-in requests send device name/platform. Google-only accounts can now request a reset link to set a password.
+- Reviewed the Appearance, Manage profile and Password & security screens together: added bottom tab inset to settings scroll/footer padding, moved new placeholders/copy into `shared/index.ts`, reset stale username-check state on Discard, and made sign-out navigate even when the logout request fails.
+- Checks: backend lint, build and tests (30 unit suites, 168 tests; 7 e2e suites, 44 tests); mobile TypeScript and targeted ESLint. Device UI remains unverified and owner-tested.
+
+## 2026-12-20 - Icon-only launch splash
+
+- Replaced the horizontal logo and app name in both the native splash configuration and animated launch overlay with the existing light/dark icon-only splash assets. Both use a centered 160px square frame and contain sizing to avoid cropping.
+- Verified the resolved Expo splash configuration and image paths, linted the overlay component, and checked the diff for whitespace errors. No local app build or device test was run. The native splash requires a new app build; device appearance remains pending owner verification.
+
+## 2026-12-20 - Metro dependency cache recovery
+
+- Investigated the Android `zustand` resolution failure from `onboarding-store.ts`. Zustand 5.0.15 remains a direct dependency in both the manifest and lockfile; its installed pnpm link and exported `create` function resolve correctly from the importing file.
+- Verified that Metro's Android resolver resolves this exact import using a freshly indexed dependency map, without bundling the app. Added `pnpm start:clear` in `mobile/` to restart Expo with its cache reset after dependency changes. Stop the existing Metro process before running it; the live process retains its own dependency map.
+- No package replacement, local app build, or device test was performed. See [Expo's Windows cache recovery guidance](https://docs.expo.dev/troubleshooting/clear-cache-windows/) (checked 2026-12-20).
+
+## 2026-12-20 - One-step scoutboard creation and onboarding selection accent
+
+- Changed selected onboarding plan and interest cards to use Outscout terracotta (`#ED5E39`) with charcoal foreground for readable contrast.
+- Simplified mobile board creation to one screen: choose an experience, then enter a title under “Give your scoutboard a name”. Removed the activity-preference section and hid the format, location, details and checklist steps for this flow. New boards still create as private standard itinerary boards and open directly in the editor; experience type and title drafts are retained per account.
+- Confirmed Zustand 5.0.15 is already a direct dependency in `mobile/package.json` and `mobile/pnpm-lock.yaml`. Added the Android/iOS native dependency preflight checks for the direct declaration, installed package resolution and both Zustand-backed stores, so CI catches missing installation before Gradle/Xcode bundling.
+- No native build or device test was run. Static mobile checks are recorded after this change; runtime UI acceptance remains owner-verified.
+
+## 2026-12-20 - TomTom fallback, profile redesign and Share experience
+
+- Enabled the local Places API TomTom Suggest/Discover configuration and verified the provider route returns TomTom results. Added web provider fallback and the provider detail page, plus deployment setup notes for Render.
+- Redesigned the mobile personal, public and private profiles with a shared summary block, handles, home base, interests, board filters, stacked board cards and inline follow requests. Added a separate `/connections/[id]` screen for followers, following and requests.
+- Redesigned Share experience with place chips, a field-note composer, persisted quick highlights (migration `0039_mysterious_the_hood.sql`), photo grid, audience cards, an optional board link, Save draft and Share tip. Raised the Manage profile sticky footer above the floating tab bar.
+- Checks: backend lint, build and tests; mobile TypeScript; web TypeScript and production build. Device UI remains unverified and owner-tested.

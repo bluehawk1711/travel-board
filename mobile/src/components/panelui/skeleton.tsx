@@ -1,9 +1,10 @@
 import { createContext, memo, useContext, useEffect } from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
 import Animated, {
-  cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming,
+  cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 

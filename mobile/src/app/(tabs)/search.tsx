@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DiscoveryBanner } from '@travel-board/shared';
 import type { PlaceResult } from '@/lib/types';
@@ -17,6 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { PillButton } from '@/components/ui/pill-button';
 import { BottomTabInset, Spacing } from '@/constants/theme';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { api, asPlaceResult } from '@/lib/api';
 

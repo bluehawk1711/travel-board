@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Param,
+  ParseUUIDPipe,
   Post,
   Req,
   Res,
@@ -123,6 +126,21 @@ export class AuthController {
     return { user };
   }
 
+  /** Active sessions for the devices list in Password & security. */
+  @Get('sessions')
+  sessions(@CurrentUser() user: AuthUser) {
+    return this.authService.listSessions(user.id, user.sessionId);
+  }
+
+  /** Sign out one other device by revoking its refresh session. */
+  @Delete('sessions/:id')
+  revokeSession(
+    @CurrentUser() user: AuthUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.authService.revokeSession(user.id, id);
+  }
+
   // ── Google OAuth ──────────────────────────────────────────
   @Public()
   @Get('google')
@@ -134,7 +152,10 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('google/mobile')
   async googleMobile(@Body() dto: GoogleMobileDto): Promise<TokensResponse> {
-    return this.authService.googleMobileSignIn(dto.idToken, dto);
+    return this.authService.googleMobileSignIn(dto.idToken, dto, {
+      deviceName: dto.deviceName,
+      platform: dto.platform,
+    });
   }
 
   @Public()
@@ -148,7 +169,10 @@ export class AuthController {
     if (!user) {
       throw new UnauthorizedException(MESSAGES.AUTH.USER_NOT_FOUND);
     }
-    const tokens = await this.authService.issueTokens(user.id);
+    const tokens = await this.authService.issueTokens(user.id, undefined, {
+      deviceName: 'Web browser',
+      platform: 'web',
+    });
     const frontendUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
 
     // Both tokens travel in httpOnly cookies. Nothing is put in the URL:

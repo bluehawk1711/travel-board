@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PG_CONNECTION } from '../db/dbProvider';
 import * as schema from '../db/schema';
@@ -29,6 +29,13 @@ export interface FollowUser {
   id: string;
   name: string;
   avatarUrl: string | null;
+  username: string | null;
+  bio: string | null;
+  homeBase: string | null;
+  /** Viewer-relative follow state, filled for follower/following lists. */
+  isFollowing?: boolean;
+  followRequestPending?: boolean;
+  publicBoardCount?: number;
 }
 
 export interface FollowListResult<T> {
@@ -254,11 +261,12 @@ export class FollowsService {
   ): Promise<FollowListResult<FollowUser>> {
     await this.requireUser(userId);
     await this.requireProfileContentAccess(userId, viewerId);
-    return this.listFollowUsers(
+    const result = await this.listFollowUsers(
       { targetType: 'USER', targetId: userId },
       limit,
       offset,
     );
+    return { ...result, items: await this.enrichUsers(result.items, viewerId) };
   }
 
   async userFollowing(
@@ -282,7 +290,13 @@ export class FollowsService {
       .orderBy(desc(follows.createdAt))
       .limit(Math.min(Math.max(limit, 1), 100))
       .offset(Math.max(offset, 0));
-    return { items: rows.map((r) => this.toFollowUser(r.user)), total };
+    return {
+      items: await this.enrichUsers(
+        rows.map((r) => this.toFollowUser(r.user)),
+        viewerId,
+      ),
+      total,
+    };
   }
 
   async pendingRequests(
@@ -640,7 +654,70 @@ export class FollowsService {
     }
   }
 
+  private async enrichUsers(
+    items: FollowUser[],
+    viewerId?: string,
+  ): Promise<FollowUser[]> {
+    if (items.length === 0) return items;
+    const ids = items.map((item) => item.id);
+    const [followingRows, requestRows, boardRows] = await Promise.all([
+      viewerId
+        ? this.db
+            .select({ targetId: follows.targetId })
+            .from(follows)
+            .where(
+              and(
+                eq(follows.followerId, viewerId),
+                eq(follows.targetType, 'USER'),
+                inArray(follows.targetId, ids),
+              ),
+            )
+        : Promise.resolve([] as { targetId: string }[]),
+      viewerId
+        ? this.db
+            .select({ targetId: followRequests.targetId })
+            .from(followRequests)
+            .where(
+              and(
+                eq(followRequests.requesterId, viewerId),
+                eq(followRequests.status, 'PENDING'),
+                inArray(followRequests.targetId, ids),
+              ),
+            )
+        : Promise.resolve([] as { targetId: string }[]),
+      this.db
+        .select({ ownerId: boards.ownerId, total: sql<number>`count(*)` })
+        .from(boards)
+        .where(
+          and(
+            inArray(boards.ownerId, ids),
+            eq(boards.visibility, 'PUBLIC'),
+            isNull(boards.archivedAt),
+          ),
+        )
+        .groupBy(boards.ownerId),
+    ]);
+    const following = new Set(followingRows.map((row) => row.targetId));
+    const requested = new Set(requestRows.map((row) => row.targetId));
+    const boardCounts = new Map(
+      boardRows.map((row) => [row.ownerId, Number(row.total)]),
+    );
+    return items.map((item) => ({
+      ...item,
+      isFollowing: following.has(item.id),
+      followRequestPending: requested.has(item.id),
+      publicBoardCount: boardCounts.get(item.id) ?? 0,
+    }));
+  }
+
   private toFollowUser(user: typeof users.$inferSelect): FollowUser {
-    return { id: user.id, name: user.name, avatarUrl: user.avatarUrl };
+    return {
+      id: user.id,
+      name: user.name,
+      avatarUrl: user.avatarUrl,
+      username: user.username ?? null,
+      bio: user.bio ?? null,
+      homeBase: user.homeBase ?? null,
+    };
   }
 }

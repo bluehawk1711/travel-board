@@ -23,9 +23,9 @@ export function pushNotificationRoute(payload: unknown): Href {
 
   if (type === 'FOLLOW_REQUEST' && isUuid(targetId)) {
     return {
-      pathname: '/user/[id]',
+      pathname: '/connections/[id]',
       params: { id: targetId, tab: 'requests' },
-    };
+    } as Href;
   }
 
   if (

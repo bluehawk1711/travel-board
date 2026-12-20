@@ -12,7 +12,7 @@ param(
     [switch]$NoTunnel,
     [string]$PostgresBin = "C:/Program Files/PostgreSQL/18/bin",
     [ValidateRange(1, 600)]
-    [int]$DatabaseTimeout = 60
+    [int]$DatabaseTimeout = 30
 )
 
 $ErrorActionPreference = "Stop"
@@ -63,16 +63,12 @@ function Ensure-Database {
         if (!(Test-Path -LiteralPath $setup -PathType Leaf)) {
             throw "Missing scripts/setup-local-postgres.ps1"
         }
-
         if ($Check) {
-            Write-Host "[DB] Would start the managed local PostgreSQL cluster on port 55432."
+            Write-Host "[DB] Would check and start the repository-local PostgreSQL cluster on port 55432 if needed."
         } else {
-            Write-Host "[DB] Starting PostgreSQL if needed..." -ForegroundColor Cyan
-            $global:LASTEXITCODE = 0
-            & $setup -StartOnly -PostgresBin $PostgresBin
-            if ($LASTEXITCODE -ne 0) {
-                throw "Local PostgreSQL startup failed. Check the database setup script."
-            }
+            # The helper checks its own data directory and has a bounded
+            # readiness wait. Unrelated Windows services are not considered.
+            & $setup -StartOnly -PostgresBin $PostgresBin -Port 55432 -StartupTimeout $DatabaseTimeout
         }
     } else {
         Write-Host "[DB] Using the PostgreSQL instance configured in DATABASE_URL."
@@ -83,21 +79,11 @@ function Ensure-Database {
         return
     }
 
-    # This is the only readiness wait in normal startup.
-    $deadline = (Get-Date).AddSeconds($DatabaseTimeout)
-    do {
-        & node $helper
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "[DB] PostgreSQL is ready." -ForegroundColor Green
-            return
-        }
-
-        if ((Get-Date) -lt $deadline) {
-            Start-Sleep -Seconds 1
-        }
-    } while ((Get-Date) -lt $deadline)
-
-    throw "PostgreSQL did not become ready. Check DATABASE_URL and PostgreSQL logs. No data was reset or migrated."
+    & node $helper
+    if ($LASTEXITCODE -ne 0) {
+        throw "The API SQL connection check failed. Check DATABASE_URL and the PostgreSQL output above."
+    }
+    Write-Host "[DB] PostgreSQL connection verified." -ForegroundColor Green
 }
 
 function Start-Window([string]$name, [string]$command) {

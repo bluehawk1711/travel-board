@@ -31,6 +31,7 @@ import {
   users,
 } from '../db/schema';
 import { MESSAGES } from '../common/messages';
+import { USERNAME_PATTERN } from '../../../shared/index';
 import { CountersService } from '../counters/counters.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
@@ -48,9 +49,12 @@ export interface SearchUser {
 export interface PublicProfile {
   id: string;
   name: string;
+  username: string | null;
   avatarUrl: string | null;
   bannerUrl: string | null;
   bio: string | null;
+  homeBase: string | null;
+  onboardingInterests: string[];
   createdAt: string;
   followerCount: number | null;
   followingCount: number | null;
@@ -80,6 +84,8 @@ export interface UserBoardFeedItem {
   itemCount: number;
   likeCount: number;
   saveCount: number;
+  startDate: string | null;
+  endDate: string | null;
   createdAt: string;
 }
 
@@ -304,15 +310,16 @@ export class UsersService {
     return {
       id: user.id,
       name: user.name,
+      username: user.username,
       avatarUrl: user.avatarUrl,
       bannerUrl: canViewContent ? user.bannerUrl : null,
-      bio: canViewContent ? user.bio : null,
+      bio: user.bio,
+      homeBase: user.homeBase,
+      onboardingInterests: user.onboardingInterests ?? [],
       createdAt: user.createdAt.toISOString(),
-      followerCount: canViewContent ? Number(followerRow[0]?.total ?? 0) : null,
-      followingCount: canViewContent
-        ? Number(followingRow[0]?.total ?? 0)
-        : null,
-      publicBoardCount: canViewContent ? Number(boardRow[0]?.total ?? 0) : null,
+      followerCount: Number(followerRow[0]?.total ?? 0),
+      followingCount: Number(followingRow[0]?.total ?? 0),
+      publicBoardCount: Number(boardRow[0]?.total ?? 0),
       isPrivateProfile: user.privateProfile,
       canViewContent,
       followRequestPending: Boolean(pendingRequest),
@@ -431,14 +438,35 @@ export class UsersService {
           itemCount: itemCountByBoard.get(b.id) ?? 0,
           likeCount: countsById.get(b.id)?.likeCount ?? 0,
           saveCount: countsById.get(b.id)?.saveCount ?? 0,
+          startDate: b.startDate ?? null,
+          endDate: b.endDate ?? null,
           createdAt: b.createdAt.toISOString(),
         };
       }),
     };
   }
 
+  /** True when a username passes the format and is not used by another account. */
+  async usernameAvailable(userId: string, rawUsername: string) {
+    const username = rawUsername.trim().toLowerCase();
+    if (!USERNAME_PATTERN.test(username)) return { available: false };
+    const taken = await this.db.query.users.findFirst({
+      where: and(eq(users.username, username), ne(users.id, userId)),
+      columns: { id: true },
+    });
+    return { available: !taken };
+  }
+
   async updateProfile(userId: string, dto: UpdateProfileDto) {
-    const { name, bio, avatarUrl, bannerUrl, privateProfile } = dto;
+    const {
+      name,
+      bio,
+      homeBase,
+      onboardingInterests,
+      avatarUrl,
+      bannerUrl,
+      privateProfile,
+    } = dto;
     const username = dto.username?.toLowerCase();
     const updated = await this.db.transaction(async (tx) => {
       if (username) {
@@ -458,6 +486,13 @@ export class UsersService {
           // An empty string means "clear the bio" — store NULL, not ''.
           // `undefined` keeps Drizzle's skip-undefined behavior for partials.
           bio: bio === undefined ? undefined : bio === '' ? null : bio,
+          homeBase:
+            homeBase === undefined
+              ? undefined
+              : homeBase === null || homeBase.trim() === ''
+                ? null
+                : homeBase.trim(),
+          onboardingInterests,
           avatarUrl,
           bannerUrl,
           privateProfile,
@@ -472,6 +507,8 @@ export class UsersService {
           avatarUrl: users.avatarUrl,
           bannerUrl: users.bannerUrl,
           bio: users.bio,
+          homeBase: users.homeBase,
+          onboardingInterests: users.onboardingInterests,
           privateProfile: users.privateProfile,
         });
       if (!row) throw new NotFoundException(MESSAGES.AUTH.USER_NOT_FOUND);

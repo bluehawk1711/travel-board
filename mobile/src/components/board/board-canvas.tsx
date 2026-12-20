@@ -15,7 +15,6 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useAnimatedProps,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
@@ -25,6 +24,7 @@ import Svg, { Circle, Defs, Marker, Path, Pattern, Rect } from 'react-native-svg
 
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Shadows, Spacing } from '@/constants/theme';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { TYPE_META } from '@/lib/board-display';
 import type {

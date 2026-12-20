@@ -240,6 +240,8 @@ curl -X POST https://<places-api-host>/internal/provider-route/suggest \
 
 A successful response includes `"provider":"tomtom"` and TomTom attribution. If the service returns 503, check the key, gates, route variables and provider usage limits.
 
+After the Places API and Main API pass, verify the full web path: search on `/places` (or a board place picker), confirm TomTom results show `Place data: TomTom`, and open one result on `/places/provider` while signed in. The web app calls only the Main API, so it also needs the same `PLACES_API_INTERNAL_KEY` on both Render services and `PLACES_API_URL` on the Main API. Restart both services after changing environment values. For local setup, follow the **TomTom Places setup** section in [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ---
 
 ## 4. Main API on Render (Node)
@@ -302,7 +304,7 @@ The production database was updated on 2026-12-16 with all 35 migrations and 40 
 | `GOOGLE_CLIENT_SECRET` | Google OAuth web client secret |
 | `GOOGLE_CALLBACK_URL` | `https://<main-api-host>/auth/google/callback` |
 | `PLACES_API_URL` | `https://<places-api-host>` — no trailing slash |
-| `PLACES_API_INTERNAL_KEY` | Same strong random key as the Places API |
+| `PLACES_API_INTERNAL_KEY` | Same strong random key as the Places API (required for admin and TomTom provider proxy routes) |
 
 `FRONTEND_URL` controls both OAuth redirects and CORS. CORS allows only this exact origin. If the web app uses a different origin, set this value to that origin.
 

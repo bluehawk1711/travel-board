@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Motion } from '@/constants/motion';
 import { Shadows, Spacing } from '@/constants/theme';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFeedback } from '@/lib/haptics';
 import { ThemedText } from '@/components/themed-text';
@@ -109,6 +110,7 @@ function TabItem({
   onCreatePress?: () => void;
 }) {
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
   const isCreate = destination.key === 'create';
   const color = isCreate
     ? focused
@@ -124,10 +126,10 @@ function TabItem({
       withTiming(focused ? 1 : 0, {
         duration: Motion.duration.tab,
         easing: Motion.easing.enter,
-        reduceMotion: ReduceMotion.System,
+        reduceMotion: reducedMotion ? ReduceMotion.Always : ReduceMotion.System,
       }),
     );
-  }, [focused, focus]);
+  }, [focused, focus, reducedMotion]);
 
   const quietStyle = useAnimatedStyle(() => {
     const quiet = isCreate ? 0 : menuProgress.get() * 0.5;
@@ -282,6 +284,7 @@ function MenuRow({
 
 export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { height } = useWindowDimensions();
@@ -298,7 +301,7 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
       withTiming(open ? 1 : 0, {
         duration: open ? OPEN_DURATION : CLOSE_DURATION,
         easing: open ? Motion.easing.enter : Motion.easing.exit,
-        reduceMotion: ReduceMotion.System,
+        reduceMotion: reducedMotion ? ReduceMotion.Always : ReduceMotion.System,
       }),
     );
   };

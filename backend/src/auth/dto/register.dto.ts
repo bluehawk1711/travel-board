@@ -19,8 +19,9 @@ import {
   type OnboardingPlan,
 } from '../../../../shared/index';
 import { MESSAGES } from '../../common/messages';
+import { SessionMetaDto } from './session-meta.dto';
 
-export class RegisterDto {
+export class RegisterDto extends SessionMetaDto {
   @IsEmail()
   @MaxLength(254)
   email!: string;

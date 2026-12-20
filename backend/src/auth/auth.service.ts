@@ -3,11 +3,12 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -17,7 +18,10 @@ import * as schema from '../db/schema';
 import { passwordResetTokens, refreshTokens, users } from '../db/schema';
 import { MESSAGES } from '../common/messages';
 import { MailService } from '../common/mail/mail.service';
-import type { OnboardingProfileInput } from '../../../shared/index';
+import type {
+  OnboardingInterest,
+  OnboardingProfileInput,
+} from '../../../shared/index';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 
@@ -33,7 +37,18 @@ export interface AuthUser {
   avatarUrl: string | null;
   bannerUrl?: string | null;
   bio: string | null;
+  homeBase: string | null;
+  onboardingInterests: OnboardingInterest[];
   privateProfile: boolean;
+  hasPassword: boolean;
+  passwordChangedAt: string | null;
+  /** Refresh-token row id of the session that issued this request. */
+  sessionId?: string | null;
+}
+
+export interface SessionMeta {
+  deviceName?: string | null;
+  platform?: string | null;
 }
 
 export interface TokensResponse {
@@ -89,13 +104,17 @@ export class AuthService {
         name: username ?? dto.name,
         username,
         passwordHash,
+        passwordChangedAt: new Date(),
         onboardingPlan: dto.onboardingPlan ?? null,
         onboardingInterests: dto.onboardingInterests ?? [],
         onboardingCompletedAt: hasOnboardingSubmission ? new Date() : null,
       })
       .returning();
 
-    const tokens = await this.issueTokens(user.id);
+    const tokens = await this.issueTokens(user.id, this.db, {
+      deviceName: dto.deviceName ?? 'Web browser',
+      platform: dto.platform ?? 'web',
+    });
     void this.mailService.sendWelcomeEmail(user.email, user.name).catch(() => {
       this.logger.warn('Could not prepare a welcome email.');
     });
@@ -113,7 +132,10 @@ export class AuthService {
     if (!valid) {
       throw new UnauthorizedException(MESSAGES.AUTH.INVALID_CREDENTIALS);
     }
-    return this.issueTokens(user.id);
+    return this.issueTokens(user.id, this.db, {
+      deviceName: dto.deviceName ?? 'Web browser',
+      platform: dto.platform ?? 'web',
+    });
   }
 
   /** Verifies + rotates a refresh token: revokes the old one, issues a new pair. */
@@ -151,7 +173,10 @@ export class AuthService {
         .update(refreshTokens)
         .set({ revokedAt: new Date() })
         .where(eq(refreshTokens.id, stored.id));
-      return this.issueTokens(stored.userId, tx);
+      return this.issueTokens(stored.userId, tx, {
+        deviceName: stored.deviceName,
+        platform: stored.platform,
+      });
     });
   }
 
@@ -209,6 +234,7 @@ export class AuthService {
   async googleMobileSignIn(
     idToken: string,
     onboarding?: OnboardingProfileInput,
+    meta?: SessionMeta,
   ): Promise<TokensResponse> {
     const clientId = this.configService.getOrThrow<string>('GOOGLE_CLIENT_ID');
     const ticket = await this.oauthClient
@@ -234,15 +260,66 @@ export class AuthService {
       },
       onboarding,
     );
-    return this.issueTokens(user.id);
+    return this.issueTokens(user.id, this.db, {
+      deviceName: meta?.deviceName ?? 'Web browser',
+      platform: meta?.platform ?? 'web',
+    });
   }
 
-  async getUserById(id: string, sessionVersion = 0): Promise<AuthUser> {
+  async getUserById(
+    id: string,
+    sessionVersion = 0,
+    sessionId?: string | null,
+  ): Promise<AuthUser> {
     const user = await this.requireActiveAccount(id, this.db);
     if ((user.sessionVersion ?? 0) !== sessionVersion) {
       throw new UnauthorizedException(MESSAGES.AUTH.INVALID_CREDENTIALS);
     }
-    return this.toAuthUser(user);
+    return { ...this.toAuthUser(user), sessionId: sessionId ?? null };
+  }
+
+  /** Active refresh sessions for the signed-in account (devices list). */
+  async listSessions(userId: string, currentSessionId?: string | null) {
+    const rows = await this.db.query.refreshTokens.findMany({
+      where: and(
+        eq(refreshTokens.userId, userId),
+        isNull(refreshTokens.revokedAt),
+        gt(refreshTokens.expiresAt, new Date()),
+      ),
+      orderBy: [desc(refreshTokens.lastUsedAt), desc(refreshTokens.createdAt)],
+    });
+    return {
+      sessions: rows.map((row) => ({
+        id: row.id,
+        deviceName: row.deviceName,
+        platform: row.platform,
+        createdAt: row.createdAt.toISOString(),
+        lastUsedAt: row.lastUsedAt.toISOString(),
+        expiresAt: row.expiresAt.toISOString(),
+        current: row.id === currentSessionId,
+      })),
+    };
+  }
+
+  /** Revoke one refresh session that belongs to the signed-in account. */
+  async revokeSession(userId: string, sessionId: string) {
+    const session = await this.db.query.refreshTokens.findFirst({
+      where: and(
+        eq(refreshTokens.id, sessionId),
+        eq(refreshTokens.userId, userId),
+      ),
+      columns: { id: true, revokedAt: true },
+    });
+    if (!session) {
+      throw new NotFoundException(MESSAGES.AUTH.SESSION_NOT_FOUND);
+    }
+    if (!session.revokedAt) {
+      await this.db
+        .update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(eq(refreshTokens.id, sessionId));
+    }
+    return { revoked: true };
   }
 
   private async requireActiveAccount(
@@ -263,13 +340,9 @@ export class AuthService {
   async issueTokens(
     userId: string,
     db: Pick<NodePgDatabase<typeof schema>, 'insert' | 'query'> = this.db,
+    meta?: SessionMeta,
   ): Promise<TokensResponse> {
     const account = await this.requireActiveAccount(userId, db);
-    const user = this.toAuthUser(account);
-    const accessToken = await this.jwtService.signAsync({
-      sub: userId,
-      ver: account.sessionVersion ?? 0,
-    });
     const refreshToken = await this.jwtService.signAsync(
       { sub: userId, ver: account.sessionVersion ?? 0 },
       {
@@ -279,11 +352,28 @@ export class AuthService {
       },
     );
 
-    await db.insert(refreshTokens).values({
-      userId,
-      tokenHash: this.hashToken(refreshToken),
-      expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+    const now = new Date();
+    const [session] = await db
+      .insert(refreshTokens)
+      .values({
+        userId,
+        tokenHash: this.hashToken(refreshToken),
+        deviceName: meta?.deviceName ?? null,
+        platform: meta?.platform ?? null,
+        lastUsedAt: now,
+        expiresAt: new Date(now.getTime() + REFRESH_TTL_MS),
+      })
+      .returning({ id: refreshTokens.id });
+
+    const accessToken = await this.jwtService.signAsync({
+      sub: userId,
+      ver: account.sessionVersion ?? 0,
+      sid: session.id,
     });
+    const user: AuthUser = {
+      ...this.toAuthUser(account),
+      sessionId: session.id,
+    };
 
     return { accessToken, refreshToken, user };
   }
@@ -294,8 +384,9 @@ export class AuthService {
     const user = await this.db.query.users.findFirst({
       where: eq(users.email, email.toLowerCase()),
     });
-    // Always return success to prevent email enumeration.
-    if (!user || !user.passwordHash) {
+    // Always return success to prevent email enumeration. Google-only accounts
+    // also receive a link so they can set a password for email sign-in.
+    if (!user) {
       return { success: true };
     }
 
@@ -376,6 +467,7 @@ export class AuthService {
         .update(users)
         .set({
           passwordHash,
+          passwordChangedAt: now,
           updatedAt: now,
           sessionVersion: sql`${users.sessionVersion} + 1`,
         })
@@ -389,7 +481,10 @@ export class AuthService {
             isNull(refreshTokens.revokedAt),
           ),
         );
-      return this.issueTokens(account.id, tx);
+      return this.issueTokens(account.id, tx, {
+        deviceName: 'Web browser',
+        platform: 'web',
+      });
     });
   }
 
@@ -427,7 +522,11 @@ export class AuthService {
     avatarUrl: string | null;
     bannerUrl?: string | null;
     bio: string | null;
+    homeBase?: string | null;
+    onboardingInterests?: string[] | null;
     privateProfile: boolean;
+    passwordHash?: string | null;
+    passwordChangedAt?: Date | null;
   }): AuthUser {
     return {
       id: user.id,
@@ -437,7 +536,14 @@ export class AuthService {
       avatarUrl: user.avatarUrl,
       bannerUrl: user.bannerUrl ?? null,
       bio: user.bio,
+      homeBase: user.homeBase ?? null,
+      onboardingInterests: (user.onboardingInterests ??
+        []) as OnboardingInterest[],
       privateProfile: user.privateProfile,
+      hasPassword: Boolean(user.passwordHash),
+      passwordChangedAt: user.passwordChangedAt
+        ? user.passwordChangedAt.toISOString()
+        : null,
     };
   }
 }

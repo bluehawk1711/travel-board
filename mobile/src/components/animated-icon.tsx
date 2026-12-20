@@ -10,8 +10,8 @@ import { APP } from '@travel-board/shared';
 const DURATION = 600;
 
 /**
- * Native splash hand-off: shows the brand logo on the warm parchment canvas
- * (matching the expo-splash-screen plugin config in app.json) while the JS
+ * Native splash hand-off: shows the icon-only brand mark on the themed canvas
+ * (matching the assets and size in the splash plugin config) while the JS
  * runtime boots, then dissolves into the app.
  */
 export function AnimatedSplashOverlay({ ready }: { ready: boolean }) {
@@ -49,13 +49,13 @@ export function AnimatedSplashOverlay({ ready }: { ready: boolean }) {
 
   const image = (
     <Image
-      style={styles.wordmark}
+      style={styles.icon}
       contentFit="contain"
       accessibilityLabel={APP.name}
       source={
         scheme === 'dark'
-          ? require('@/assets/brand/logo-horizontal-light.png')
-          : require('@/assets/brand/logo-horizontal-dark.png')
+          ? require('@/assets/brand/splash-icon-dark.png')
+          : require('@/assets/brand/splash-icon.png')
       }
     />
   );
@@ -82,7 +82,7 @@ export function AnimatedSplashOverlay({ ready }: { ready: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  wordmark: { width: 210, height: 54 },
+  icon: { width: 160, height: 160 },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

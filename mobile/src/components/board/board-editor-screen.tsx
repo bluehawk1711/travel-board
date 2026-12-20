@@ -23,7 +23,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import DraggableFlatList from 'react-native-draggable-flatlist';
-import { useReducedMotion } from 'react-native-reanimated';
 import type { Socket } from 'socket.io-client';
 import { boardPlaceMetadata, canEditBoard, isDestination, orderedTripDays, UI_MESSAGES, type VisitPlacement } from '@travel-board/shared';
 
@@ -66,6 +65,7 @@ import {
   useLiveConversations,
 } from '@/hooks/use-live-conversations';
 import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, collaborationApi } from '@/lib/api';
 import { CANVAS_WORLD, FRAME_H, FRAME_W } from '@/lib/canvas-geometry';

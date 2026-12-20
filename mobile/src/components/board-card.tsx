@@ -88,16 +88,83 @@ export function BoardCard({
   onPress,
   saved = false,
   onSave,
+  variant = 'overlay',
+  ctaLabel,
 }: {
   board: BoardCardModel;
   onPress?: () => void;
   saved?: boolean;
   onSave?: () => void;
+  /** `stacked` keeps the title and meta below the cover for profile grids. */
+  variant?: 'overlay' | 'stacked';
+  /** Optional call-to-action pill inside a stacked card (e.g. Use This Plan). */
+  ctaLabel?: string;
 }) {
   const theme = useTheme();
 
   const saves = formatCount(board.saveCount);
   const likes = formatCount(board.likeCount);
+
+  if (variant === 'stacked') {
+    return (
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={board.title}
+        style={({ pressed }) => [
+          styles.card,
+          styles.stackedCard,
+          { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
+          Shadows.card,
+          pressed && styles.pressed,
+        ]}
+      >
+        <View style={[styles.stackedCover, { backgroundColor: theme.backgroundElement }]}>
+          <Image
+            source={board.coverImageUrl ? { uri: board.coverImageUrl } : boardCoverPlaceholder}
+            placeholder={boardCoverPlaceholder}
+            placeholderContentFit="cover"
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={200}
+          />
+          {board.badge ? (
+            <Badge
+              label={board.badge}
+              uppercase={false}
+              style={[styles.stackedBadge, { backgroundColor: theme.surfaceCard }]}
+            />
+          ) : null}
+          {onSave ? (
+            <Pressable
+              onPress={(event) => {
+                event.stopPropagation?.();
+                onSave();
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={saved ? 'Remove from saved' : 'Save board'}
+              style={[styles.saveBtn, styles.stackedSave, { backgroundColor: theme.surfaceCard }]}
+            >
+              <MaterialIcons name={saved ? 'bookmark' : 'bookmark-border'} size={18} color={theme.text} />
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={styles.stackedBody}>
+          <ThemedText style={styles.stackedTitle} numberOfLines={2}>{board.title}</ThemedText>
+          {board.meta ? (
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>{board.meta}</ThemedText>
+          ) : null}
+          {ctaLabel ? (
+            <View style={[styles.stackedCta, { backgroundColor: theme.primary }]}>
+              <ThemedText type="smallBold" style={{ color: theme.onPrimary }} numberOfLines={1}>{ctaLabel}</ThemedText>
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable
@@ -300,5 +367,44 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.half,
+  },
+  stackedCard: { flex: 1 },
+  stackedCover: {
+    width: '100%',
+    aspectRatio: 1.2,
+    overflow: 'hidden',
+  },
+  stackedBadge: {
+    position: 'absolute',
+    top: Spacing.two,
+    left: Spacing.two,
+    paddingHorizontal: Spacing.two + 2,
+    paddingVertical: Spacing.one - 1,
+    borderRadius: Radius.full,
+  },
+  stackedSave: {
+    position: 'absolute',
+    top: Spacing.two,
+    right: Spacing.two,
+  },
+  stackedBody: {
+    paddingHorizontal: Spacing.two + 4,
+    paddingVertical: Spacing.two + 2,
+    gap: Spacing.one,
+  },
+  stackedTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  stackedCta: {
+    marginTop: Spacing.one,
+    minHeight: 34,
+    borderRadius: Radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.three,
+    alignSelf: 'flex-start',
   },
 });

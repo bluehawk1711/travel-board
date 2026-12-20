@@ -8,6 +8,8 @@ import { Ionicons } from '@/components/ui/brand-icons';
 import { IconButton } from '@/components/ui/icon-button';
 import { useTheme } from '@/hooks/use-theme';
 
+const FALLBACK_BANNER = require('@/assets/images/board-cover.webp');
+
 export function ProfileMasthead({
   name, avatar, cover, bio, actions, onCover, onAvatar, uploading,
 }: {
@@ -25,7 +27,7 @@ export function ProfileMasthead({
   return (
     <PageHeader variant="page" align="start" style={styles.masthead}>
       <PageHeader.Cover
-        source={cover ? { uri: cover } : undefined}
+        source={cover ? { uri: cover } : FALLBACK_BANNER}
         colors={[theme.primaryContainer, theme.backgroundElement]}
         height={158}
         style={styles.cover}

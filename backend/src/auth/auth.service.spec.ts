@@ -124,7 +124,7 @@ describe('AuthService', () => {
         .mockImplementation((row: Record<string, unknown>) =>
           'email' in row
             ? { returning: jest.fn().mockResolvedValue([insertedUser]) }
-            : Promise.resolve(undefined),
+            : { returning: jest.fn().mockResolvedValue([{ id: 'session-1' }]) },
         );
       mockDb.insert.mockReturnValue({ values });
       mockJwtService.signAsync.mockResolvedValue('mock-token');

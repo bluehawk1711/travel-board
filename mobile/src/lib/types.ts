@@ -1,4 +1,4 @@
-import type { BoardMemberPermissions, ExperienceType } from '@travel-board/shared';
+import type { BoardMemberPermissions, ExperienceType, OnboardingInterest } from '@travel-board/shared';
 
 /** Admin-curated board/trip theme (`GET /board-categories`). */
 export interface BoardCategory {
@@ -79,7 +79,22 @@ export interface AuthUser {
   avatarUrl: string | null;
   bannerUrl?: string | null;
   bio: string | null;
+  homeBase?: string | null;
+  onboardingInterests?: OnboardingInterest[];
   privateProfile: boolean;
+  hasPassword?: boolean;
+  passwordChangedAt?: string | null;
+  sessionId?: string | null;
+}
+
+export interface AuthSession {
+  id: string;
+  deviceName: string | null;
+  platform: string | null;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  current: boolean;
 }
 
 export interface TokensResponse {
@@ -97,9 +112,12 @@ export interface SearchUser {
 export interface PublicProfile {
   id: string;
   name: string;
+  username: string | null;
   avatarUrl: string | null;
   bannerUrl: string | null;
   bio: string | null;
+  homeBase: string | null;
+  onboardingInterests: string[];
   createdAt: string;
   followerCount: number | null;
   followingCount: number | null;
@@ -122,6 +140,8 @@ export interface UserBoardFeedItem {
   itemCount: number;
   likeCount: number;
   saveCount: number;
+  startDate: string | null;
+  endDate: string | null;
   createdAt: string;
 }
 
@@ -135,7 +155,16 @@ export interface FollowListResult<T> {
   total: number;
 }
 
-export interface FollowRequestUser extends SearchUser {
+export interface FollowUser extends SearchUser {
+  username?: string | null;
+  bio?: string | null;
+  homeBase?: string | null;
+  isFollowing?: boolean;
+  followRequestPending?: boolean;
+  publicBoardCount?: number;
+}
+
+export interface FollowRequestUser extends FollowUser {
   requestedAt: string;
 }
 

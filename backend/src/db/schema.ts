@@ -133,12 +133,17 @@ export const users = pgTable(
     email: text('email').notNull().unique(),
     /** Null for OAuth-only accounts (e.g. Google login). */
     passwordHash: text('password_hash'),
+    /** Last time the password was created or reset via email. */
+    passwordChangedAt: timestamp('password_changed_at', {
+      withTimezone: true,
+    }),
     /** Unique lowercase handle. Null until the post-registration setup finishes. */
     username: text('username').unique(),
     name: text('name').notNull(),
     avatarUrl: text('avatar_url'),
     bannerUrl: text('banner_url'),
     bio: text('bio'),
+    homeBase: text('home_base'),
     privateProfile: boolean('private_profile').notNull().default(true),
     onboardingPlan: text('onboarding_plan'),
     onboardingInterests: text('onboarding_interests')
@@ -875,6 +880,14 @@ export const refreshTokens = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     /** SHA-256 hash of the raw refresh JWT — never store the token itself. */
     tokenHash: text('token_hash').notNull(),
+    /** Human label shown in the active devices list (e.g. "Pixel 9 Pro"). */
+    deviceName: text('device_name'),
+    /** Client platform: ios, android or web. */
+    platform: text('platform'),
+    /** Updated whenever this session rotates its refresh token. */
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -1799,6 +1812,10 @@ export const experiences = pgTable(
     placeSource: text('place_source').notNull().default('catalog'),
     place: jsonb('place').$type<ExperiencePlaceSnapshot>().notNull(),
     caption: text('caption').notNull().default(''),
+    highlights: text('highlights')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     audience: experienceAudienceEnum('audience').notNull().default('PUBLIC'),
     status: experienceStatusEnum('status').notNull().default('PUBLISHED'),
     idempotencyKey: text('idempotency_key').notNull(),

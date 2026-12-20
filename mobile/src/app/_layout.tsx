@@ -25,6 +25,7 @@ import { usePushRegistration } from '@/hooks/use-push-registration';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { useAuthStore } from '@/lib/auth-store';
 import { installLogger } from '@/lib/logger';
+import { useMotionPreferenceStore } from '@/lib/motion-preference';
 import { useOnboardingStore } from '@/lib/onboarding-store';
 import { useThemeStore } from '@/lib/theme-store';
 import { useTipsStore } from '@/lib/tips-store';
@@ -57,14 +58,16 @@ export default function RootLayout() {
   const hydrate = useAuthStore((state) => state.hydrate);
   const hydrateOnboarding = useOnboardingStore((state) => state.hydrate);
   const hydrateTheme = useThemeStore((state) => state.hydrate);
+  const hydrateMotion = useMotionPreferenceStore((state) => state.hydrate);
   const hydrateTips = useTipsStore((state) => state.hydrate);
 
   useEffect(() => {
     void hydrate();
     void hydrateOnboarding();
     void hydrateTheme();
+    void hydrateMotion();
     void hydrateTips();
-  }, [hydrate, hydrateOnboarding, hydrateTheme, hydrateTips]);
+  }, [hydrate, hydrateOnboarding, hydrateTheme, hydrateMotion, hydrateTips]);
 
   useEffect(() => {
     Uniwind.setTheme(themeMode === 'SYSTEM' ? 'system' : colorScheme);

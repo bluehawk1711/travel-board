@@ -77,13 +77,13 @@ import Animated, {
   useAnimatedStyle,
   useDerivedValue,
   useFrameCallback,
-  useReducedMotion,
   useScrollViewOffset,
   useSharedValue,
   withSpring,
   type AnimatedRef,
   type SharedValue,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useCSSVariable } from 'uniwind';
 import { GripVerticalIcon, IconColorProvider } from '@/components/panelui/icons';
 import { cn } from '@/lib/panelui/cn';

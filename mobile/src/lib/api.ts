@@ -10,6 +10,7 @@ import type {
   ItemWritePayload,
 } from './board-types';
 import type {
+  AuthSession,
   AuthUser,
   BoardCategory,
   ChatMessage,
@@ -32,6 +33,7 @@ import type {
   FeedSort,
   FollowListResult,
   FollowRequestUser,
+  FollowUser,
   MyBoard,
   NotificationListResult,
   PlaceDetails,
@@ -47,8 +49,9 @@ import type {
   TokensResponse,
   UserBoardsResult,
 } from './types';
-import { createCollaborationClient, createTravelWorkspaceClient, UI_MESSAGES, type BoardDrive, type BoardRole, type DiscoveryBanner, type DrivePlaces, type ExperienceAudience, type ExperienceFeedPage, type ExperiencePost, type NotificationPreferences, type OnboardingProfileInput, type PlaceForecast, type PlaceReviews, type ReportReason, type TravelMode, type TripCoverCredit, type UserSettings, type VisitPlacement } from '@travel-board/shared';
+import { createCollaborationClient, createTravelWorkspaceClient, UI_MESSAGES, type BoardDrive, type BoardRole, type DiscoveryBanner, type DrivePlaces, type ExperienceAudience, type ExperienceFeedPage, type ExperiencePost, type NotificationPreferences, type OnboardingInterest, type OnboardingProfileInput, type PlaceForecast, type PlaceReviews, type ReportReason, type TravelMode, type TripCoverCredit, type UserSettings, type VisitPlacement } from '@travel-board/shared';
 import { apiUrlReady, getApiUrl } from './api-url-store';
+import { getSessionDeviceMeta } from './device-info';
 import { logger } from './logger';
 import { resolveDevelopmentPhoto } from './development-photo';
 import { isUuid } from './uuid';
@@ -363,6 +366,7 @@ function absoluteAssetUrl(url: string) {
 function normalizeExperience(post: ExperiencePost): ExperiencePost {
   return {
     ...post,
+    highlights: post.highlights ?? [],
     media: post.media.map((item) => ({ ...item, url: absoluteAssetUrl(item.url) })),
   };
 }
@@ -436,19 +440,36 @@ export const api = {
   ): Promise<TokensResponse> {
     return apiFetch<TokensResponse>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name: username, username, email, password, ...onboarding }),
+      body: JSON.stringify({
+        name: username,
+        username,
+        email,
+        password,
+        ...onboarding,
+        ...getSessionDeviceMeta(),
+      }),
     });
   },
 
   login(email: string, password: string): Promise<TokensResponse> {
     return apiFetch<TokensResponse>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, ...getSessionDeviceMeta() }),
     });
   },
 
   me(): Promise<{ user: AuthUser }> {
     return apiFetch<{ user: AuthUser }>('/auth/me');
+  },
+
+  getSessions(): Promise<{ sessions: AuthSession[] }> {
+    return apiFetch<{ sessions: AuthSession[] }>('/auth/sessions');
+  },
+
+  revokeSession(id: string): Promise<{ revoked: boolean }> {
+    return apiFetch<{ revoked: boolean }>(`/auth/sessions/${id}`, {
+      method: 'DELETE',
+    });
   },
 
   deleteMyAccount(email: string, password?: string): Promise<{ deleted: boolean }> {
@@ -481,7 +502,7 @@ export const api = {
   ): Promise<TokensResponse> {
     return apiFetch<TokensResponse>('/auth/google/mobile', {
       method: 'POST',
-      body: JSON.stringify({ idToken, ...onboarding }),
+      body: JSON.stringify({ idToken, ...onboarding, ...getSessionDeviceMeta() }),
     });
   },
 
@@ -716,6 +737,8 @@ export const api = {
 
   createBoard(payload: {
     title: string;
+    experienceType?: 'TRIP' | 'HANGOUT' | 'DATE' | 'HIKING' | 'NIGHT_OUT' | 'CUSTOM';
+    activityPreferences?: string[];
     dayCount?: number;
     currency?: string;
     reminderDays?: number | null;
@@ -1242,6 +1265,8 @@ export const api = {
     name?: string;
     username?: string;
     bio?: string;
+    homeBase?: string | null;
+    onboardingInterests?: OnboardingInterest[];
     avatarUrl?: string;
     bannerUrl?: string;
     privateProfile?: boolean;
@@ -1250,6 +1275,10 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+  },
+
+  checkUsernameAvailable(username: string): Promise<{ available: boolean }> {
+    return apiFetch(`/users/username-available?username=${encodeURIComponent(username)}`);
   },
 
   toggleFollowUser(
@@ -1263,13 +1292,13 @@ export const api = {
 
   getUserFollowers(
     userId: string,
-  ): Promise<FollowListResult<SearchUser>> {
+  ): Promise<FollowListResult<FollowUser>> {
     return apiFetch(`/users/${userId}/followers`);
   },
 
   getUserFollowing(
     userId: string,
-  ): Promise<FollowListResult<SearchUser>> {
+  ): Promise<FollowListResult<FollowUser>> {
     return apiFetch(`/users/${userId}/following`);
   },
 
@@ -1459,6 +1488,7 @@ export const api = {
   async createExperience(payload: {
     placeId: string;
     caption: string;
+    highlights?: string[];
     audience: ExperienceAudience;
     mediaIds: string[];
     idempotencyKey: string;
@@ -1473,7 +1503,7 @@ export const api = {
 
   async updateExperience(
     id: string,
-    patch: { caption?: string; audience?: ExperienceAudience },
+    patch: { caption?: string; highlights?: string[]; audience?: ExperienceAudience },
   ): Promise<ExperiencePost> {
     return normalizeExperience(
       await apiFetch<ExperiencePost>(`/experiences/${id}`, {
