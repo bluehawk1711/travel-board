@@ -48,6 +48,7 @@ export const MESSAGES = {
     PASSWORD_RESET_EMAIL_SENT:
       'If an account exists with this email, a password reset link has been sent',
     PASSWORD_RESET_SUCCESS: 'Password has been reset successfully',
+    SESSION_NOT_FOUND: 'Session not found',
   },
   BOARDS: {
     FREEFORM_COMING_SOON:

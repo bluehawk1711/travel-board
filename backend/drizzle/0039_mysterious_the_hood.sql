@@ -1,0 +1,1 @@
+ALTER TABLE "experiences" ADD COLUMN "highlights" text[] DEFAULT '{}'::text[] NOT NULL;

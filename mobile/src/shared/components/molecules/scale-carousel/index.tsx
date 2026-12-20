@@ -6,8 +6,8 @@ import Animated, {
   useAnimatedStyle,
   interpolate,
   Extrapolation,
-  useReducedMotion,
 } from "react-native-reanimated";
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import type {
   ScaleCarouselItem,
   ScaleCarouselItemProps,

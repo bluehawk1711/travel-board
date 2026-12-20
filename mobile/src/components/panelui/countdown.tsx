@@ -26,11 +26,11 @@ import { forwardRef, useEffect, useRef, useState } from 'react';
 import { View, type ViewProps } from 'react-native';
 import Animated, {
   Easing,
-  useReducedMotion,
   withTiming,
   type EntryAnimationsValues,
   type ExitAnimationsValues,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { tv, type VariantProps } from 'tailwind-variants';
 import { Text } from '@/components/panelui/text';
 import { cn } from '@/lib/panelui/cn';

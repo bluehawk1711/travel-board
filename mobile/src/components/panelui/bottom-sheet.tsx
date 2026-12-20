@@ -35,12 +35,12 @@ import Animated, {
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useComposedEventHandler,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tv } from 'tailwind-variants';
 import { NativeHost, getComposeModifiers, getNativeUI, getSwiftUIModifiers } from '@/lib/panelui/native';

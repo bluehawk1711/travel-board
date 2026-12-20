@@ -23,6 +23,8 @@ type ScreenHeaderProps = {
   onBack?: () => void;
   /** Right-hand controls (icon buttons, pills…). */
   actions?: ReactNode;
+  /** Title alignment for the bar variant (defaults to centered). */
+  align?: 'center' | 'left';
   /** Hairline under the bar (bar variant only). */
   divider?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -40,6 +42,7 @@ export function ScreenHeader({
   showBack,
   onBack,
   actions,
+  align = 'center',
   divider = false,
   style,
 }: ScreenHeaderProps) {
@@ -91,8 +94,8 @@ export function ScreenHeader({
         ) : null}
       </View>
 
-      <View style={styles.center}>
-        <ThemedText type="smallBold" numberOfLines={1} style={styles.barTitle}>
+      <View style={[styles.center, align === 'left' && styles.centerLeft]}>
+        <ThemedText type="smallBold" numberOfLines={1} style={[styles.barTitle, align === 'left' && styles.barTitleLeft]}>
           {title}
         </ThemedText>
         {subtitle ? (
@@ -121,7 +124,9 @@ const styles = StyleSheet.create({
   side: { minWidth: 44, justifyContent: 'center' },
   sideRight: { alignItems: 'flex-end' },
   center: { flex: 1, alignItems: 'center', gap: 1 },
+  centerLeft: { alignItems: 'flex-start' },
   barTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
+  barTitleLeft: { fontSize: 19, letterSpacing: -0.4 },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth },
 
   // Large display header — iOS-style oversized title with optional actions.

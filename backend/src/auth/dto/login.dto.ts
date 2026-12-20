@@ -1,6 +1,7 @@
 import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
+import { SessionMetaDto } from './session-meta.dto';
 
-export class LoginDto {
+export class LoginDto extends SessionMetaDto {
   @IsEmail()
   @MaxLength(254)
   email!: string;

@@ -1,12 +1,21 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsBoolean,
+  IsIn,
   IsOptional,
   IsString,
   IsUrl,
   Matches,
   MaxLength,
 } from 'class-validator';
-import { USERNAME_PATTERN } from '../../../../shared/index';
+import {
+  ONBOARDING_INTEREST_LABELS,
+  PROFILE_INTERESTS_MAX,
+  USERNAME_PATTERN,
+  type OnboardingInterest,
+} from '../../../../shared/index';
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -27,6 +36,18 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(300)
   bio?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  homeBase?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(PROFILE_INTERESTS_MAX)
+  @ArrayUnique()
+  @IsIn(Object.keys(ONBOARDING_INTEREST_LABELS), { each: true })
+  onboardingInterests?: OnboardingInterest[];
 
   @IsOptional()
   @IsUrl()

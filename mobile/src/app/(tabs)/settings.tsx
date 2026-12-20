@@ -13,23 +13,24 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
-import { Dissolve, Reveal } from '@/components/premium/motion';
+import { Reveal } from '@/components/premium/motion';
 import { ScreenHeader } from '@/components/premium/screen-header';
+import { AppearancePanel } from '@/components/settings/appearance-panel';
+import { ProfileEditorPanel } from '@/components/settings/profile-editor-panel';
+import { SecurityPanel } from '@/components/settings/security-panel';
 import { ThemedText } from '@/components/themed-text';
-import { AppSheet } from '@/components/ui/app-sheet';
-import { Chip, PillButton } from '@/components/ui/pill-button';
-import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { useAvatarUpload } from '@/hooks/use-avatar-upload';
+import { PillButton } from '@/components/ui/pill-button';
+import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { BUILD_DEFAULT_API_URL, normalizeApiUrl, useApiUrl, useApiUrlStore } from '@/lib/api-url-store';
 import { useAuthStore } from '@/lib/auth-store';
+import { useMotionPreferenceStore } from '@/lib/motion-preference';
 import { disconnectSocket } from '@/lib/socket';
 import { useThemeStore } from '@/lib/theme-store';
 import {
@@ -37,7 +38,7 @@ import {
   loadHapticsPreference,
   setHapticsPreference,
 } from '@/lib/haptics';
-import { UI_MESSAGES, type NotificationPreferenceKey } from '@travel-board/shared';
+import { BRAND_COLORS, UI_MESSAGES, type NotificationPreferenceKey } from '@travel-board/shared';
 import { queryKeys } from '@/lib/query-keys';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
@@ -115,6 +116,7 @@ function SettingsGroup({ label, rows }: {
 
 export default function SettingsScreen() {
   const theme = useTheme();
+  const darkScheme = useResolvedScheme() === 'dark';
   const router = useRouter();
   const queryClient = useQueryClient();
   const signOut = useAuthStore((state) => state.signOut);
@@ -124,73 +126,19 @@ export default function SettingsScreen() {
   const user = meQuery.data?.user;
 
   const [panel, setPanel] = useState<SettingsPanel | null>(null);
-  const [name, setName] = useState(user?.name ?? '');
-  const [bio, setBio] = useState(user?.bio ?? '');
-  const [privateProfile, setPrivateProfile] = useState(user?.privateProfile ?? false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { pickAvatar, pickBanner, uploading, error: avatarError } = useAvatarUpload();
-
-  const seededRef = useRef(false);
-  useEffect(() => {
-    if (user && !seededRef.current) {
-      seededRef.current = true;
-      setName(user.name);
-      setBio(user.bio ?? '');
-      setPrivateProfile(user.privateProfile ?? false);
-    }
-  }, [user]);
 
   useEffect(() => () => {
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
   }, []);
 
-  const profileMutation = useMutation({
-    mutationFn: (patch: { name: string; bio?: string; privateProfile?: boolean }) => api.updateMyProfile(patch),
-    onSuccess: async () => {
-      setSaved(true);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.me() });
-      if (user) await queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
-      savedTimerRef.current = setTimeout(() => setSaved(false), 2000);
-    },
-    onError: (err: Error) => {
-      setError(err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR);
-    },
-  });
-  const saving = profileMutation.isPending;
-
-  const handleSave = useCallback(() => {
-    if (!name.trim()) {
-      setError(UI_MESSAGES.SETTINGS.NAME_REQUIRED);
-      return;
-    }
-    setError(null);
-    profileMutation.mutate({ name: name.trim(), bio: bio.trim(), privateProfile });
-  }, [name, bio, privateProfile, profileMutation]);
-
-  const handleAvatarUpload = pickAvatar;
-
   const handleSignOut = useCallback(async () => {
-    await signOut();
-    queryClient.clear();
-    router.replace('/(auth)/sign-in');
+    try {
+      await signOut();
+    } finally {
+      queryClient.clear();
+      router.replace('/(auth)/sign-in');
+    }
   }, [queryClient, router, signOut]);
-
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteEmail, setDeleteEmail] = useState('');
-  const [deletePassword, setDeletePassword] = useState('');
-  const deleteAccount = useMutation({
-    mutationFn: () => api.deleteMyAccount(deleteEmail.trim(), deletePassword || undefined),
-    onSuccess: handleSignOut,
-  });
-  const dismissDeletion = () => {
-    if (deleteAccount.isPending) return;
-    setDeleteOpen(false);
-    setDeleteEmail('');
-    setDeletePassword('');
-    deleteAccount.reset();
-  };
-  const canDelete = Boolean(user?.email && deleteEmail.trim().toLowerCase() === user.email.toLowerCase());
 
   const inputStyle = [
     styles.input,
@@ -202,6 +150,8 @@ export default function SettingsScreen() {
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
+  const reduceMotion = useMotionPreferenceStore((state) => state.reduceMotion);
+  const setReduceMotion = useMotionPreferenceStore((state) => state.setReduceMotion);
 
   useEffect(() => {
     let mounted = true;
@@ -290,10 +240,13 @@ export default function SettingsScreen() {
     return applyUrlChange('');
   }, [applyUrlChange]);
 
-  const passwordReset = useMutation({ mutationFn: api.forgotPassword });
   const panelTitles: Record<SettingsPanel, string> = {
-    profile: 'Manage Profile', security: 'Password & Security', notifications: 'Notifications',
-    appearance: 'Appearance', connection: 'Connection & diagnostics', about: 'About Outscout',
+    profile: UI_MESSAGES.SETTINGS.PROFILE.TITLE,
+    security: UI_MESSAGES.SETTINGS.SECURITY.TITLE,
+    notifications: 'Notifications',
+    appearance: 'Appearance',
+    connection: 'Connection & diagnostics',
+    about: 'About Outscout',
   };
 
   useFocusEffect(useCallback(() => {
@@ -335,202 +288,101 @@ export default function SettingsScreen() {
     );
   }
 
+  const appearance = panel === 'appearance';
+  const isProfile = panel === 'profile';
+  const isSecurity = panel === 'security';
+  const warmSurface = appearance || isProfile || isSecurity;
+  const screenBackground = warmSurface
+    ? darkScheme
+      ? theme.background
+      : BRAND_COLORS.background
+    : theme.background;
+
   return (
-    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: theme.background }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: screenBackground }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
         {/* Sticky premium top bar */}
-        <ScreenHeader title={panelTitles[panel]} onBack={() => setPanel(null)} divider />
+        <ScreenHeader
+          title={panelTitles[panel]}
+          onBack={() => setPanel(null)}
+          divider
+          align={warmSurface ? 'left' : 'center'}
+          actions={
+            appearance ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {settingsSaving
+                  ? UI_MESSAGES.SETTINGS.APPEARANCE.SAVING
+                  : UI_MESSAGES.SETTINGS.APPEARANCE.AUTO_SAVED}
+              </ThemedText>
+            ) : isProfile && user ? (
+              <PillButton
+                compact
+                variant="secondary"
+                label={UI_MESSAGES.SETTINGS.PROFILE.PREVIEW}
+                leadingIcon={<Ionicons name="eye-outline" size={15} color={theme.text} />}
+                onPress={() => router.push(`/user/${user.id}`)}
+                backgroundColor={theme.surfaceCard}
+                textColor={theme.text}
+                style={{ borderWidth: 1, borderColor: theme.borderSubtle }}
+              />
+            ) : isSecurity && user ? (
+              <View
+                style={[
+                  styles.protectedPill,
+                  { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
+                ]}
+              >
+                <View style={[styles.protectedDot, { backgroundColor: theme.success }]} />
+                <ThemedText type="small" style={styles.protectedText}>
+                  {UI_MESSAGES.SETTINGS.SECURITY.PROTECTED}
+                </ThemedText>
+              </View>
+            ) : undefined
+          }
+        />
 
+        {isProfile || isSecurity ? (
+          user ? (
+            isProfile ? (
+              <ProfileEditorPanel user={user} />
+            ) : (
+              <SecurityPanel user={user} onSignOut={handleSignOut} />
+            )
+          ) : (
+            <View style={styles.profileLoading}>
+              <ActivityIndicator color={theme.textSecondary} />
+            </View>
+          )
+        ) : (
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {panel === 'profile' ? <Reveal>
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
-                Shadows.card,
-              ]}
-            >
-              <Dissolve style={styles.heroBand} color={theme.primary} speed={0.35} intensity={0.8}>
-                <View style={{ flex: 1 }} />
-              </Dissolve>
-
-              <View style={styles.profileRow}>
-                <Pressable onPress={handleAvatarUpload} style={styles.avatarWrap}>
-                  <View style={[styles.avatarRing, { borderColor: theme.primary, backgroundColor: theme.surfaceCard }]}>
-                    <Avatar uri={user?.avatarUrl} name={user?.name} size={64} />
-                  </View>
-                  <View style={[styles.cameraBadge, { backgroundColor: theme.primary, borderColor: theme.surfaceCard }]}>
-                    <Ionicons name="camera" size={13} color={theme.onPrimary} />
-                  </View>
-                </Pressable>
-                <View style={styles.profileText}>
-                  <ThemedText type="subtitle" style={styles.profileName} numberOfLines={1}>
-                    {user?.name ?? '…'}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                    {user?.email ?? ''}
-                  </ThemedText>
-                  <Pressable onPress={handleAvatarUpload} hitSlop={6}>
-                    <ThemedText type="smallBold" style={{ color: theme.primary, marginTop: 2 }}>
-                      Change photo
-                    </ThemedText>
-                  </Pressable>
-                </View>
-              </View>
-              <PillButton label="Change profile banner" variant="secondary" onPress={() => void pickBanner()} loading={uploading} />
-              {avatarError ? (
-                <ThemedText type="small" style={{ color: theme.danger }}>{avatarError}</ThemedText>
-              ) : null}
-
-              <View style={styles.field}>
-                <ThemedText type="smallBold" themeColor="textSecondary" style={styles.fieldLabel}>
-                  NAME
-                </ThemedText>
-                <ThemedInput
-                  style={inputStyle}
-                  placeholder="Name"
-                  placeholderTextColor={theme.textSecondary}
-                  autoCapitalize="words"
-                  value={name}
-                  onChangeText={setName}
-                />
-              </View>
-
-              <View style={[styles.privacyRow, { borderColor: theme.borderSubtle, backgroundColor: theme.backgroundElement }]}>
-                <View style={styles.privacyCopy}>
-                  <ThemedText type="smallBold">Private profile</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">Only approved followers can see your profile details, follower lists and public boards. Existing followers keep access.</ThemedText>
-                </View>
-                <Switch
-                  accessibilityLabel="Private profile"
-                  value={privateProfile}
-                  onValueChange={setPrivateProfile}
-                  trackColor={{ false: theme.borderSubtle, true: theme.primary }}
-                  thumbColor={theme.surfaceCard}
-                />
-              </View>
-              <View style={styles.field}>
-                <ThemedText type="smallBold" themeColor="textSecondary" style={styles.fieldLabel}>
-                  BIO
-                </ThemedText>
-                <ThemedInput
-                  style={[inputStyle, styles.textArea]}
-                  placeholder="Tell travelers about yourself (optional)"
-                  placeholderTextColor={theme.textSecondary}
-                  multiline
-                  numberOfLines={3}
-                  value={bio}
-                  onChangeText={setBio}
-                />
-              </View>
-
-              {error ? <ThemedText type="small" style={{ color: theme.danger }}>{error}</ThemedText> : null}
-              {saved ? (
-                <View style={styles.savedRow}>
-                  <Ionicons name="checkmark-circle" size={15} color={theme.tertiary} />
-                  <ThemedText type="small" style={{ color: theme.tertiary }}>{UI_MESSAGES.SETTINGS.SAVED}</ThemedText>
-                </View>
-              ) : null}
-
-              <Pressable
-                onPress={handleSave}
-                disabled={saving}
-                style={[
-                  styles.primaryButton,
-                  { backgroundColor: theme.primary },
-                  !saving && Shadows.fab,
-                  saving && styles.disabled,
-                ]}
-              >
-                {saving ? (
-                  <ActivityIndicator color={theme.onPrimary} />
-                ) : (
-                  <ThemedText type="smallBold" style={{ color: theme.onPrimary }}>Save changes</ThemedText>
-                )}
-              </Pressable>
-            </View>
-          </Reveal> : null}
-
-          {panel === 'appearance' ? <SectionCard icon="color-palette-outline" title="Appearance" delay={60}>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.rowLabel}>
-              Theme
-            </ThemedText>
-            <View style={styles.chipRow}>
-              {(['SYSTEM', 'LIGHT', 'DARK'] as const).map((mode) => (
-                <Chip
-                  key={mode}
-                  label={mode === 'SYSTEM' ? 'System' : mode === 'LIGHT' ? 'Light' : 'Dark'}
-                  active={themeMode === mode}
-                  disabled={settingsSaving}
-                  onPress={() => {
-                    themeAdoptedRef.current = true;
-                    void setThemeMode(mode);
-                    void saveSettings({ themeMode: mode });
-                  }}
-                />
-              ))}
-            </View>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.rowLabel}>
-              Currency
-            </ThemedText>
-            <View style={styles.chipRow}>
-              {['USD', 'EUR', 'GBP', 'JPY', 'INR'].map((code) => (
-                <Chip
-                  key={code}
-                  label={code}
-                  active={(settings?.currency ?? 'USD') === code}
-                  disabled={settingsSaving}
-                  onPress={() => void saveSettings({ currency: code })}
-                />
-              ))}
-            </View>
-            <View style={[styles.hr, { backgroundColor: theme.borderSubtle }]} />
-            <Pressable
-              accessibilityRole="switch"
-              accessibilityState={{ checked: hapticsEnabled }}
-              onPress={() => {
-                const next = !hapticsEnabled;
-                setHapticsEnabled(next);
-                void setHapticsPreference(next);
-                if (next) hapticFeedback('success');
-              }}
-              style={styles.toggleRow}
-            >
-              <View style={styles.toggleLabel}>
-                <IconTile name="phone-portrait-outline" tint={theme.textSecondary} bg={theme.backgroundElement} />
-                <View>
-                  <ThemedText type="smallBold">Haptic feedback</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11 }}>
-                    Touch feedback for key actions
-                  </ThemedText>
-                </View>
-              </View>
-              <View
-                style={[
-                  styles.toggle,
-                  { backgroundColor: hapticsEnabled ? theme.primary : theme.backgroundElement },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.toggleKnob,
-                    hapticsEnabled && styles.toggleKnobOn,
-                    { backgroundColor: hapticsEnabled ? theme.onPrimary : theme.textSecondary },
-                  ]}
-                />
-              </View>
-            </Pressable>
-            {settingsSaved ? (
-              <View style={styles.savedRow}>
-                <Ionicons name="checkmark-circle" size={15} color={theme.tertiary} />
-                <ThemedText type="small" style={{ color: theme.tertiary }}>Preferences saved</ThemedText>
-              </View>
-            ) : null}
-          </SectionCard> : null}
+          {panel === 'appearance' ? (
+            <Reveal delay={60}>
+              <AppearancePanel
+                themeMode={themeMode}
+                currency={settings?.currency ?? 'USD'}
+                hapticsEnabled={hapticsEnabled}
+                reduceMotion={reduceMotion}
+                saving={settingsSaving}
+                error={settingsError}
+                onThemeChange={(mode) => {
+                  themeAdoptedRef.current = true;
+                  void setThemeMode(mode);
+                  void saveSettings({ themeMode: mode });
+                }}
+                onCurrencyChange={(code) => void saveSettings({ currency: code })}
+                onHapticsChange={(next) => {
+                  setHapticsEnabled(next);
+                  void setHapticsPreference(next);
+                  if (next) hapticFeedback('success');
+                }}
+                onReduceMotionChange={(next) => void setReduceMotion(next)}
+              />
+            </Reveal>
+          ) : null}
 
           {panel === 'notifications' ? <SectionCard icon="notifications-outline" title="Notifications" delay={120}>
             {([
@@ -731,69 +583,9 @@ export default function SettingsScreen() {
             ))}
           </SectionCard> : null}
 
-          {panel === 'security' && user ? (
-            <SectionCard icon="shield-outline" title="Password & security" delay={225}>
-              <PillButton label="Email a password reset link" onPress={() => passwordReset.mutate(user.email)} loading={passwordReset.isPending} />
-              {passwordReset.isSuccess ? <ThemedText type="small" themeColor="textSecondary">Check your inbox for a password reset link.</ThemedText> : null}
-              {passwordReset.error ? <ThemedText type="small" accessibilityRole="alert" themeColor="danger">{passwordReset.error.message}</ThemedText> : null}
-
-              <PillButton label="Delete account" variant="ghost" onPress={() => setDeleteOpen(true)} />
-            </SectionCard>
-          ) : null}
-
-          {/* Sign out */}
-          {panel === 'security' ? <Reveal delay={240}>
-            <Pressable
-              onPress={handleSignOut}
-              style={({ pressed }) => [
-                styles.signOutRow,
-                { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <IconTile name="log-out-outline" tint={theme.danger} bg={theme.backgroundElement} />
-              <ThemedText type="smallBold" style={{ color: theme.danger }}>
-                Sign out
-              </ThemedText>
-            </Pressable>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.version}>
-              Outscout · v1.0.0
-            </ThemedText>
-          </Reveal> : null}
         </ScrollView>
+        )}
       </SafeAreaView>
-      <AppSheet visible={deleteOpen} title="Delete your account" onClose={dismissDeletion}>
-        <ThemedText themeColor="textSecondary">
-          Your account and the boards you own will be permanently deleted. Enter your email and your password if you use one.
-        </ThemedText>
-        <ThemedInput
-          style={inputStyle}
-          value={deleteEmail}
-          onChangeText={setDeleteEmail}
-          accessibilityLabel="Confirm email address"
-          placeholder="Confirm email address"
-          placeholderTextColor={theme.textSecondary}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          maxLength={254}
-        />
-        <ThemedInput
-          style={inputStyle}
-          value={deletePassword}
-          onChangeText={setDeletePassword}
-          accessibilityLabel="Current password"
-          placeholder="Current password (if you use one)"
-          placeholderTextColor={theme.textSecondary}
-          secureTextEntry
-          maxLength={72}
-        />
-        {deleteAccount.error ? (
-          <ThemedText accessibilityRole="alert" style={{ color: theme.danger }}>{deleteAccount.error.message}</ThemedText>
-        ) : null}
-        <PillButton label="Permanently delete account" loading={deleteAccount.isPending} disabled={!canDelete} onPress={() => deleteAccount.mutate()} />
-        <PillButton label="Cancel" variant="ghost" disabled={deleteAccount.isPending} onPress={dismissDeletion} />
-      </AppSheet>
     </KeyboardAvoidingView>
   );
 }
@@ -809,7 +601,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   safe: { flex: 1, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
 
-  content: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
+  content: { padding: Spacing.three, gap: Spacing.three, paddingBottom: BottomTabInset + Spacing.six },
+  profileLoading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   card: {
     borderRadius: Radius.xl,
@@ -828,41 +621,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
-  heroBand: {
-    height: 72,
-    marginHorizontal: -Spacing.four,
-    marginTop: -Spacing.four,
-    overflow: 'hidden',
-  },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, marginTop: -34 },
-  avatarWrap: { width: 72, height: 72 },
-  avatarRing: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    borderWidth: 3,
-    padding: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cameraBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-  },
   profileText: { flex: 1, gap: 2 },
   profileName: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3 },
 
-  field: { gap: Spacing.one },
-  fieldLabel: { letterSpacing: 0.6, fontSize: 10 },
-  privacyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderWidth: 1, borderRadius: Radius.lg, padding: Spacing.three },
-  privacyCopy: { flex: 1, gap: Spacing.half },
   input: {
     borderWidth: 1,
     borderRadius: Radius.md + 2,
@@ -870,15 +631,6 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two + Spacing.half,
     fontSize: 15,
   },
-  textArea: { minHeight: 76, textAlignVertical: 'top' },
-  primaryButton: {
-    borderRadius: Radius.full,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: Spacing.one,
-  },
-  disabled: { opacity: 0.5 },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   buttonRow: { flexDirection: 'row', gap: Spacing.two },
   flexButton: { flex: 1 },
@@ -913,14 +665,15 @@ const styles = StyleSheet.create({
   toggleKnob: { width: 22, height: 22, borderRadius: 11 },
   toggleKnobOn: { alignSelf: 'flex-end' },
 
-  signOutRow: {
+  protectedPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.two,
-    borderRadius: Radius.xl,
+    gap: Spacing.one + Spacing.half,
+    borderRadius: Radius.full,
     borderWidth: 1,
-    paddingVertical: Spacing.three + Spacing.half,
+    paddingHorizontal: Spacing.two + Spacing.half,
+    paddingVertical: Spacing.one,
   },
-  version: { textAlign: 'center', marginTop: Spacing.two },
+  protectedDot: { width: 7, height: 7, borderRadius: 4 },
+  protectedText: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
 });

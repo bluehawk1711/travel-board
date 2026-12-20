@@ -8,10 +8,13 @@ import { isLocalCatalogPhoto, type CatalogPlace } from "@/lib/catalog";
 export function PlaceCard({
   place,
   action,
+  href,
 }: {
   place: CatalogPlace;
   /** Optional control rendered above the whole-card link overlay. */
   action?: ReactNode;
+  /** Overrides the default `/places/:id` detail link. */
+  href?: string;
 }) {
   return (
     <Card className="group relative gap-0 overflow-hidden rounded-2xl p-0 shadow-none">
@@ -37,7 +40,7 @@ export function PlaceCard({
         <div className="min-w-0 space-y-1">
           <h2 className="text-base font-bold tracking-tight">
             <Link
-              href={`/places/${place.id}`}
+              href={href ?? `/places/${place.id}`}
               className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
             >
               {place.name}

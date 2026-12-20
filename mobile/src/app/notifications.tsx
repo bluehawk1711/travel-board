@@ -86,7 +86,7 @@ function notificationRoute(item: NotificationItem): Href | null {
   switch (item.type) {
     case 'FOLLOW_REQUEST':
       return isUuid(item.targetId)
-        ? { pathname: '/user/[id]', params: { id: item.targetId, tab: 'requests' } }
+        ? ({ pathname: '/connections/[id]', params: { id: item.targetId, tab: 'requests' } } as Href)
         : null;
     case 'NEW_FOLLOWER':
       return isUuid(item.actor.id) ? `/user/${item.actor.id}` : null;

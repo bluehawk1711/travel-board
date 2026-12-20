@@ -4,11 +4,11 @@ import Animated, {
   cancelAnimation,
   interpolate,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { tv, type VariantProps } from 'tailwind-variants';
 
 /** Milliseconds for one full turn. */

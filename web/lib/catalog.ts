@@ -199,6 +199,19 @@ function createSearchSessionId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+export function providerPlaceHref(place: CatalogPlace): string | undefined {
+  const reference = place.providerReference;
+  if (!reference) return undefined;
+  const params = new URLSearchParams({
+    provider: reference.provider,
+    providerId: reference.providerId,
+    providerType: reference.providerType,
+    sessionId: reference.sessionId,
+    name: place.name,
+  });
+  return `/places/provider?${params.toString()}`;
+}
+
 export function nearbyCatalogPlaces(latitude: number, longitude: number, signal?: AbortSignal) {
   const params = new URLSearchParams({
     lat: String(latitude), lng: String(longitude), radius: "25000", limit: "24",

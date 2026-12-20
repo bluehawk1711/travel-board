@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import type { StyleProp, ViewStyle } from 'react-native';
 
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
@@ -27,10 +28,14 @@ export function Reveal({
   delay?: number;
   style?: StyleProp<ViewStyle>;
 }) {
+  const reducedMotion = useReducedMotion();
   return (
     <Animated.View
-      entering={FadeInDown.delay(delay)
-        .duration(280)}
+      entering={
+        reducedMotion
+          ? undefined
+          : FadeInDown.delay(delay).duration(280)
+      }
       style={style}
     >
       {children}
@@ -48,9 +53,14 @@ export function FadeInScale({
   delay?: number;
   style?: StyleProp<ViewStyle>;
 }) {
+  const reducedMotion = useReducedMotion();
   return (
     <Animated.View
-      entering={FadeIn.delay(delay).duration(240)}
+      entering={
+        reducedMotion
+          ? undefined
+          : FadeIn.delay(delay).duration(240)
+      }
       style={style}
     >
       {children}

@@ -9,6 +9,13 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 const appRequire = createRequire(path.join(root, 'package.json'));
+assert(Object.hasOwn(manifest.dependencies, 'zustand'), 'zustand must remain a direct mobile dependency');
+assert(appRequire.resolve('zustand'), 'zustand must resolve from the mobile application root');
+for (const store of ['auth-store.ts', 'onboarding-store.ts']) {
+  const sourcePath = path.join(root, 'src', 'lib', store);
+  assert(existsSync(sourcePath), `${store} must exist`);
+  assert.match(readFileSync(sourcePath, 'utf8'), /from ['"]zustand['"]/, `${store} must import the installed zustand package`);
+}
 const expoRequire = createRequire(appRequire.resolve('expo/package.json'));
 const autolinkingPackage = expoRequire.resolve('expo-modules-autolinking/package.json');
 const autolinkingCli = path.join(path.dirname(autolinkingPackage), 'bin/expo-modules-autolinking.js');
@@ -59,4 +66,4 @@ function checkSources(directory) {
   }
 }
 checkSources(path.join(root, 'src'));
-console.log(`Verified ${checked} direct Expo native dependencies for ${platform}, including printing and sharing. Route exports and deferred PDF imports passed.`);
+console.log(`Verified zustand manifest and runtime resolution, plus ${checked} direct Expo native dependencies for ${platform}, including printing and sharing. Route exports and deferred PDF imports passed.`);

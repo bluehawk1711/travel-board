@@ -19,6 +19,7 @@ import {
   type CatalogLabel,
   listCatalogLabels,
   listCatalogPlaces,
+  providerPlaceHref,
 } from "@/lib/catalog";
 
 export function PlacesGridSkeleton() {
@@ -112,6 +113,7 @@ export function PlacesBrowser({
           category,
           offset: pageParam,
           limit: 18,
+          providerFallback: true,
           ...bounds,
         },
         signal,
@@ -222,7 +224,7 @@ export function PlacesBrowser({
         <>
           <div className="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
             {places.map((place) => (
-              <PlaceCard key={place.id} place={place} />
+              <PlaceCard key={place.id} place={place} href={providerPlaceHref(place)} />
             ))}
           </div>
           {result.hasNextPage && (

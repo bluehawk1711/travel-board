@@ -5,11 +5,11 @@ import Animated, {
   Easing,
   ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useHeroStore } from '@/lib/hero-transition';
 
 const EXPAND_MS = 320;

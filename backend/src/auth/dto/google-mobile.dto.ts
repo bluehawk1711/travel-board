@@ -13,9 +13,10 @@ import {
   type OnboardingInterest,
   type OnboardingPlan,
 } from '../../../../shared/index';
+import { SessionMetaDto } from './session-meta.dto';
 
 /** Body for `POST /auth/google/mobile` — a Google id_token from the app. */
-export class GoogleMobileDto {
+export class GoogleMobileDto extends SessionMetaDto {
   @IsString()
   @IsJWT()
   idToken!: string;

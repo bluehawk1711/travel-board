@@ -22,6 +22,7 @@ export function PillButton({
   loading = false,
   compact = false,
   icon,
+  leadingIcon,
   style,
   backgroundColor,
   textColor,
@@ -35,6 +36,8 @@ export function PillButton({
   compact?: boolean;
   /** Optional trailing icon rendered after the label (e.g. an arrow). */
   icon?: ReactNode;
+  /** Optional leading icon rendered before the label (e.g. an eye or check). */
+  leadingIcon?: ReactNode;
   style?: object;
   /** Optional brand accent for flows whose primary action uses a contextual color. */
   backgroundColor?: string;
@@ -86,6 +89,7 @@ export function PillButton({
         <ActivityIndicator color={color} size="small" />
       ) : (
         <>
+          {leadingIcon ? <View>{leadingIcon}</View> : null}
           <ThemedText type="smallBold" style={{ color }}>
             {label}
           </ThemedText>
@@ -147,9 +151,13 @@ export function Chip({
 export function Badge({
   label,
   tone = 'neutral',
+  uppercase = true,
+  style,
 }: {
   label: string;
   tone?: 'neutral' | 'primary' | 'tertiary' | 'glass';
+  uppercase?: boolean;
+  style?: object;
 }) {
   const theme = useTheme();
   const map = {
@@ -161,8 +169,8 @@ export function Badge({
   const { bg, fg } = map[tone];
 
   return (
-    <View style={[styles.badge, { backgroundColor: bg }]}>
-      <ThemedText style={[styles.badgeText, { color: fg }]}>{label}</ThemedText>
+    <View style={[styles.badge, { backgroundColor: bg }, style]}>
+      <ThemedText style={[styles.badgeText, { color: fg }, !uppercase && styles.badgeTextNormal]}>{label}</ThemedText>
     </View>
   );
 }
@@ -196,6 +204,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.6,
     textTransform: 'uppercase',
+  },
+  badgeTextNormal: {
+    fontSize: 11,
+    letterSpacing: 0,
+    textTransform: 'none',
   },
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   disabled: { opacity: 0.5 },

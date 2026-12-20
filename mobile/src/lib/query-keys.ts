@@ -10,6 +10,8 @@ export const queryKeys = {
   me: () => ['me'] as const,
   /** Account settings (never persisted to disk). */
   settings: () => ['me', 'settings'] as const,
+  /** Active refresh sessions (Password & security devices list). */
+  sessions: () => ['me', 'sessions'] as const,
   myFollowRequests: (userId?: string) => ['me', userId ?? 'current', 'follow-requests'] as const,
 
   /** One board (detail, sections and items). */

@@ -25,6 +25,8 @@ export const Colors = {
     primaryDark: '#000000',
     primaryContainer: '#ECEEF1',
     onPrimary: '#FFFFFF',
+    /** Lighter Outscout orange for active selections, confirmations and switches. */
+    accent: '#F07859',
     tertiary: '#4B5563',
     tertiaryLight: '#F1F2F4',
     success: '#237A4B',
@@ -59,6 +61,8 @@ export const Colors = {
     primaryDark: '#FFFFFF',
     primaryContainer: '#2B2E34',
     onPrimary: '#121315',
+    /** Lighter Outscout orange for active selections, confirmations and switches. */
+    accent: '#F58E72',
     tertiary: '#C3C7CE',
     tertiaryLight: '#25272C',
     success: '#8BD5AE',
