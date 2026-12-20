@@ -6,10 +6,9 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions,
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DiscoveryBanner } from '@travel-board/shared';
-import type { PlaceResult } from '@/lib/types';
+import type { CatalogPlace } from '@/lib/types';
 
 import { Avatar } from '@/components/avatar';
-import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { DiscoverySearchField } from '@/components/discovery/discovery-search-field';
 import { PlacePhotoCard } from '@/components/discovery/place-photo-card';
 import { ScaleCarousel } from '@/shared/components/molecules/scale-carousel';
@@ -19,7 +18,8 @@ import { PillButton } from '@/components/ui/pill-button';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
-import { api, asPlaceResult } from '@/lib/api';
+import { api } from '@/lib/api';
+import { queryKeys } from '@/lib/query-keys';
 
 const bannerIcons: Record<DiscoveryBanner['icon'], keyof typeof Ionicons.glyphMap> = {
   winter: 'snow-outline', desert: 'sunny-outline', coast: 'water-outline', adventure: 'trail-sign-outline',
@@ -30,15 +30,30 @@ export default function SearchScreen() {
   const router = useRouter();
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
-  const [pickedPlace, setPickedPlace] = useState<PlaceResult | null>(null);
+  const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
+  const homeBase = meQuery.data?.user.homeBase?.trim() ?? '';
   useEffect(() => {
     const timer = setTimeout(() => setQuery(input.trim().slice(0, 120)), 280);
     return () => clearTimeout(timer);
   }, [input]);
 
   const places = useQuery({
-    queryKey: ['catalog', 'mobile-search', query],
-    queryFn: ({ signal }) => api.getCatalogPlaces({ q: query, limit: query ? 24 : 50, providerFallback: Boolean(query) }, signal),
+    queryKey: query
+      ? ['catalog', 'mobile-search', query]
+      : ['catalog', 'inspiration', homeBase],
+    enabled: Boolean(query) || meQuery.isSuccess || meQuery.isError,
+    queryFn: async ({ signal }) => {
+      if (query) {
+        return api.getCatalogPlaces({ q: query, limit: 24, providerFallback: true }, signal);
+      }
+      const catalog = await api.getCatalogPlaces({ limit: 50 }, signal);
+      if (catalog.items.length || signal.aborted) return catalog;
+      return api.discoverCatalogPlaces(
+        homeBase ? `popular attractions in ${homeBase}` : 'popular places in India',
+        { maxResults: 20 },
+        signal,
+      );
+    },
     staleTime: 0,
     gcTime: 0,
   });
@@ -61,6 +76,16 @@ export default function SearchScreen() {
   };
   cityPhotos.sort((left, right) => cityOrder(left.city.name) - cityOrder(right.city.name));
   const openPlace = (id: string) => router.push({ pathname: '/catalog', params: { place: id } });
+  const openPlaceDetails = (item: CatalogPlace) => {
+    if (item.providerReference) {
+      router.push({
+        pathname: '/catalog',
+        params: { provider: JSON.stringify(item.providerReference) },
+      });
+      return;
+    }
+    openPlace(item.id);
+  };
   const catalogFallback = places.isSuccess ? [
     { place: 'Rohtang Pass', title: 'Escape the Cold, Find Your Winter', description: 'Snowy trails, high mountain air and unforgettable escapes.', badge: 'Winter outings', icon: 'winter' as const },
     { place: 'Jaisalmer Fort', title: 'Chase the Golden Hour', description: 'Desert forts, old streets and slow evenings in Rajasthan.', badge: 'Desert escapes', icon: 'desert' as const },
@@ -109,7 +134,7 @@ export default function SearchScreen() {
             <View style={styles.section}>
               <ThemedText accessibilityRole="header" type="default" style={styles.heading}>Attractions</ThemedText>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
-                {catalog.slice(0, 12).map((item) => <PlacePhotoCard key={item.id} title={item.name} image={item.primaryImageUrl} heroEntityId={item.id} tall onPress={() => openPlace(item.id)} />)}
+                {catalog.slice(0, 12).map((item) => <PlacePhotoCard key={item.id} title={item.name} image={item.primaryImageUrl} heroEntityId={item.providerReference ? undefined : item.id} tall onPress={() => openPlaceDetails(item)} />)}
               </ScrollView>
             </View>
             <View style={styles.inset}><PillButton variant="ghost" label="Explore the map" onPress={() => router.push('/(tabs)/explore')} /></View>
@@ -117,10 +142,7 @@ export default function SearchScreen() {
         ) : (
           <View style={styles.results}>
             <ThemedText type="subtitle" accessibilityRole="header">Places</ThemedText>
-            {catalog.map((item) => <PlacePhotoCard key={item.id} title={item.name} detail={item.city.name || item.formattedAddress || item.attribution?.join(', ')} image={item.primaryImageUrl} heroEntityId={item.providerReference ? undefined : item.id} onPress={() => {
-              if (item.providerReference) setPickedPlace(asPlaceResult(item));
-              else openPlace(item.id);
-            }} />)}
+            {catalog.map((item) => <PlacePhotoCard key={item.id} title={item.name} detail={item.city.name || item.formattedAddress || item.attribution?.join(', ')} image={item.primaryImageUrl} heroEntityId={item.providerReference ? undefined : item.id} onPress={() => openPlaceDetails(item)} />)}
             {query && !places.isFetching && !places.isError && catalog.length === 0 ? <ThemedText themeColor="textSecondary">No matching places.</ThemedText> : null}
             <ThemedText type="subtitle" accessibilityRole="header">Travelers</ThemedText>
             {travelers.data?.users.map((user) => (
@@ -137,7 +159,6 @@ export default function SearchScreen() {
         {places.isPending ? <View style={styles.inset}><LoadingSection for="places" /></View> : null}
         {places.isError ? <View style={styles.inset}><PillButton variant="ghost" label="Retry places" onPress={() => void places.refetch()} /></View> : null}
       </ScrollView>
-      <AddToBoardModal visible={pickedPlace !== null} place={pickedPlace} onClose={() => setPickedPlace(null)} />
     </SafeAreaView>
   );
 }

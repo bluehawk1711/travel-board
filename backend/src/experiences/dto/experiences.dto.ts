@@ -37,9 +37,7 @@ export class ExperienceFeedQueryDto {
 }
 
 export class CreateExperienceDto {
-  @IsString()
-  @Matches(/\S/)
-  @MaxLength(120)
+  @IsUUID()
   placeId!: string;
 
   @IsOptional()

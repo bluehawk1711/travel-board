@@ -9,7 +9,7 @@ import {
 } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -22,20 +22,116 @@ import { PillButton } from '@/components/ui/pill-button';
 import { SearchField } from '@/components/ui/search-field';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, asPlaceResult } from '@/lib/api';
+import { api, asPlaceResult, providerSuggestionAsCatalogPlace } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { queryKeys } from '@/lib/query-keys';
 import { hapticFeedback } from '@/lib/haptics';
 import { useHeroStore } from '@/lib/hero-transition';
+import { isUuid } from '@/lib/uuid';
+import type { ProviderPlaceReference } from '@/lib/types';
 
 export default function CatalogScreen() {
-  const { city, place, date } = useLocalSearchParams<{ city?: string; place?: string; date?: string }>();
+  const { city, place, date, provider } = useLocalSearchParams<{
+    city?: string;
+    place?: string;
+    date?: string;
+    provider?: string;
+  }>();
   const theme = useTheme();
+  const providerReference = parseProviderReference(provider);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
-      {place ? <PlaceDetail key={place} id={place} date={date} /> : <CatalogList key={city ?? 'all'} city={city} />}
+      {providerReference ? (
+        <ProviderPlaceDetail
+          key={`${providerReference.provider}:${providerReference.providerId}:${providerReference.sessionId}`}
+          reference={providerReference}
+        />
+      ) : place ? <PlaceDetail key={place} id={place} date={date} /> : <CatalogList key={city ?? 'all'} city={city} />}
     </SafeAreaView>
+  );
+}
+
+function parseProviderReference(value?: string): (ProviderPlaceReference & { sessionId: string }) | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as Partial<ProviderPlaceReference & { sessionId: string }>;
+    if (
+      typeof parsed.provider !== 'string' ||
+      typeof parsed.providerId !== 'string' ||
+      typeof parsed.providerType !== 'string' ||
+      typeof parsed.sessionId !== 'string'
+    ) return null;
+    return parsed as ProviderPlaceReference & { sessionId: string };
+  } catch {
+    return null;
+  }
+}
+
+function ProviderPlaceDetail({ reference }: { reference: ProviderPlaceReference & { sessionId: string } }) {
+  const theme = useTheme();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const place = useQuery({
+    queryKey: ['catalog', 'provider-detail', reference.provider, reference.providerId, reference.sessionId],
+    queryFn: ({ signal }) => api.getProviderPlaceDetails(reference, reference.sessionId, signal),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const item = place.data ? providerSuggestionAsCatalogPlace(place.data, reference.sessionId) : null;
+
+  return (
+    <>
+      <ScreenHeader title={item?.city.name ?? 'Place'} divider />
+      {item ? (
+        <AnimatedScrollView contentContainerStyle={styles.list}>
+          <View style={[styles.providerHero, { borderColor: theme.borderSubtle, backgroundColor: theme.surfaceCard }]}>
+            <Ionicons name="location-outline" size={46} color={theme.primary} />
+            <ThemedText type="smallBold" themeColor="textSecondary">{item.category.name}</ThemedText>
+          </View>
+          <View style={styles.placeHeading}>
+            <ThemedText type="title" accessibilityRole="header" style={styles.title}>{item.name}</ThemedText>
+            <View style={styles.locationLine}>
+              <Ionicons name="location-outline" size={17} color={theme.textSecondary} />
+              <ThemedText type="smallBold" themeColor="textSecondary">
+                {item.formattedAddress ?? item.city.name}
+              </ThemedText>
+            </View>
+            <View style={styles.tagRow}>
+              <View style={[styles.categoryTag, { backgroundColor: theme.primaryContainer }]}>
+                <ThemedText type="smallBold">{item.category.name}</ThemedText>
+              </View>
+              {item.region?.name ? (
+                <View style={[styles.categoryTag, { backgroundColor: theme.backgroundElement }]}>
+                  <ThemedText type="small">{item.region.name}</ThemedText>
+                </View>
+              ) : null}
+            </View>
+          </View>
+          <PillButton label="Add to Board" onPress={() => setPickerOpen(true)} />
+          <View style={[styles.detailCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+            <ThemedText type="smallBold">Place information</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Details supplied by {item.attribution?.join(', ') || reference.provider}.
+            </ThemedText>
+            {item.coordinatesAvailable ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
+              </ThemedText>
+            ) : null}
+          </View>
+          <ThemedText type="small" themeColor="textSecondary">
+            No photo was returned by the selected place provider.
+          </ThemedText>
+        </AnimatedScrollView>
+      ) : place.isPending ? (
+        <View style={styles.list}><LoadingSection for="place" /></View>
+      ) : (
+        <View style={styles.list}>
+          <CatalogStatus loading={false} failed={place.isError} retry={() => void place.refetch()} empty="This place is unavailable." />
+        </View>
+      )}
+      <AddToBoardModal visible={pickerOpen} place={item ? asPlaceResult(item) : null} onClose={() => setPickerOpen(false)} />
+    </>
   );
 }
 
@@ -118,6 +214,7 @@ function CatalogList({ city }: { city?: string }) {
 function PlaceDetail({ id, date }: { id: string; date?: string }) {
   const theme = useTheme();
   const router = useRouter();
+  const validCatalogId = isUuid(id);
   const heroRef = useRef<View>(null);
   const setHeroDestination = useHeroStore((state) => state.setDestination);
   const returnHero = useHeroStore((state) => state.returnHero);
@@ -128,7 +225,7 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
   const savedIds = useQuery({
     queryKey: queryKeys.savedPlaceIds(),
     queryFn: ({ signal }) => api.getSavedPlaceIds(signal),
-    enabled: Boolean(viewerId),
+    enabled: Boolean(viewerId && validCatalogId),
   });
   const saved = savedIds.data?.placeIds.includes(id) ?? false;
   const toggleSaved = useMutation({
@@ -147,23 +244,23 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
     }
     toggleSaved.mutate();
   };
-  const place = useQuery({ queryKey: ['catalog', 'place', id], queryFn: ({ signal }) => api.getCatalogPlace(id, signal) });
-  const photos = useQuery({ queryKey: ['catalog', 'photos', id], queryFn: ({ signal }) => api.getCatalogPhotos(id, signal) });
+  const place = useQuery({ queryKey: ['catalog', 'place', id], queryFn: ({ signal }) => api.getCatalogPlace(id, signal), enabled: validCatalogId });
+  const photos = useQuery({ queryKey: ['catalog', 'photos', id], queryFn: ({ signal }) => api.getCatalogPhotos(id, signal), enabled: validCatalogId });
   const item = place.data;
   const primaryPhoto = photos.data?.find((photo) => photo.primary);
-  const measureHero = () => {
+  const measureHero = useCallback(() => {
     if (!item?.primaryImageUrl) return;
     heroRef.current?.measureInWindow((x, y, width) => {
       if (width > 0) {
         setHeroDestination(`place:${id}`, { x, y, width, height: 230, borderRadius: 0 });
       }
     });
-  };
+  }, [id, item?.primaryImageUrl, setHeroDestination]);
   useEffect(() => {
     if (!item?.primaryImageUrl) return;
     const timer = setTimeout(measureHero, 60);
     return () => clearTimeout(timer);
-  }, [item?.primaryImageUrl, id]);
+  }, [item?.primaryImageUrl, id, measureHero]);
   const leaveDetail = () => {
     const active = useHeroStore.getState().active;
     if (active?.entityId === `place:${id}` && returnHero(active.entityId)) {
@@ -252,7 +349,7 @@ function PlaceDetail({ id, date }: { id: string; date?: string }) {
         </View>
       ) : (
         <View style={styles.list}>
-          {place.isPending ? <LoadingSection for="place" /> : <CatalogStatus loading={false} failed={place.isError} retry={() => void place.refetch()} empty="This place is unavailable." />}
+          {!validCatalogId ? <CatalogStatus loading={false} failed={false} retry={() => undefined} empty="This place link is invalid." /> : place.isPending ? <LoadingSection for="place" /> : <CatalogStatus loading={false} failed={place.isError} retry={() => void place.refetch()} empty="This place is unavailable." />}
         </View>
       )}
       <AddToBoardModal visible={pickerOpen} place={item ? asPlaceResult(item) : null} onClose={() => setPickerOpen(false)} />
@@ -292,6 +389,7 @@ const styles = StyleSheet.create({
   rowCopy: { flex: 1, gap: Spacing.one },
   thumbnail: { width: 72, height: 60, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   hero: { width: '100%', aspectRatio: 1.45, borderRadius: Radius.lg },
+  providerHero: { width: '100%', aspectRatio: 1.75, borderRadius: Radius.lg, borderWidth: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.two },
   title: { fontSize: 34, lineHeight: 40 },
   placeHeading: { gap: Spacing.two },
   locationLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },

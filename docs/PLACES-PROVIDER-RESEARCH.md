@@ -16,6 +16,12 @@ Verified 2026-12-07 against provider documentation. Account-specific terms, pric
 
 TomTom Places Search v3 is session-aware. Suggest is designed for typing; Discover resolves a structured/full query and Details retrieves a selected result. A UUID session ID follows one search journey. Result types such as `poi` map to Details path types such as `pois`. Request only explicit response attributes; TomTom warns that implicit attributes can affect billing. [Introduction](https://docs.tomtom.com/places-search-api/documentation/product-information/introduction), [Suggest](https://docs.tomtom.com/places-search-api/documentation/places-search/suggest), [Discover](https://docs.tomtom.com/places-search-api/documentation/places-search/discover), [Details](https://docs.tomtom.com/places-search-api/documentation/places-search/details).
 
+## 2026-12-20 — Mobile browse fallback and photo capability check
+
+Home and Search now request the local catalog first and use the configured provider's Discover operation only when that browse request returns no places. The query uses the signed-in user's home base when available, otherwise a broad India query. Typing continues to use the catalog plus the existing Suggest fallback. Commercial results remain transient, keep their original provider reference/session, and are excluded from persisted query state.
+
+TomTom Places Search v3 returns place identity, position/address and POI categories through its documented Details attributes; it does not provide a photograph URL or photo content in the standard Search result. TomTom does offer separate POI Details and POI Photos services, but the official Photos documentation marks that service private preview and says it is not available under free evaluation or Pay As You Grow. Outscout therefore shows genuine catalog images when the local catalog has them and does not invent or proxy photos for transient TomTom results. Do not enable the separate photo service unless TomTom confirms the account entitlement and use terms. Sources checked 2026-12-20: [Places Search Details](https://docs.tomtom.com/places-search-api/documentation/places-search/details), [POI API overview](https://docs.tomtom.com/points-of-interest-api/documentation/product-information/introduction), [POI Photos access and terms](https://docs.tomtom.com/poi-photos-api/documentation/tomtom-orbis-maps/poi-photos-api/poi-photos).
+
 ## 2026-12-18 — Suggest response and client integration correction
 
 TomTom's current Suggest contract returns IDs, result type, title, subtitles, optional address and POI types. It does **not** return a `position`; coordinates are available from Details. The server adapter now requests only fields supported by Suggest, preserves coordinate-free suggestions in the transient client list, and fetches Details if a user chooses to save one to a board. This follows the documented Suggest and Details response fields rather than treating missing coordinates as an empty search.
@@ -53,6 +59,12 @@ Mobile can add a TomTom Suggest result after fetching its Details response in th
 ## Live verification required
 
 TomTom key, selected product entitlement, account contract, request limits and current prices must be configured and checked by the operator. Google key, API enablement, account terms/region, permitted display and storage paths, attribution UI, price tier, hard spend limit and request cap remain unverified; its New API adapter is deliberately inactive. No live commercial request was made for this repository review. Public pricing is a dated reference only; use account billing settings to verify spend limits and product-specific quota accounting before enabling either adapter.
+
+## Production deployment check — 2026-12-20
+
+A single bounded request to the production Places host using the configured internal gateway credential returned `404 Route POST:/internal/provider-route/discover not found`. The health endpoint is live, but the deployed service does not contain the provider-neutral route present in this repository. The main API maps the missing upstream route to a temporary-unavailable response. Deploy the current Places API build, then verify `PLACES_DISCOVER_PROVIDER=tomtom` and `PLACES_SUGGEST_PROVIDER=tomtom` alongside the existing TomTom credential, terms attestations and positive usage caps. Do not infer provider availability from `/health` alone.
+
+The local Places API was started from its existing development `.env`: `/ready` returned 200, local catalog list/featured both returned 200 with zero rows, and one authenticated TomTom Discover call returned three Jaipur results. This isolates the empty browse response to the local catalog dataset; TomTom itself returns results locally. The Nest proxy was not exercised without a real local app session.
 
 ## Application request caps
 

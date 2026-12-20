@@ -39,6 +39,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { hapticFeedback } from '@/lib/haptics';
 import { queryKeys } from '@/lib/query-keys';
 import { useToastStore } from '@/lib/toast-store';
+import { isUuid } from '@/lib/uuid';
 
 type SelectedPlace = {
   placeId: string;
@@ -111,7 +112,7 @@ function normalizeDraft(raw: string | null): Draft | null {
       ? (value.audience as ExperienceAudience)
       : 'FOLLOWERS';
     return {
-      place: value.place && typeof value.place.placeId === 'string' ? value.place : null,
+      place: value.place && isUuid(value.place.placeId) ? value.place : null,
       caption: typeof value.caption === 'string' ? value.caption : '',
       highlights: cleanHighlights(value.highlights),
       audience,
@@ -144,7 +145,7 @@ function ShareExperience({ viewerId }: { viewerId: string }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ placeId?: string }>();
-  const paramPlaceId = typeof params.placeId === 'string' ? params.placeId : undefined;
+  const paramPlaceId = isUuid(params.placeId) ? params.placeId : undefined;
   const queryClient = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
   const me = useQuery({ queryKey: queryKeys.me(), queryFn: api.me }).data?.user;
@@ -215,7 +216,7 @@ function ShareExperience({ viewerId }: { viewerId: string }) {
         }
         if (rawRecent) {
           const parsed = JSON.parse(rawRecent) as SelectedPlace[];
-          if (Array.isArray(parsed)) setRecent(parsed.filter((item) => typeof item?.placeId === 'string'));
+          if (Array.isArray(parsed)) setRecent(parsed.filter((item) => isUuid(item?.placeId)));
         }
       })
       .catch(() => undefined)
@@ -369,6 +370,7 @@ function ShareExperience({ viewerId }: { viewerId: string }) {
   };
 
   const selectPlace = (next: SelectedPlace) => {
+    if (!isUuid(next.placeId)) return;
     hapticFeedback('selection');
     setPlaceState(next);
     setPickerOpen(false);
@@ -391,7 +393,7 @@ function ShareExperience({ viewerId }: { viewerId: string }) {
   const failedCount = media.filter((item) => item.status === 'failed').length;
   const uploadedMedia = media.filter((item) => item.status === 'uploaded' && item.id);
   const canPost =
-    Boolean(place) &&
+    Boolean(place && isUuid(place.placeId)) &&
     (caption.trim().length > 0 || uploadedMedia.length > 0) &&
     media.length === uploadedMedia.length &&
     !uploading &&

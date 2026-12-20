@@ -87,7 +87,7 @@ export function asPlaceResult(place: CatalogPlace): PlaceResult {
   };
 }
 
-interface ProviderPlaceSuggestion {
+export interface ProviderPlaceSuggestion {
   reference: ProviderPlaceReference;
   name: string;
   location: { latitude: number; longitude: number } | null;
@@ -122,7 +122,7 @@ function placeSlug(value: string): string {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'place';
 }
 
-function providerSuggestionAsCatalogPlace(
+export function providerSuggestionAsCatalogPlace(
   place: ProviderPlaceSuggestion,
   sessionId: string,
 ): CatalogPlace {
@@ -169,6 +169,31 @@ async function suggestProviderPlaces(
     }),
   });
   return { response, sessionId };
+}
+
+async function discoverProviderPlaces(
+  query: string,
+  options: { latitude?: number; longitude?: number; radiusMeters?: number; maxResults?: number } = {},
+  signal?: AbortSignal,
+): Promise<{ items: CatalogPlace[]; nextOffset: null }> {
+  const sessionId = providerSessionId();
+  const response = await apiFetch<ProviderSearchResponse>('/places/catalog/provider/discover', {
+    method: 'POST',
+    signal,
+    body: JSON.stringify({
+      query,
+      sessionId,
+      maxResults: Math.min(options.maxResults ?? 20, 20),
+      ...(options.latitude !== undefined && options.longitude !== undefined
+        ? { latitude: options.latitude, longitude: options.longitude }
+        : {}),
+      ...(options.radiusMeters ? { radiusMeters: Math.round(options.radiusMeters) } : {}),
+    }),
+  });
+  return {
+    items: response.items.map((place) => providerSuggestionAsCatalogPlace(place, sessionId)),
+    nextOffset: null,
+  };
 }
 
 // expo-secure-store has no web support — fall back to in-memory on web.
@@ -241,7 +266,9 @@ export async function refreshAccessToken(): Promise<string | null> {
         body: JSON.stringify({ refreshToken }),
       });
       if (!res.ok) {
-        logger.error('api', `POST /auth/refresh -> HTTP ${res.status} - session refresh rejected`);
+        const message = `POST /auth/refresh -> HTTP ${res.status} - session refresh rejected`;
+        if (res.status === 401 || res.status === 403) logger.warn('api', message);
+        else logger.error('api', message);
         if (res.status === 401 || res.status === 403) {
           await clearTokens();
           return null;
@@ -329,10 +356,11 @@ async function apiFetch<T>(
     const tunnelOffline = new URL(origin).hostname.includes('.ngrok') && response.status >= 400 &&
       !response.headers.get('content-type')?.includes('application/json');
     const message = tunnelOffline ? UI_MESSAGES.COMMON.API_TUNNEL_OFFLINE : await extractErrorMessage(response);
-    if (!quietErrors) logger.error(
-      'api',
-      `${method} ${path} -> HTTP ${response.status} - ${message} (${url})`,
-    );
+    if (!quietErrors) {
+      const logMessage = `${method} ${path} -> HTTP ${response.status} - ${message} (${url})`;
+      if (response.status === 401 || response.status === 403) logger.warn('api', logMessage);
+      else logger.error('api', logMessage);
+    }
     throw new ApiError(message, response.status);
   }
   if (response.status === 204) return undefined as T;
@@ -599,6 +627,14 @@ export const api = {
     signal?: AbortSignal,
   ) {
     return suggestProviderPlaces(query, options, signal);
+  },
+
+  discoverCatalogPlaces(
+    query: string,
+    options: { latitude?: number; longitude?: number; radiusMeters?: number; maxResults?: number } = {},
+    signal?: AbortSignal,
+  ) {
+    return discoverProviderPlaces(query, options, signal);
   },
 
   getProviderPlaceDetails(
