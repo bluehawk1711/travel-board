@@ -1,4 +1,5 @@
 import { Ionicons } from '@/components/ui/brand-icons';
+import { Image } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
@@ -22,6 +23,17 @@ export function ChatAvatar({
   const theme = useTheme();
   if (!group)
     return <Avatar name={name} uri={uri} online={online} size={size} />;
+  if (board && uri) {
+    return (
+      <Image
+        source={uri}
+        contentFit="cover"
+        accessibilityLabel={`${name} board cover`}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+        transition={150}
+      />
+    );
+  }
   return (
     <View
       style={[

@@ -55,6 +55,7 @@ export function shouldDehydrateQuery(query: {
   if (query.state.status !== 'success') return false;
   if (containsProviderReference(query.state.data)) return false;
   const key = query.queryKey[0];
+  if (key === 'catalog' && query.queryKey[1] === 'provider-detail') return false;
   return key !== 'me' && key !== 'settings';
 }
 

@@ -1,43 +1,35 @@
-import { LoadingSection } from '@/components/ui/loading-section';
-import { Ionicons } from '@/components/ui/brand-icons';
 import { FlashList } from '@shopify/flash-list';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
-import { UI_MESSAGES } from '@travel-board/shared';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BRAND_COLORS, EXPERIENCE_THEMES, UI_MESSAGES } from '@travel-board/shared';
 
-import { Avatar } from '@/components/avatar';
 import { ChatAvatar } from '@/components/chat/chat-avatar';
-import { ChatState } from '@/components/chat/chat-state';
 import { ChatInvitations } from '@/components/chat/chat-invitations';
+import { ChatState } from '@/components/chat/chat-state';
 import { NewChatModal } from '@/components/chat/new-chat-modal';
 import { ThemedText } from '@/components/themed-text';
 import { IconButton } from '@/components/ui/icon-button';
-import { AppSelect } from '@/components/ui/app-select';
+import { Chip } from '@/components/ui/pill-button';
 import { SearchField } from '@/components/ui/search-field';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { LoadingSection } from '@/components/ui/loading-section';
+import { BottomTabInset, MaxContentWidth } from '@/constants/theme';
 import { useLiveConversations } from '@/hooks/use-live-conversations';
 import { useTheme } from '@/hooks/use-theme';
-import { hapticFeedback } from '@/lib/haptics';
 import { api } from '@/lib/api';
-import {
-  conversationName,
-  conversationTime,
-  messagePreview,
-} from '@/lib/chat-display';
+import { conversationName, conversationTime, messagePreview } from '@/lib/chat-display';
 import { queryKeys } from '@/lib/query-keys';
+import type { ConversationSummary, MyBoard } from '@/lib/types';
 
-type Filter = 'all' | 'unread' | 'groups';
+type Filter = 'all' | 'board' | 'direct' | 'unread';
+const FILTERS: readonly { value: Filter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'board', label: 'Board chats' },
+  { value: 'direct', label: 'Direct' },
+  { value: 'unread', label: 'Unread' },
+];
 
 export default function ChatListScreen() {
   const theme = useTheme();
@@ -46,413 +38,220 @@ export default function ChatListScreen() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [newChatOpen, setNewChatOpen] = useState(false);
-  const query = useQuery({
-    queryKey: queryKeys.conversations(),
-    queryFn: api.getConversations,
-  });
+  const query = useQuery({ queryKey: queryKeys.conversations(), queryFn: api.getConversations });
   const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
+  const boardsQuery = useQuery({ queryKey: queryKeys.boards.mine(), queryFn: api.getMyBoards });
   const me = meQuery.data?.user;
   useLiveConversations(me?.id);
 
   const conversations = useMemo(() => query.data ?? [], [query.data]);
-  const otherUserIds = useMemo(
-    () =>
-      [
-        ...new Set(
-          conversations.flatMap((conversation) =>
-            conversation.members
-              .filter((member) => member.userId !== me?.id)
-              .map((member) => member.userId),
-          ),
-        ),
-      ].sort(),
-    [conversations, me?.id],
-  );
-  const presenceQuery = useQuery({
-    queryKey: queryKeys.presence(otherUserIds.join(',')),
-    queryFn: () => api.getPresence(otherUserIds),
-    enabled: otherUserIds.length > 0,
-    refetchInterval: 30_000,
-  });
-  const presence = presenceQuery.data ?? {};
-  const onlineContacts = useMemo(() => {
-    const people = new Map<
-      string,
-      {
-        userId: string;
-        name: string;
-        avatarUrl: string | null;
-        conversationId: string;
-      }
-    >();
-    for (const conversation of conversations) {
-      if (conversation.type !== 'DIRECT') continue;
-      const other = conversation.members.find(
-        (member) => member.userId !== me?.id,
-      );
-      if (other && presenceQuery.data?.[other.userId])
-        people.set(other.userId, { ...other, conversationId: conversation.id });
-    }
-    return [...people.values()].slice(0, 10);
-  }, [conversations, me?.id, presenceQuery.data]);
+  const boards = useMemo(() => new Map((boardsQuery.data ?? []).map((board) => [board.id, board])), [boardsQuery.data]);
+  const unread = conversations.filter((conversation) => (conversation.unreadCount ?? 0) > 0).length;
+  const filteredEntries = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    const matches = conversations.filter((conversation) => {
+      if (filter === 'unread' && !conversation.unreadCount) return false;
+      if (filter === 'board' && conversation.type !== 'BOARD') return false;
+      if (filter === 'direct' && conversation.type !== 'DIRECT') return false;
+      return !term || `${conversationName(conversation, me?.id)} ${conversation.members.map((member) => member.name).join(' ')} ${messagePreview(conversation.lastMessage?.body ?? '')}`
+        .toLowerCase()
+        .includes(term);
+    });
 
-  const unread = conversations.filter(
-    (conversation) => (conversation.unreadCount ?? 0) > 0,
-  ).length;
-  const filtered = useMemo(
-    () =>
-      conversations.filter((conversation) => {
-        if (filter === 'unread' && !conversation.unreadCount) return false;
-        if (filter === 'groups' && conversation.type === 'DIRECT') return false;
-        const term = search.trim().toLowerCase();
-        return (
-          !term ||
-          `${conversationName(conversation, me?.id)} ${conversation.members.map((member) => member.name).join(' ')} ${messagePreview(conversation.lastMessage?.body ?? '')}`
-            .toLowerCase()
-            .includes(term)
-        );
-      }),
-    [conversations, filter, search, me?.id],
-  );
+    const sections: { type: ConversationSummary['type']; title: string }[] = filter === 'board'
+      ? [{ type: 'BOARD', title: 'BOARD CONVERSATIONS' }]
+      : filter === 'direct'
+        ? [{ type: 'DIRECT', title: 'DIRECT MESSAGES' }]
+        : [
+            { type: 'BOARD', title: 'BOARD CONVERSATIONS' },
+            { type: 'GROUP', title: 'GROUP CHATS' },
+            { type: 'DIRECT', title: 'DIRECT MESSAGES' },
+          ];
+
+    return sections.flatMap(({ type, title }) => {
+      const rows = matches.filter((conversation) => conversation.type === type);
+      if (!rows.length) return [];
+      return [
+        { kind: 'section' as const, id: `section-${type}`, title, count: rows.length },
+        ...rows.map((conversation) => ({ kind: 'conversation' as const, id: conversation.id, conversation })),
+      ];
+    });
+  }, [conversations, filter, me?.id, search]);
 
   return (
-    <SafeAreaView
-      style={[styles.safe, { backgroundColor: theme.chatBackground }]}
-      edges={['top', 'left', 'right']}
-    >
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.chatBackground }]} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
-        <View style={styles.headerCopy}>
-          <ThemedText style={styles.title}>Chats</ThemedText>
+        <ThemedText style={styles.title} accessibilityRole="header">Chats</ThemedText>
+        <View style={styles.headerActions}>
+          <ChatInvitations />
+          <IconButton
+            icon="add"
+            label="New chat"
+            onPress={() => setNewChatOpen(true)}
+            size={42}
+            backgroundColor={BRAND_COLORS.terracotta}
+            color={BRAND_COLORS.charcoal}
+          />
         </View>
-        <IconButton
-          icon="add"
-          label="New chat"
-          onPress={() => {
-            hapticFeedback('light');
-            setNewChatOpen(true);
-          }}
-          size={46}
-          backgroundColor={theme.primary}
-          color={theme.onPrimary}
-        />
       </View>
 
       <View style={styles.search}>
-        <SearchField
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search chats"
-        />
+        <SearchField value={search} onChangeText={setSearch} placeholder="Search boards, friends or messages" />
       </View>
 
-      <View style={styles.filters}>
-        <View style={styles.filterSelect}>
-          <AppSelect label="Filter conversations" hideLabel value={filter} onChange={setFilter}
-            options={[
-              { value: 'all', label: 'All chats' },
-              { value: 'unread', label: unread > 0 ? `Unread (${unread})` : 'Unread' },
-              { value: 'groups', label: 'Groups' },
-            ]} />
-        </View>
-        <ChatInvitations />
-      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+        {FILTERS.map((option) => (
+          <Chip
+            key={option.value}
+            label={option.value === 'unread' && unread ? `Unread ${unread}` : option.label}
+            active={filter === option.value}
+            accent={BRAND_COLORS.terracotta}
+            onAccent={BRAND_COLORS.charcoal}
+            onPress={() => setFilter(option.value)}
+          />
+        ))}
+      </ScrollView>
 
       <View style={styles.list}>
         <FlashList
-          data={filtered}
+          data={filteredEntries}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           onRefresh={() => void query.refetch()}
           refreshing={query.isRefetching}
-          contentContainerStyle={{
-            paddingBottom: Math.max(BottomTabInset, insets.bottom + 100),
-          }}
-          ListHeaderComponent={
-            onlineContacts.length > 0 && !search && filter === 'all' ? (
-              <View style={styles.onlineSection}>
-                <ThemedText
-                  type="smallBold"
-                  themeColor="textSecondary"
-                  style={styles.sectionLabel}
-                >
-                  AROUND NOW
-                </ThemedText>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.onlineList}
-                >
-                  {onlineContacts.map((person) => (
-                    <Pressable
-                      key={person.userId}
-                      onPress={() =>
-                        router.push(`/chat/${person.conversationId}`)
-                      }
-                      accessibilityLabel={`Chat with ${person.name}, online`}
-                      style={styles.onlinePerson}
-                    >
-                      <Avatar
-                        uri={person.avatarUrl}
-                        name={person.name}
-                        size={54}
-                        online
-                      />
-                      <ThemedText
-                        type="small"
-                        numberOfLines={1}
-                        style={styles.onlineName}
-                      >
-                        {person.name.split(' ')[0]}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : null
-          }
-          renderItem={({ item: conversation }) => {
-            const other = conversation.members.find(
-              (member) => member.userId !== me?.id,
-            );
-            const name = conversationName(conversation, me?.id);
-            const isGroup = conversation.type !== 'DIRECT';
-            const count = conversation.unreadCount ?? 0;
-            const mine = conversation.lastMessage?.senderId === me?.id;
-            const sender =
-              isGroup && conversation.lastMessage
-                ? conversation.members
-                    .find(
-                      (member) =>
-                        member.userId === conversation.lastMessage?.senderId,
-                    )
-                    ?.name.split(' ')[0]
-                : null;
-            return (
-              <Pressable
-                onPress={() => router.push(`/chat/${conversation.id}`)}
-                accessibilityRole="button"
-                accessibilityLabel={`${name}${count ? `, ${count} unread messages` : ''}`}
-                style={({ pressed }) => [
-                  styles.row,
-                  { borderColor: theme.chatBorder, backgroundColor: count ? theme.primaryContainer : theme.chatSurface },
-                  pressed && { backgroundColor: theme.chatMuted },
-                ]}
-              >
-                <ChatAvatar
-                  name={name}
-                  uri={other?.avatarUrl}
-                  group={isGroup}
-                  board={conversation.type === 'BOARD'}
-                  online={!isGroup && Boolean(other && presence[other.userId])}
-                  size={56}
-                />
-                <View style={styles.rowContent}>
-                  <View style={styles.rowTop}>
-                    <ThemedText numberOfLines={1} style={styles.name}>
-                      {name}
-                    </ThemedText>
-                    <ThemedText
-                      style={[
-                        styles.time,
-                        {
-                          color: count ? theme.chatAccent : theme.textSecondary,
-                        },
-                      ]}
-                    >
-                      {conversationTime(conversation.lastMessage?.createdAt)}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.previewRow}>
-                    {mine ? (
-                      <Ionicons
-                        name="checkmark"
-                        size={16}
-                        color={theme.textSecondary}
-                      />
-                    ) : null}
-                    <ThemedText
-                      numberOfLines={1}
-                      style={[
-                        styles.preview,
-                        count > 0 && { color: theme.text },
-                      ]}
-                      themeColor="textSecondary"
-                    >
-                      {conversation.lastMessage
-                        ? `${isGroup ? `${mine ? 'You' : (sender ?? 'Traveler')}: ` : ''}${messagePreview(conversation.lastMessage.body) || (conversation.lastMessage.hasImage ? 'Photo' : '')}`
-                        : isGroup
-                          ? `${conversation.members.length} members · Plan together`
-                          : 'Say hello and start planning'}
-                    </ThemedText>
-                    {count > 0 ? (
-                      <View
-                        style={[
-                          styles.badge,
-                          { backgroundColor: theme.chatAccent },
-                        ]}
-                      >
-                        <ThemedText
-                          style={[
-                            styles.badgeText,
-                            { color: theme.chatOnAccent },
-                          ]}
-                        >
-                          {count > 99 ? '99+' : count}
-                        </ThemedText>
-                      </View>
-                    ) : conversation.type === 'BOARD' ? (
-                      <Ionicons
-                        name="map-outline"
-                        size={15}
-                        color={theme.textSecondary}
-                      />
-                    ) : null}
-                  </View>
+          contentContainerStyle={{ paddingBottom: Math.max(BottomTabInset, insets.bottom + 100) }}
+          renderItem={({ item }) => {
+            if (item.kind === 'section') {
+              return (
+                <View style={styles.sectionHeader}>
+                  <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+                    {item.title}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">{item.count} active</ThemedText>
                 </View>
-              </Pressable>
+              );
+            }
+
+            const conversation = item.conversation;
+            const board = conversation.boardId ? boards.get(conversation.boardId) : undefined;
+            return (
+              <ConversationRow
+                conversation={conversation}
+                board={board}
+                myId={me?.id}
+                onPress={() => router.push(`/chat/${conversation.id}`)}
+              />
             );
           }}
           ListEmptyComponent={
             query.isPending ? (
               <LoadingSection for="chats" />
             ) : query.isError ? (
-              <ChatState
-                error
-                title="Let’s reconnect"
-                description={UI_MESSAGES.CHAT.LOAD_FAILED}
-                action="Try again"
-                onAction={() => void query.refetch()}
-              />
+              <ChatState error title="Let’s reconnect" description={UI_MESSAGES.CHAT.LOAD_FAILED} action="Try again" onAction={() => void query.refetch()} />
             ) : search || filter !== 'all' ? (
               <ChatState
-                title={
-                  filter === 'unread' && !search
-                    ? 'You’re all caught up'
-                    : 'No chats here yet'
-                }
-                description={
-                  search
-                    ? 'Try a different name or message. To find someone new, start a new chat.'
-                    : 'Choose All to see your conversations, or start a new one.'
-                }
+                title={filter === 'unread' && !search ? 'You’re all caught up' : 'No conversations here yet'}
+                description={search ? 'Try a different name or message.' : 'Choose All to see your conversations, or start a new one.'}
                 action="Show all chats"
-                onAction={() => {
-                  setSearch('');
-                  setFilter('all');
-                }}
+                onAction={() => { setSearch(''); setFilter('all'); }}
               />
             ) : (
-              <ChatState
-                title="A little hello goes a long way"
-                description="Message a fellow traveler, share a board, and make your next trip happen."
-                action="Start a new chat"
-                onAction={() => setNewChatOpen(true)}
-              />
+              <ChatState title="A little hello goes a long way" description="Message a fellow traveler, share a board, and make your next trip happen." action="Start a new chat" onAction={() => setNewChatOpen(true)} />
             )
           }
         />
       </View>
+
       {newChatOpen ? (
-        <NewChatModal
-          myId={me?.id}
-          conversations={conversations}
-          onClose={() => setNewChatOpen(false)}
-        />
+        <NewChatModal myId={me?.id} conversations={conversations} onClose={() => setNewChatOpen(false)} />
       ) : null}
     </SafeAreaView>
   );
 }
 
+function ConversationRow({
+  conversation,
+  board,
+  myId,
+  onPress,
+}: {
+  conversation: ConversationSummary;
+  board?: MyBoard;
+  myId?: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const unread = conversation.unreadCount ?? 0;
+  const isDirect = conversation.type === 'DIRECT';
+  const other = conversation.members.find((member) => member.userId !== myId);
+  const title = board?.title ?? conversationName(conversation, myId);
+  const mine = conversation.lastMessage?.senderId === myId;
+  const sender = conversation.members.find((member) => member.userId === conversation.lastMessage?.senderId)?.name.split(' ')[0];
+  const experienceType = board?.experienceType;
+  const subtitle = conversation.lastMessage
+    ? `${!isDirect ? `${mine ? 'You' : sender ?? 'Traveler'}: ` : ''}${messagePreview(conversation.lastMessage.body) || (conversation.lastMessage.hasImage ? 'Photo' : '')}`
+    : isDirect ? 'Say hello and start planning' : `${conversation.members.length} members · Plan together`;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}${unread ? `, ${unread} unread messages` : ''}`}
+      style={({ pressed }) => [
+        styles.row,
+        { borderColor: theme.chatBorder, backgroundColor: theme.chatSurface },
+        pressed && { backgroundColor: theme.chatMuted },
+      ]}
+    >
+      <ChatAvatar
+        name={title}
+        uri={isDirect ? other?.avatarUrl : board?.coverImageUrl}
+        group={!isDirect}
+        board={conversation.type === 'BOARD'}
+        size={50}
+      />
+      <View style={styles.rowContent}>
+        <View style={styles.rowTop}>
+          <ThemedText numberOfLines={1} style={styles.name}>{title}</ThemedText>
+          {experienceType && conversation.type === 'BOARD' ? (
+            <ThemedText type="small" style={[styles.kind, { color: theme.textSecondary }]}>
+              {EXPERIENCE_THEMES[experienceType].label}
+            </ThemedText>
+          ) : null}
+          <ThemedText style={[styles.time, unread > 0 && { color: BRAND_COLORS.terracotta }]}>
+            {conversationTime(conversation.lastMessage?.createdAt)}
+          </ThemedText>
+        </View>
+        <View style={styles.previewRow}>
+          {mine ? <ThemedText type="smallBold" style={{ color: theme.textSecondary }}>✓</ThemedText> : null}
+          <ThemedText numberOfLines={1} style={[styles.preview, unread > 0 && { color: theme.text }]} themeColor="textSecondary">
+            {subtitle}
+          </ThemedText>
+          {unread > 0 ? <View style={[styles.unreadDot, { backgroundColor: BRAND_COLORS.terracotta }]} /> : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    minHeight: 0,
-    width: '100%',
-    alignSelf: 'center',
-    maxWidth: MaxContentWidth,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 20,
-  },
-  headerCopy: { flex: 1, minWidth: 0, gap: 4 },
-  title: {
-    fontSize: 32,
-    lineHeight: 40,
-    letterSpacing: -0.8,
-    fontWeight: '700',
-  },
-  search: { paddingHorizontal: 20 },
-  filters: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 12,
-  },
-  filterSelect: { flex: 1, minWidth: 135 },
+  safe: { flex: 1, minHeight: 0, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
+  header: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 10 },
+  title: { fontSize: 30, lineHeight: 38, letterSpacing: -0.7, fontWeight: '800' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  search: { paddingHorizontal: 14 },
+  filters: { alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 12 },
   list: { flex: 1, minHeight: 0 },
-  onlineSection: { paddingTop: 8, paddingBottom: 16 },
-  sectionLabel: {
-    paddingHorizontal: 20,
-    fontSize: 10,
-    letterSpacing: 1.2,
-    marginBottom: 16,
-  },
-  onlineList: { paddingHorizontal: 20, gap: 16 },
-  onlinePerson: { alignItems: 'center', gap: 8, width: 60 },
-  onlineName: { fontSize: 12, maxWidth: 64 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    marginHorizontal: 16,
-    marginVertical: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 20,
-    minHeight: 78,
-  },
-  rowContent: {
-    flex: 1,
-    minWidth: 0,
-    gap: 6,
-    justifyContent: 'center',
-    minHeight: 78,
-    paddingVertical: 10,
-  },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-  },
-  time: { fontSize: 11, lineHeight: 16 },
-  previewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    minHeight: 22,
-  },
-  preview: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '400' },
-  badge: {
-    minWidth: 21,
-    height: 21,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-    marginLeft: 8,
-  },
-  badgeText: { fontSize: 11, lineHeight: 16, fontWeight: '700' },
-  pressed: { opacity: 0.7 },
-  loading: { paddingVertical: Spacing.six },
+  sectionHeader: { minHeight: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 3, paddingBottom: 5 },
+  sectionLabel: { fontSize: 10, letterSpacing: 1.15 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 70, paddingHorizontal: 10, marginHorizontal: 12, marginVertical: 3, borderWidth: StyleSheet.hairlineWidth, borderRadius: 17 },
+  rowContent: { flex: 1, minWidth: 0, gap: 5, paddingVertical: 9 },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  name: { flexShrink: 1, minWidth: 0, fontSize: 14, lineHeight: 19, fontWeight: '700' },
+  kind: { fontSize: 10, lineHeight: 15 },
+  time: { marginLeft: 'auto', fontSize: 10, lineHeight: 15 },
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 18 },
+  preview: { flex: 1, fontSize: 12, lineHeight: 17 },
+  unreadDot: { width: 7, height: 7, borderRadius: 4, marginLeft: 4 },
 });

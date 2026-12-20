@@ -69,8 +69,12 @@ function push(level: LogLevel, tag: string, message: string): void {
   scheduleFlush();
 
   const line = `[${formatTs(entry.ts)}] ${level.toUpperCase()} ${tag}: ${message}`;
-  if (level === 'error') console.error(line);
-  else if (level === 'warn') console.warn(line);
+  // React Native's development console turns console.error into a full-screen
+  // error overlay even when the request error is caught and handled by UI.
+  // Keep the entry classified as an error in Diagnostics, while printing
+  // handled API failures as warnings during development.
+  if (level === 'error' && !__DEV__) console.error(line);
+  else if (level === 'warn' || level === 'error') console.warn(line);
   else console.log(line);
 }
 

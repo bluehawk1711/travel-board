@@ -27,11 +27,6 @@ async function prefetchHomeData(user: AuthUser): Promise<void> {
       queryKey: queryKeys.unreadNotifications(),
       queryFn: api.getUnreadNotificationCount,
     }),
-    queryClient.prefetchQuery({
-      queryKey: ['catalog', 'home-inspiration'],
-      queryFn: ({ signal }) => api.getCatalogPlaces({ limit: 50 }, signal),
-      staleTime: 60_000,
-    }),
   ]);
 }
 

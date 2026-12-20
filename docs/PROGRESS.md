@@ -539,6 +539,21 @@
 - Confirmed Zustand 5.0.15 is already a direct dependency in `mobile/package.json` and `mobile/pnpm-lock.yaml`. Added the Android/iOS native dependency preflight checks for the direct declaration, installed package resolution and both Zustand-backed stores, so CI catches missing installation before Gradle/Xcode bundling.
 - No native build or device test was run. Static mobile checks are recorded after this change; runtime UI acceptance remains owner-verified.
 
+## 2026-12-20 - Chat list refresh and place browse/detail flow
+
+- Restyled the Chats screen around the supplied layout: a compact header with invitations/new-chat actions, search, All/Board chats/Direct/Unread filters, grouped conversation sections, board cover avatars, experience labels, and a small terracotta unread indicator. Removed the separate polling presence row from this screen.
+- Home and Search now show local catalog places before a query and fall back to provider Discover when the local browse returns no places. The fallback uses the user's home base when available. Clicking a transient provider result now opens a place detail route and resolves Details in the same provider session; Add to Board remains available from that screen.
+- Reviewed TomTom's current docs: standard Places Search has no photo content or URL. A separate POI Photos service exists but is marked private preview and unavailable under free evaluation or Pay As You Grow. No unlicensed or generated image fallback was added; local catalog photos continue to render normally. Research and links are in [Places Provider Research](PLACES-PROVIDER-RESEARCH.md).
+- Provider detail responses are excluded from persisted React Query state, and browse/search provider results retain zero cache lifetime. Static mobile checks are being rerun; no local native build or device test was run.
+
+## 2026-12-20 - Mobile API error diagnosis and production URL correction
+
+- Set the repository-level `EXPO_PUBLIC_API_URL` GitHub Actions secret to `https://outscout-api-server.onrender.com`, so production Android builds use the production Nest API. The production environment secret endpoint returned 404 because that GitHub environment is not configured; the repository secret is available to the workflow. Existing installs keep their saved Settings → Connection URL until reset to the build default.
+- Verified the main API root returns HTTP 200 and the Places API `/health` returns HTTP 200. A single authenticated, bounded production Places probe returned `404 Route POST:/internal/provider-route/discover not found`; this confirms the deployed Places service is older than the provider-routing source, and explains the app's proxied 503. TomTom cannot return results from production until the current Places API routing build is deployed and its Suggest/Discover routes are configured.
+- Started the local API and Places API from their existing `.env` files for read-only checks. The local catalog endpoints returned HTTP 200 with zero items and `/ready` returned ready; the local catalog database currently has no place rows. One authenticated internal TomTom Discover request returned three Jaipur results, so local TomTom configuration and upstream data are working. The app's authenticated Nest proxy was not exercised without an app user session.
+- Added client UUID guards so transient provider IDs never call catalog detail/photo endpoints or enter saved experience drafts. The experience create DTO now rejects non-UUID catalog IDs before proxying. Expected 401/403 session failures are diagnostic warnings, while handled request errors no longer invoke React Native's development redbox through `console.error`.
+- TomTom Photos remains unavailable from standard Places Search; no fabricated or unentitled imagery is used. No mobile native build or device test was run.
+
 ## 2026-12-20 - TomTom fallback, profile redesign and Share experience
 
 - Enabled the local Places API TomTom Suggest/Discover configuration and verified the provider route returns TomTom results. Added web provider fallback and the provider detail page, plus deployment setup notes for Render.

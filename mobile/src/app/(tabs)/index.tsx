@@ -29,16 +29,37 @@ export default function HomeScreen() {
   const [category, setCategory] = useState<string | null>(null);
   const [grid, setGrid] = useState(false);
   const [saving, setSaving] = useState<CatalogPlace | null>(null);
-  const me = useQuery({ queryKey: queryKeys.me(), queryFn: api.me }).data?.user;
+  const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
+  const me = meQuery.data?.user;
+  const homeBase = me?.homeBase?.trim() ?? '';
   const unread = useQuery({ queryKey: queryKeys.unreadNotifications(), queryFn: api.getUnreadNotificationCount }).data?.unreadCount ?? 0;
   const places = useQuery({
-    queryKey: ['catalog', 'home-inspiration'],
-    queryFn: ({ signal }) => api.getCatalogPlaces({ limit: 50 }, signal),
-    staleTime: 60_000,
+    queryKey: ['catalog', 'inspiration', homeBase],
+    enabled: meQuery.isSuccess || meQuery.isError,
+    queryFn: async ({ signal }) => {
+      const catalog = await api.getCatalogPlaces({ limit: 50 }, signal);
+      if (catalog.items.length || signal.aborted) return catalog;
+      const query = homeBase
+        ? `popular attractions in ${homeBase}`
+        : 'popular places in India';
+      return api.discoverCatalogPlaces(query, { maxResults: 20 }, signal);
+    },
+    staleTime: 0,
+    gcTime: 0,
   });
   const all = places.data?.items ?? [];
   const categories = [...new Map(all.map((place) => [place.category.slug, place.category])).values()];
   const visible = category ? all.filter((place) => place.category.slug === category) : all;
+  const openPlaceDetails = (place: CatalogPlace) => {
+    if (place.providerReference) {
+      router.push({
+        pathname: '/catalog',
+        params: { provider: JSON.stringify(place.providerReference) },
+      });
+      return;
+    }
+    router.push({ pathname: '/catalog', params: { place: place.id } });
+  };
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const firstName = me?.name.trim().split(/\s+/)[0];
@@ -89,10 +110,10 @@ export default function HomeScreen() {
               detail={item.category.name}
               location={`${item.city.name}${item.region?.name ? `, ${item.region.name}` : ''}`}
               image={item.primaryImageUrl}
-              heroEntityId={item.id}
+              heroEntityId={item.providerReference ? undefined : item.id}
               featured
               compact={grid}
-              onPress={() => router.push({ pathname: '/catalog', params: { place: item.id } })}
+              onPress={() => openPlaceDetails(item)}
               onSave={() => setSaving(item)}
             />
           </View>
