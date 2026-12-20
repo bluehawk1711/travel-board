@@ -25,7 +25,10 @@ function loadApi(fetchRequest, origin = 'http://api.example.test') {
     'react-native': { Platform: { OS: 'web' } },
     '@travel-board/shared': shared,
     './api-url-store': { apiUrlReady: Promise.resolve(), getApiUrl: () => origin },
-    './logger': { logger: { error() {} } },
+    './device-info': {
+      getSessionDeviceMeta: () => ({ deviceName: 'Transport test browser', platform: 'web' }),
+    },
+    './logger': { logger: { error() {}, warn() {} } },
     './development-photo': evaluate(path.resolve(__dirname, '../src/lib/development-photo.ts')),
     './uuid': evaluate(path.resolve(__dirname, '../src/lib/uuid.ts')),
   };

@@ -3,6 +3,30 @@ const { test } = require('node:test');
 const { loadApi } = require('./api-harness.cjs');
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
+test('email and Google sign-in send session device metadata with their credentials', async () => {
+  const calls = [];
+  const client = loadApi(async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return json({ accessToken: 'access', refreshToken: 'refresh', user: { id: 'user' } });
+  });
+
+  await client.api.login('traveler@example.test', 'test-password');
+  await client.api.register('traveler', 'traveler@example.test', 'test-password');
+  await client.api.googleMobile('test-google-id-token');
+
+  assert.deepEqual(calls.map(({ url }) => new URL(url).pathname), [
+    '/auth/login', '/auth/register', '/auth/google/mobile',
+  ]);
+  assert.equal(calls[0].body.email, 'traveler@example.test');
+  assert.equal(calls[0].body.password, 'test-password');
+  assert.equal(calls[1].body.username, 'traveler');
+  assert.equal(calls[2].body.idToken, 'test-google-id-token');
+  for (const { body } of calls) {
+    assert.equal(body.deviceName, 'Transport test browser');
+    assert.equal(body.platform, 'web');
+  }
+});
+
 test('a gateway failure during token refresh preserves the stored session', async () => {
   const client = loadApi(async (url) => json({}, url.endsWith('/auth/refresh') ? 502 : 401));
   await client.saveTokens('expired-access', 'valid-refresh');
