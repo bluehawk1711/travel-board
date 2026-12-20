@@ -98,23 +98,17 @@ The web app never calls TomTom directly. Clients call the Main API, the Main API
 
 ### 1. Places API (`places-api/.env` locally, or Render service `outscout-places-api`)
 
-Set every gate below. The four request caps must be positive integers. `TOMTOM_TERMS_VERIFIED=true` and `TOMTOM_BILLING_LIMIT_CONFIGURED=true` are operator attestations; also set a real spending limit in the TomTom dashboard.
+To activate TomTom, set `TOMTOM_ENABLED=true` and provide `TOMTOM_API_KEY`. The optional request-cap overrides below default to 15,000 monthly and 500 daily requests overall, plus 3,000 monthly and 100 daily per user. These are application request limits, not a TomTom billing guarantee.
 
 ```dotenv
 PLACES_API_INTERNAL_KEY=<same strong random key as the Main API>
 TOMTOM_ENABLED=true
 TOMTOM_API_KEY=<TomTom Orbis Maps Places Search key>
-TOMTOM_MONTHLY_REQUEST_CAP=15000
-TOMTOM_DAILY_REQUEST_CAP=500
-TOMTOM_USER_MONTHLY_REQUEST_CAP=3000
-TOMTOM_USER_DAILY_REQUEST_CAP=100
-TOMTOM_TERMS_VERIFIED=true
-TOMTOM_BILLING_LIMIT_CONFIGURED=true
 PLACES_SUGGEST_PROVIDER=tomtom
 PLACES_DISCOVER_PROVIDER=tomtom
 ```
 
-Leave `PLACES_NEARBY_PROVIDER` unset; the TomTom adapter has no Nearby operation. If a provider route is enabled while any gate is false, the Places API refuses to start. Apply catalog migrations `0003` and `0004` before enabling (`pnpm --dir places-api build && pnpm --dir places-api db:migrate`, or Render pre-deploy `node dist/migrate.js`). Restart the Places API after changing these values.
+The Places API still needs `PLACES_API_INTERNAL_KEY` for authenticated Main API proxy requests. `PLACES_SUGGEST_PROVIDER` and `PLACES_DISCOVER_PROVIDER` select TomTom for those operations. Leave `PLACES_NEARBY_PROVIDER` unset; the TomTom adapter has no Nearby operation. Application request caps are optional overrides and use defaults when omitted. Apply catalog migrations `0003` and `0004` before enabling (`pnpm --dir places-api build && pnpm --dir places-api db:migrate`, or Render pre-deploy `node dist/migrate.js`). Restart the Places API after changing these values.
 
 ### 2. Main API (`backend/.env` / `backend/.env.local`, or Render service `outscout-api`)
 
@@ -147,7 +141,7 @@ curl -X POST http://127.0.0.1:4001/internal/provider-route/suggest \
 
 ## Trip planning services
 
-Apply app migrations through `0034` and catalog migrations through `0004` before upgrading the API and clients. Migration `0031` adds blocking, moderation reports and private saved places. Migration `0032` stores optional account onboarding selections. Migration `0033` adds nullable local start and end times to existing plans. Migration `0034` stores per-member board push mute preferences. Catalog migrations `0003` and `0004` add provider usage accounting. Keep the full backend build output, including `dist/shared`, with `pnpm start:prod` as the entry point. The app and catalog schemas were verified on local loopback databases. Confirm the migration journal and backup recovery before applying to staging or hosted databases. Provider activation still requires the configured account and billing gates.
+Apply app migrations through `0034` and catalog migrations through `0004` before upgrading the API and clients. Migration `0031` adds blocking, moderation reports and private saved places. Migration `0032` stores optional account onboarding selections. Migration `0033` adds nullable local start and end times to existing plans. Migration `0034` stores per-member board push mute preferences. Catalog migrations `0003` and `0004` add provider usage accounting. Keep the full backend build output, including `dist/shared`, with `pnpm start:prod` as the entry point. The app and catalog schemas were verified on local loopback databases. Confirm the migration journal and backup recovery before applying to staging or hosted databases. TomTom activation requires only TOMTOM_ENABLED=true and TOMTOM_API_KEY; provider routes still require the shared internal key and operation selection.
 
 Set `ROUTING_API_URL` for driving and optionally `ROUTING_WALKING_API_URL` and `ROUTING_CYCLING_API_URL` for a self-hosted or approved OSRM service using each profile. `ROUTING_API_TIMEOUT_MS` controls the deadline. Unconfigured modes show schematic connections and keep maps and editing usable. Verify real distance, travel time and route-corridor suggestions on a known trip. [OSRM HTTP API](https://project-osrm.org/docs/v5.24.0/api/)
 

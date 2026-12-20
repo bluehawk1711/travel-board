@@ -119,17 +119,15 @@ Add these in **Environment → Environment Variables**.
 | `PLACES_DATABASE_URL` | Yes | `postgresql://user:password@host/neondb?sslmode=require` — the **separate** Neon database for the catalog |
 | `PLACES_CACHE_MB` | No | `64` (valid range `1`–`128`) |
 | `PLACES_API_INTERNAL_KEY` | Yes for TomTom and admin | Long random secret, same value on Main API and Places API |
-| `PLACES_SUGGEST_PROVIDER` | Optional | `tomtom` only after all TomTom gates are enabled |
-| `PLACES_DISCOVER_PROVIDER` | Optional | `tomtom` only after all TomTom gates are enabled |
+| `PLACES_SUGGEST_PROVIDER` | Optional | Set to `tomtom` to route Suggest through TomTom |
+| `PLACES_DISCOVER_PROVIDER` | Optional | Set to `tomtom` to route Discover through TomTom |
 | `PLACES_NEARBY_PROVIDER` | No | Leave unset. TomTom has no Nearby operation. Only `google` is accepted here. |
 | `TOMTOM_ENABLED` | TomTom | `true` |
 | `TOMTOM_API_KEY` | TomTom | API key from TomTom |
-| `TOMTOM_MONTHLY_REQUEST_CAP` | TomTom | Positive integer, for example `15000` |
-| `TOMTOM_DAILY_REQUEST_CAP` | TomTom | Positive integer, for example `500` |
-| `TOMTOM_USER_MONTHLY_REQUEST_CAP` | TomTom | Positive integer, for example `3000` |
-| `TOMTOM_USER_DAILY_REQUEST_CAP` | TomTom | Positive integer, for example `100` |
-| `TOMTOM_TERMS_VERIFIED` | TomTom | Literal `true` — operator attestation |
-| `TOMTOM_BILLING_LIMIT_CONFIGURED` | TomTom | Literal `true` — operator attestation |
+| `TOMTOM_MONTHLY_REQUEST_CAP` | No | Optional override; default `15000` |
+| `TOMTOM_DAILY_REQUEST_CAP` | No | Optional override; default `500` |
+| `TOMTOM_USER_MONTHLY_REQUEST_CAP` | No | Optional override; default `3000` |
+| `TOMTOM_USER_DAILY_REQUEST_CAP` | No | Optional override; default `100` |
 | `GOOGLE_PLACES_NEW_ENABLED` | No | Leave `false`/unset unless using Google Places API (New) |
 | `GOOGLE_PLACES_NEW_API_KEY` | No | Server-only key for Google Places API (New) |
 | `GOOGLE_PLACES_NEW_MONTHLY_REQUEST_CAP` | No | Positive integer if Google is enabled |
@@ -149,25 +147,11 @@ Add these in **Environment → Environment Variables**.
 
 Do **not** set `PORT` manually. Render assigns it.
 
-### 3.4 TomTom activation gates
+### 3.4 TomTom activation and request limits
 
-The Places API starts TomTom only when **all** of these are true:
+TomTom activation requires `TOMTOM_ENABLED=true` and a non-empty `TOMTOM_API_KEY`. The service also needs the shared `PLACES_API_INTERNAL_KEY` so the Main API can call its authenticated provider routes. Set `PLACES_SUGGEST_PROVIDER=tomtom` and/or `PLACES_DISCOVER_PROVIDER=tomtom` for the operations to use TomTom. The TomTom route cannot serve Nearby requests.
 
-1. `TOMTOM_ENABLED=true`
-2. `TOMTOM_TERMS_VERIFIED=true`
-3. `TOMTOM_BILLING_LIMIT_CONFIGURED=true`
-4. `PLACES_API_INTERNAL_KEY` is non-empty
-5. `TOMTOM_API_KEY` is non-empty
-6. All four request caps are positive integers:
-   - `TOMTOM_MONTHLY_REQUEST_CAP`
-   - `TOMTOM_DAILY_REQUEST_CAP`
-   - `TOMTOM_USER_MONTHLY_REQUEST_CAP`
-   - `TOMTOM_USER_DAILY_REQUEST_CAP`
-7. Places migrations `0003` and `0004` are applied.
-
-If you set `PLACES_SUGGEST_PROVIDER=tomtom` or `PLACES_DISCOVER_PROVIDER=tomtom` while any gate is false, the service fails to start with a clear error. Set the route variables only after the gates are complete.
-
-The database counter enforces the configured request caps across all service instances. The `*_VERIFIED` and `*_BILLING_LIMIT_CONFIGURED` values are operator attestations. They do not create a spend limit in TomTom. Set a real limit in the TomTom dashboard.
+The Places API applies default PostgreSQL request caps of 15,000 monthly and 500 daily across users, plus 3,000 monthly and 100 daily per user. Each cap can be overridden with its matching `TOMTOM_*_REQUEST_CAP` variable; these overrides are optional. This is an application request limit, not a TomTom monetary billing control. Provider usage accounting still requires catalog migrations `0003` and `0004`. A route set while TomTom is disabled or its key is missing causes a clear startup error.
 
 ### 3.5 TomTom key setup
 
@@ -554,23 +538,22 @@ Or run **Build Capacitor Demo** in GitHub Actions with repository secret `CAPACI
 ### TomTom
 
 - [ ] Key exists in TomTom and includes Places Search API.
-- [ ] TomTom billing/spend limit is set.
-- [ ] All four request caps are positive.
 - [ ] `TOMTOM_ENABLED=true`.
-- [ ] `TOMTOM_TERMS_VERIFIED=true`.
-- [ ] `TOMTOM_BILLING_LIMIT_CONFIGURED=true`.
+- [ ] `TOMTOM_API_KEY` is present on the Places API only.
+- [ ] `PLACES_API_INTERNAL_KEY` matches between the Main API and Places API.
 - [ ] `PLACES_SUGGEST_PROVIDER=tomtom`.
 - [ ] `PLACES_DISCOVER_PROVIDER=tomtom`.
 - [ ] `PLACES_NEARBY_PROVIDER` is unset.
+- [ ] Catalog migrations `0003` and `0004` are applied for provider usage accounting.
 - [ ] Provider diagnostic route shows request counts.
 
-Production verification on 2026-12-16 found the Places API healthy after applying catalog migrations `0000`–`0004`, but TomTom suggestions returned HTTP 503 and the live admin catalog health proxy returned 404. The production environment was missing `PLACES_API_INTERNAL_KEY`; a new strong key is now in ignored root `.env.prod` and GitHub's `production-server` secrets. Set that exact same key on both Render services before retesting admin/provider routes. Do not mark TomTom enabled based only on a populated `TOMTOM_API_KEY`: the service also requires verified terms and billing gates, all four request caps, and a selected suggest/discover route. Configure and verify those values in Render before retrying a live provider request. GitHub does not propagate its secrets to Render.
+Production verification on 2026-12-16 found the Places API healthy after applying catalog migrations `0000`–`0004`, but TomTom suggestions returned HTTP 503 and the live admin catalog health proxy returned 404. The production environment was missing `PLACES_API_INTERNAL_KEY`; a new strong key is now in ignored root `.env.prod` and GitHub's `production-server` secrets. Set that exact same key on both Render services before retesting admin/provider routes. This historical checklist predates the simplified activation flow. Current TomTom activation uses `TOMTOM_ENABLED=true` and `TOMTOM_API_KEY`; configured operation routes and the shared internal key remain necessary for the authenticated proxy. GitHub does not propagate its secrets to Render.
 
 ### TomTom follow-up — 2026-12-18
 
 The configured production TomTom key was tested directly against the current Orbis Places API and returned five suggestions for a Jaipur query. The provider adapter had requested `position` from Suggest, but current TomTom Suggest responses do not provide coordinates; coordinates come from Details. The adapter now requests supported Suggest attributes only, the mobile client retains coordinate-free suggestions instead of filtering them out, and selecting a suggestion resolves Details before creating a board item. See TomTom's [Suggest response](https://docs.tomtom.com/places-search-api/documentation/places-search/suggest) and [Details response](https://docs.tomtom.com/places-search-api/documentation/places-search/details).
 
-The Main API provider proxy was still returning HTTP 503 during the pre-deploy check. Deploy the current `places-api` and `backend` source revisions, then verify `/health`, `/ready`, an authenticated `/places/catalog/provider/suggest` request and a Details resolution through the Main API. The direct key test confirms provider credentials and search access; it does not prove the deployed proxy has the current adapter/configuration. Keep commercial-provider gates and spend caps enabled, and do not place provider keys in either client bundle.
+The Main API provider proxy was still returning HTTP 503 during the pre-deploy check. Deploy the current `places-api` and `backend` source revisions, then verify `/health`, `/ready`, an authenticated `/places/catalog/provider/suggest` request and a Details resolution through the Main API. The direct key test confirms provider credentials and search access; it does not prove the deployed proxy has the current adapter/configuration. Keep provider keys server-side; the current TomTom request caps have built-in defaults and optional overrides.
 
 ### Cloudinary and uploads
 
@@ -605,7 +588,7 @@ The Main API provider proxy was still returning HTTP 503 during the pre-deploy c
 | Google login redirects with `redirect_uri_mismatch` | Callback URL differs | Match `GOOGLE_CALLBACK_URL` and Google Console redirect URI exactly |
 | Places API `/ready` returns 503 | Catalog DB unreachable or migrations missing | Check `PLACES_DATABASE_URL`; run `node dist/migrate.js` |
 | TomTom requests return 503 | Key invalid, account lacks Places Search, quota reached or network timeout | Check TomTom key, plan, usage route and Render logs |
-| Places API crashes with `requires the selected provider to be enabled` | A provider route is set before its gates are enabled | Enable every provider gate or remove the route variable |
+| Places API crashes with `requires the selected provider to be enabled` | A provider route is set while its provider switch is false or the provider API key is missing | Set `TOMTOM_ENABLED=true` and `TOMTOM_API_KEY` for TomTom, or remove the route variable |
 | Upload returns 503 | Cloudinary credentials invalid or file storage failed | Check Cloudinary values and logs; fallback requires complete R2 or Cloudinary config |
 | Uploaded file disappears after deploy | Render local disk is ephemeral | Enable Cloudinary or attach a persistent disk and set `UPLOAD_DIR` |
 | WebSocket updates disconnect | Service is asleep or multiple instances with local state | Use a paid always-on instance; keep Socket.IO on one Main API service |

@@ -182,13 +182,13 @@ test("TomTom quota exhaustion fails closed before making a provider call", async
   assert.equal(fetchCount, 0);
 });
 
-test("provider activation requires terms, billing attestations and all request caps", () => {
+test("TomTom activates with enablement and API key and uses default request caps", () => {
   const names = [
     "PLACES_DATABASE_URL",
     "PLACES_API_INTERNAL_KEY",
+    "PLACES_SUGGEST_PROVIDER",
+    "PLACES_DISCOVER_PROVIDER",
     "TOMTOM_ENABLED",
-    "TOMTOM_TERMS_VERIFIED",
-    "TOMTOM_BILLING_LIMIT_CONFIGURED",
     "TOMTOM_API_KEY",
     "TOMTOM_MONTHLY_REQUEST_CAP",
     "TOMTOM_DAILY_REQUEST_CAP",
@@ -199,31 +199,36 @@ test("provider activation requires terms, billing attestations and all request c
   try {
     process.env.PLACES_DATABASE_URL = "postgres://localhost/outscout_places";
     process.env.PLACES_API_INTERNAL_KEY = "gateway-key";
+    process.env.PLACES_SUGGEST_PROVIDER = "tomtom";
+    process.env.PLACES_DISCOVER_PROVIDER = "tomtom";
     process.env.TOMTOM_ENABLED = "true";
     process.env.TOMTOM_API_KEY = "server-only-key";
-    process.env.TOMTOM_MONTHLY_REQUEST_CAP = "100";
-    process.env.TOMTOM_DAILY_REQUEST_CAP = "10";
-    process.env.TOMTOM_USER_MONTHLY_REQUEST_CAP = "20";
-    process.env.TOMTOM_USER_DAILY_REQUEST_CAP = "5";
-    delete process.env.PLACES_API_INTERNAL_KEY;
-    process.env.TOMTOM_TERMS_VERIFIED = "true";
-    process.env.TOMTOM_BILLING_LIMIT_CONFIGURED = "true";
-    assert.equal(serviceConfig().tomtom.enabled, false);
+    for (const name of names.slice(6)) delete process.env[name];
+    const enabled = serviceConfig().tomtom;
+    assert.equal(enabled.enabled, true);
+    assert.equal(enabled.apiKey, "server-only-key");
+    assert.deepEqual(serviceConfig().routing, {
+      suggest: "tomtom",
+      discover: "tomtom",
+      nearby: undefined,
+    });
+    assert.deepEqual(
+      {
+        monthly: enabled.monthlyRequestCap,
+        daily: enabled.dailyRequestCap,
+        userMonthly: enabled.userMonthlyRequestCap,
+        userDaily: enabled.userDailyRequestCap,
+      },
+      { monthly: 15_000, daily: 500, userMonthly: 3_000, userDaily: 100 },
+    );
 
-    process.env.PLACES_API_INTERNAL_KEY = "gateway-key";
-    process.env.TOMTOM_TERMS_VERIFIED = "false";
-    process.env.TOMTOM_BILLING_LIMIT_CONFIGURED = "true";
+    delete process.env.PLACES_SUGGEST_PROVIDER;
+    delete process.env.PLACES_DISCOVER_PROVIDER;
+    process.env.TOMTOM_ENABLED = "false";
     assert.equal(serviceConfig().tomtom.enabled, false);
-
-    process.env.TOMTOM_TERMS_VERIFIED = "true";
-    process.env.TOMTOM_BILLING_LIMIT_CONFIGURED = "false";
+    process.env.TOMTOM_ENABLED = "true";
+    delete process.env.TOMTOM_API_KEY;
     assert.equal(serviceConfig().tomtom.enabled, false);
-
-    process.env.TOMTOM_BILLING_LIMIT_CONFIGURED = "true";
-    delete process.env.TOMTOM_USER_DAILY_REQUEST_CAP;
-    assert.equal(serviceConfig().tomtom.enabled, false);
-    process.env.TOMTOM_USER_DAILY_REQUEST_CAP = "5";
-    assert.equal(serviceConfig().tomtom.enabled, true);
   } finally {
     for (const name of names) {
       const value = previous.get(name);

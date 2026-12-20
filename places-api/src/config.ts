@@ -7,6 +7,28 @@ function integerEnv(name: string, fallback: number, max: number): number {
 }
 
 const MAX_POSTGRES_INTEGER = 2_147_483_647;
+const DEFAULT_TOMTOM_LIMITS = {
+  monthlyRequestCap: 15_000,
+  dailyRequestCap: 500,
+  userMonthlyRequestCap: 3_000,
+  userDailyRequestCap: 100,
+} as const;
+
+function optionalUsageCap(name: string, fallback: number) {
+  const configured = process.env[name]?.trim();
+  if (!configured) return fallback;
+  const value = Number(configured);
+  if (
+    !Number.isSafeInteger(value) ||
+    value < 1 ||
+    value > MAX_POSTGRES_INTEGER
+  ) {
+    throw new Error(
+      `${name} must be an integer between 1 and ${MAX_POSTGRES_INTEGER}.`,
+    );
+  }
+  return value;
+}
 
 export function databaseUrl() {
   const value = process.env.PLACES_DATABASE_URL;
@@ -28,14 +50,24 @@ export function isLocalCatalogDatabase(connectionString: string) {
 
 export function serviceConfig() {
   const tomtomKey = process.env.TOMTOM_API_KEY?.trim();
-  const tomtomCap = Number(process.env.TOMTOM_MONTHLY_REQUEST_CAP ?? 0);
-  const tomtomDailyCap = Number(process.env.TOMTOM_DAILY_REQUEST_CAP ?? 0);
-  const tomtomUserMonthlyCap = Number(
-    process.env.TOMTOM_USER_MONTHLY_REQUEST_CAP ?? 0,
-  );
-  const tomtomUserDailyCap = Number(
-    process.env.TOMTOM_USER_DAILY_REQUEST_CAP ?? 0,
-  );
+  const tomtomLimits = {
+    monthlyRequestCap: optionalUsageCap(
+      "TOMTOM_MONTHLY_REQUEST_CAP",
+      DEFAULT_TOMTOM_LIMITS.monthlyRequestCap,
+    ),
+    dailyRequestCap: optionalUsageCap(
+      "TOMTOM_DAILY_REQUEST_CAP",
+      DEFAULT_TOMTOM_LIMITS.dailyRequestCap,
+    ),
+    userMonthlyRequestCap: optionalUsageCap(
+      "TOMTOM_USER_MONTHLY_REQUEST_CAP",
+      DEFAULT_TOMTOM_LIMITS.userMonthlyRequestCap,
+    ),
+    userDailyRequestCap: optionalUsageCap(
+      "TOMTOM_USER_DAILY_REQUEST_CAP",
+      DEFAULT_TOMTOM_LIMITS.userDailyRequestCap,
+    ),
+  };
   const googleKey = process.env.GOOGLE_PLACES_NEW_API_KEY?.trim();
   const googleCap = Number(
     process.env.GOOGLE_PLACES_NEW_MONTHLY_REQUEST_CAP ?? 0,
@@ -56,16 +88,7 @@ export function serviceConfig() {
     );
   const tomtomEnabled =
     process.env.TOMTOM_ENABLED === "true" &&
-    process.env.TOMTOM_TERMS_VERIFIED === "true" &&
-    process.env.TOMTOM_BILLING_LIMIT_CONFIGURED === "true" &&
-    Boolean(process.env.PLACES_API_INTERNAL_KEY?.trim()) &&
-    Boolean(tomtomKey) &&
-    validCaps(
-      tomtomCap,
-      tomtomDailyCap,
-      tomtomUserMonthlyCap,
-      tomtomUserDailyCap,
-    );
+    Boolean(tomtomKey);
   const googleEnabled =
     process.env.GOOGLE_PLACES_NEW_ENABLED === "true" &&
     process.env.GOOGLE_PLACES_NEW_TERMS_VERIFIED === "true" &&
@@ -97,6 +120,9 @@ export function serviceConfig() {
         `${variable} requires the selected provider to be enabled.`,
       );
     }
+    if (value === "tomtom" && !process.env.PLACES_API_INTERNAL_KEY?.trim()) {
+      throw new Error(`${variable} requires PLACES_API_INTERNAL_KEY.`);
+    }
     return value;
   };
   return {
@@ -107,10 +133,7 @@ export function serviceConfig() {
     tomtom: {
       enabled: tomtomEnabled,
       apiKey: tomtomEnabled ? tomtomKey : undefined,
-      monthlyRequestCap: tomtomEnabled ? tomtomCap : 0,
-      dailyRequestCap: tomtomEnabled ? tomtomDailyCap : 0,
-      userMonthlyRequestCap: tomtomEnabled ? tomtomUserMonthlyCap : 0,
-      userDailyRequestCap: tomtomEnabled ? tomtomUserDailyCap : 0,
+      ...tomtomLimits,
     },
     google: {
       enabled: googleEnabled,
