@@ -51,6 +51,7 @@ import { createCollaborationClient, createTravelWorkspaceClient, UI_MESSAGES, ty
 import { apiUrlReady, getApiUrl } from './api-url-store';
 import { logger } from './logger';
 import { resolveDevelopmentPhoto } from './development-photo';
+import { isUuid } from './uuid';
 
 const ACCESS_TOKEN_KEY = 'auth.accessToken';
 const REFRESH_TOKEN_KEY = 'auth.refreshToken';
@@ -71,7 +72,9 @@ export function asPlaceResult(place: CatalogPlace): PlaceResult {
     placeId: place.id,
     name: place.name,
     formattedAddress: place.formattedAddress ?? place.city.name,
-    location: { lat: place.latitude, lng: place.longitude },
+    location: place.coordinatesAvailable === false
+      ? null
+      : { lat: place.latitude, lng: place.longitude },
     types: [place.category.slug],
     rating: null,
     userRatingCount: null,
@@ -130,6 +133,7 @@ function providerSuggestionAsCatalogPlace(
     name: place.name,
     latitude: place.location?.latitude ?? 0,
     longitude: place.location?.longitude ?? 0,
+    coordinatesAvailable: place.location !== null,
     shortDescription: null,
     formattedAddress: place.formattedAddress,
     primaryImageUrl: null,
@@ -151,7 +155,6 @@ async function suggestProviderPlaces(
   const response = await apiFetch<ProviderSearchResponse>('/places/catalog/provider/suggest', {
     method: 'POST',
     signal,
-    quietErrors: true,
     body: JSON.stringify({
       query,
       sessionId,
@@ -265,6 +268,11 @@ async function apiFetch<T>(
   path: string,
   init: RequestInit & { quietErrors?: boolean } = {},
 ): Promise<T> {
+  const conversationId = /^\/chat\/conversations\/([^/?]+)/.exec(path)?.[1];
+  if (conversationId && !isUuid(conversationId)) {
+    throw new ApiError(UI_MESSAGES.CHAT.UNAVAILABLE, 400);
+  }
+
   const { quietErrors = false, ...requestInit } = init;
   // First call after a cold start may race the persisted URL override load.
   await apiUrlReady;
@@ -421,14 +429,14 @@ export const collaborationApi = createCollaborationClient<ChatMessage>(apiFetch)
 
 export const api = {
   register(
-    name: string,
+    username: string,
     email: string,
     password: string,
     onboarding?: OnboardingProfileInput,
   ): Promise<TokensResponse> {
     return apiFetch<TokensResponse>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, email, password, ...onboarding }),
+      body: JSON.stringify({ name: username, username, email, password, ...onboarding }),
     });
   },
 
@@ -535,24 +543,21 @@ export const api = {
       const providerQuery = [filters.q?.trim(), filters.destination?.trim()]
         .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index)
         .join(' ');
-      if (!filters.providerFallback || !providerQuery || local.items.length || filters.offset) return local;
-      try {
-        const { response, sessionId } = await suggestProviderPlaces(providerQuery, {
-          latitude: filters.lat,
-          longitude: filters.lng,
-          radiusMeters: filters.radius,
-          maxResults: Math.min(filters.limit ?? 10, 10),
-        }, signal);
-        return {
-          items: response.items
-            .filter((place) => place.location !== null)
-            .map((place) => providerSuggestionAsCatalogPlace(place, sessionId)),
-          nextOffset: null,
-        };
-      } catch {
-        // The curated catalog remains usable if a commercial provider is not configured or is unavailable.
-        return local;
-      }
+      // Every user-entered text query can fall back to the configured Places
+      // provider. Browsing without a query remains catalog-only, and callers
+      // can explicitly opt out when they need strictly local results.
+      const shouldUseProvider = filters.providerFallback ?? Boolean(providerQuery);
+      if (!shouldUseProvider || !providerQuery || local.items.length || filters.offset) return local;
+      const { response, sessionId } = await suggestProviderPlaces(providerQuery, {
+        latitude: filters.lat,
+        longitude: filters.lng,
+        radiusMeters: filters.radius,
+        maxResults: Math.min(filters.limit ?? 10, 10),
+      }, signal);
+      return {
+        items: response.items.map((place) => providerSuggestionAsCatalogPlace(place, sessionId)),
+        nextOffset: null,
+      };
     })();
   },
 
@@ -573,6 +578,18 @@ export const api = {
     signal?: AbortSignal,
   ) {
     return suggestProviderPlaces(query, options, signal);
+  },
+
+  getProviderPlaceDetails(
+    reference: ProviderPlaceReference,
+    sessionId: string,
+    signal?: AbortSignal,
+  ) {
+    return apiFetch<ProviderPlaceSuggestion>('/places/catalog/provider/details', {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({ reference, sessionId }),
+    });
   },
 
   getSavedPlaces(offset = 0, limit = 24, signal?: AbortSignal) {

@@ -1,13 +1,13 @@
 import { LoadingSection } from '@/components/ui/loading-section';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { PillButton } from '@/components/ui/pill-button';
+import { EmptySection } from '@/components/ui/empty-section';
 import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -16,6 +16,7 @@ import { track } from '@/lib/analytics';
 import { UI_MESSAGES } from '@travel-board/shared';
 import type { NotificationItem } from '@/lib/types';
 import { queryKeys } from '@/lib/query-keys';
+import { isUuid } from '@/lib/uuid';
 
 const PAGE_SIZE = 30;
 
@@ -35,7 +36,9 @@ function timeAgo(iso: string): string {
 
 /** One-line sentence per notification type (mirrors backend push copy). */
 function notificationSentence(item: NotificationItem): string {
-  const name = item.actor.name;
+  const name = typeof item.actor?.name === 'string' && item.actor.name.trim()
+    ? item.actor.name.trim()
+    : 'Someone';
   const boardTitle =
     typeof item.metadata?.['boardTitle'] === 'string'
       ? (item.metadata['boardTitle'] as string)
@@ -82,20 +85,20 @@ function notificationSentence(item: NotificationItem): string {
 function notificationRoute(item: NotificationItem): Href | null {
   switch (item.type) {
     case 'FOLLOW_REQUEST':
-      return item.targetId
+      return isUuid(item.targetId)
         ? { pathname: '/user/[id]', params: { id: item.targetId, tab: 'requests' } }
         : null;
     case 'NEW_FOLLOWER':
-      return `/user/${item.actor.id}`;
+      return isUuid(item.actor.id) ? `/user/${item.actor.id}` : null;
     case 'NEW_CHAT_MESSAGE':
-      return item.targetId ? `/chat/${item.targetId}` : null;
+      return isUuid(item.targetId) ? `/chat/${item.targetId}` : null;
     case 'NEW_BOARD_FOLLOWER':
     case 'NEW_COMMENT':
     case 'NEW_LIKE':
     case 'NEW_SAVE':
     case 'TRIP_REMINDER':
     case 'BOARD_ANNOUNCEMENT':
-      return item.targetId ? `/board/${item.targetId}` : null;
+      return isUuid(item.targetId) ? `/board/${item.targetId}` : null;
     default:
       return null;
   }
@@ -127,7 +130,23 @@ export default function NotificationsScreen() {
     },
   });
 
-  const items = query.data?.items ?? [];
+  // The API response may include older notification rows from before actor
+  // projections were normalized. Keep malformed records out of the native
+  // list instead of allowing a missing array/actor field to break the screen.
+  const items: NotificationItem[] = Array.isArray(query.data?.items)
+    ? query.data.items
+        .filter((item) =>
+          Boolean(item && typeof item.id === 'string' && item.actor && typeof item.actor === 'object'),
+        )
+        .map((item) => ({
+          ...item,
+          actor: {
+            id: typeof item.actor?.id === 'string' ? item.actor.id : '',
+            name: typeof item.actor?.name === 'string' ? item.actor.name : 'Someone',
+            avatarUrl: typeof item.actor?.avatarUrl === 'string' ? item.actor.avatarUrl : null,
+          },
+        }))
+    : [];
   const hasUnread = items.some((item) => !item.read);
 
   const handleTap = (item: NotificationItem) => {
@@ -157,7 +176,7 @@ export default function NotificationsScreen() {
         }
       />
 
-      <FlashList
+      <FlatList
         data={items}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
@@ -174,7 +193,7 @@ export default function NotificationsScreen() {
                 />
               ) : (
                 <ThemedText type="smallBold" themeColor="textSecondary">
-                  {item.actor.name.slice(0, 2).toUpperCase()}
+                  {(item.actor.name || 'SO').slice(0, 2).toUpperCase()}
                 </ThemedText>
               )}
             </View>
@@ -196,11 +215,23 @@ export default function NotificationsScreen() {
           </Pressable>
         )}
         contentContainerStyle={styles.listContent}
+        style={styles.list}
+        keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
-          query.isLoading ? <LoadingSection for="notifications" /> : (
-            <ThemedText themeColor="textSecondary" style={styles.emptyText}>
-              {UI_MESSAGES.NOTIFICATIONS.EMPTY}
-            </ThemedText>
+          query.isLoading ? <LoadingSection for="notifications" /> : query.isError ? (
+            <EmptySection
+              title="Notifications could not load"
+              description="Check your connection and try again."
+              icon="notifications-outline"
+              action="Try again"
+              onAction={() => { void query.refetch(); }}
+            />
+          ) : (
+            <EmptySection
+              title={UI_MESSAGES.NOTIFICATIONS.EMPTY}
+              description="When something needs your attention, you’ll find it here."
+              icon="notifications-outline"
+            />
           )
         }
       />
@@ -218,6 +249,9 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: Spacing.three,
     paddingBottom: Spacing.four,
+  },
+  list: {
+    flex: 1,
   },
   row: {
     flexDirection: 'row',
@@ -242,9 +276,5 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 10,
-  },
-  emptyText: {
-    textAlign: 'center',
-    paddingVertical: Spacing.four,
   },
 });

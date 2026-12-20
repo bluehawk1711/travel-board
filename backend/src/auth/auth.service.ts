@@ -69,6 +69,16 @@ export class AuthService {
       throw new ConflictException(MESSAGES.AUTH.EMAIL_EXISTS);
     }
 
+    const username = dto.username?.trim().toLowerCase() || null;
+    if (username) {
+      const existingUsername = await this.db.query.users.findFirst({
+        where: eq(users.username, username),
+      });
+      if (existingUsername) {
+        throw new ConflictException(MESSAGES.AUTH.USERNAME_TAKEN);
+      }
+    }
+
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     const hasOnboardingSubmission =
       dto.onboardingPlan !== undefined || dto.onboardingInterests !== undefined;
@@ -76,7 +86,8 @@ export class AuthService {
       .insert(users)
       .values({
         email: dto.email.toLowerCase(),
-        name: dto.name,
+        name: username ?? dto.name,
+        username,
         passwordHash,
         onboardingPlan: dto.onboardingPlan ?? null,
         onboardingInterests: dto.onboardingInterests ?? [],

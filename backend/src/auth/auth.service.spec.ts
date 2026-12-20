@@ -100,6 +100,67 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('refreshToken');
       expect(result.user.email).toBe('test@test.com');
     });
+
+    it('stores a mobile username as both the handle and account name', async () => {
+      mockDb.query.users.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          id: 'new-user',
+          email: 'test@test.com',
+          username: 'wanderer_1',
+          name: 'wanderer_1',
+          avatarUrl: null,
+        });
+      const insertedUser = {
+        id: 'new-user',
+        email: 'test@test.com',
+        username: 'wanderer_1',
+        name: 'wanderer_1',
+        avatarUrl: null,
+      };
+      const values = jest
+        .fn()
+        .mockImplementation((row: Record<string, unknown>) =>
+          'email' in row
+            ? { returning: jest.fn().mockResolvedValue([insertedUser]) }
+            : Promise.resolve(undefined),
+        );
+      mockDb.insert.mockReturnValue({ values });
+      mockJwtService.signAsync.mockResolvedValue('mock-token');
+
+      const result = await service.register({
+        email: 'test@test.com',
+        name: 'wanderer_1',
+        username: 'Wanderer_1',
+        password: 'password123',
+      });
+
+      expect(values).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          username: 'wanderer_1',
+          name: 'wanderer_1',
+        }),
+      );
+      expect(result.user.username).toBe('wanderer_1');
+    });
+
+    it('rejects an already claimed username', async () => {
+      mockDb.query.users.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'another-user' });
+
+      await expect(
+        service.register({
+          email: 'test@test.com',
+          name: 'wanderer_1',
+          username: 'wanderer_1',
+          password: 'password123',
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockDb.insert).not.toHaveBeenCalled();
+    });
   });
 
   describe('login', () => {

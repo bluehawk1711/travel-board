@@ -1,8 +1,14 @@
-import * as Google from 'expo-auth-session/providers/google';
-import * as WebBrowser from 'expo-web-browser';
+import {
+  GoogleOneTapSignIn,
+  isCancelledResponse,
+  isErrorWithCode,
+  isNoSavedCredentialFoundResponse,
+  isSuccessResponse,
+  statusCodes,
+} from 'react-native-nitro-google-signin';
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@/components/ui/brand-icons';
 
 import { AuthError } from '@/components/auth-shell';
@@ -15,26 +21,19 @@ import { useAuthStore } from '@/lib/auth-store';
 import { queryClient } from '@/lib/query-client';
 import { UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
 
-WebBrowser.maybeCompleteAuthSession();
+const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
+const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim();
+const hasNativeGoogleConfig =
+  Boolean(GOOGLE_WEB_CLIENT_ID) &&
+  (Platform.OS !== 'ios' || Boolean(GOOGLE_IOS_CLIENT_ID));
 
-/**
- * Google OAuth client IDs. Real IDs come from Google Cloud Console via
- * `EXPO_PUBLIC_GOOGLE_*` env vars — until they are configured, clearly-fake
- * placeholders keep the sign-in screen rendering (the request hook throws
- * on Android when androidClientId is undefined). Exchanging a token with a
- * placeholder ID fails at Google, so real credentials are still required
- * for sign-in to actually work.
- */
-const DEMO_CLIENT_SUFFIX = '.apps.googleusercontent.com';
-const GOOGLE_IOS_CLIENT_ID =
-  process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ||
-  `demo-ios-client-id${DEMO_CLIENT_SUFFIX}`;
-const GOOGLE_ANDROID_CLIENT_ID =
-  process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ||
-  `demo-android-client-id${DEMO_CLIENT_SUFFIX}`;
-const GOOGLE_WEB_CLIENT_ID =
-  process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ||
-  `demo-web-client-id${DEMO_CLIENT_SUFFIX}`;
+if (hasNativeGoogleConfig && GOOGLE_WEB_CLIENT_ID) {
+  GoogleOneTapSignIn.configure({
+    webClientId: GOOGLE_WEB_CLIENT_ID,
+    iosClientId: GOOGLE_IOS_CLIENT_ID,
+    autoSelectOnSignIn: false,
+  });
+}
 
 export function GoogleButton({
   style,
@@ -49,48 +48,60 @@ export function GoogleButton({
   const router = useRouter();
   const setSession = useAuthStore((state) => state.setSession);
   const [error, setError] = useState<string | null>(null);
-  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    iosClientId: GOOGLE_IOS_CLIENT_ID,
-    androidClientId: GOOGLE_ANDROID_CLIENT_ID,
-    webClientId: GOOGLE_WEB_CLIENT_ID,
-  }, { scheme: 'travelboard' });
+  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    const idToken = response?.type === 'success' ? response.params.id_token : null;
-    if (!idToken) return;
+  const continueWithGoogle = async () => {
+    track('clickGoogleLogin');
+    setError(null);
 
-    let active = true;
-    void api
-      .googleMobile(idToken, onboardingProfile)
-      .then(async (tokens) => {
-        if (!active) return;
-        await onAccountCreated?.();
-        queryClient.clear();
-        await setSession(tokens);
-        router.replace((tokens.user.username ? '/(tabs)' : '/(auth)/username') as Href);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(
-          err instanceof ApiError ? err.message : UI_MESSAGES.AUTH.GOOGLE_FAILED,
-        );
-      });
+    if (!hasNativeGoogleConfig) {
+      setError(UI_MESSAGES.AUTH.GOOGLE_FAILED);
+      return;
+    }
 
-    return () => {
-      active = false;
-    };
-  }, [response, router, setSession, onboardingProfile, onAccountCreated]);
+    setLoading(true);
+    try {
+      await GoogleOneTapSignIn.checkPlayServices();
+
+      let response = await GoogleOneTapSignIn.signIn();
+      if (isCancelledResponse(response)) return;
+
+      if (isNoSavedCredentialFoundResponse(response)) {
+        response = await GoogleOneTapSignIn.createAccount();
+      }
+      if (isCancelledResponse(response)) return;
+
+      if (isNoSavedCredentialFoundResponse(response)) {
+        response = await GoogleOneTapSignIn.presentExplicitSignIn();
+      }
+      if (isCancelledResponse(response)) return;
+      if (!isSuccessResponse(response)) {
+        throw new Error(UI_MESSAGES.AUTH.GOOGLE_FAILED);
+      }
+
+      const tokens = await api.googleMobile(response.data.idToken, onboardingProfile);
+      await onAccountCreated?.();
+      queryClient.clear();
+      await setSession(tokens);
+      router.replace((tokens.user.username ? '/(tabs)' : '/(auth)/username') as Href);
+    } catch (err) {
+      if (isErrorWithCode(err) && err.code === statusCodes.SIGN_IN_CANCELLED) return;
+      setError(
+        err instanceof ApiError ? err.message : UI_MESSAGES.AUTH.GOOGLE_FAILED,
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <>
       <Pressable
-        onPress={() => {
-          track('clickGoogleLogin');
-          void promptAsync();
-        }}
-        disabled={!request}
+        onPress={() => void continueWithGoogle()}
+        disabled={loading}
         accessibilityRole="button"
         accessibilityLabel={UI_MESSAGES.AUTH.GOOGLE_CONTINUE}
+        accessibilityState={{ disabled: loading, busy: loading }}
         style={({ pressed }) => [
           styles.button,
           {
@@ -98,14 +109,14 @@ export function GoogleButton({
             borderColor: theme.borderSubtle,
           },
           pressed && styles.pressed,
-          !request && styles.disabled,
+          loading && styles.disabled,
           style,
         ]}
       >
-        {request ? (
-          <Ionicons name="logo-google" size={18} color={theme.primary} />
-        ) : (
+        {loading ? (
           <ActivityIndicator size="small" color={theme.textSecondary} />
+        ) : (
+          <Ionicons name="logo-google" size={18} color={theme.primary} />
         )}
         <ThemedText type="smallBold">{UI_MESSAGES.AUTH.GOOGLE_CONTINUE}</ThemedText>
       </Pressable>

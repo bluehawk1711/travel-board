@@ -27,6 +27,7 @@ function loadApi(fetchRequest, origin = 'http://api.example.test') {
     './api-url-store': { apiUrlReady: Promise.resolve(), getApiUrl: () => origin },
     './logger': { logger: { error() {} } },
     './development-photo': evaluate(path.resolve(__dirname, '../src/lib/development-photo.ts')),
+    './uuid': evaluate(path.resolve(__dirname, '../src/lib/uuid.ts')),
   };
   return evaluate(path.resolve(__dirname, '../src/lib/api.ts'), {
     require(name) {

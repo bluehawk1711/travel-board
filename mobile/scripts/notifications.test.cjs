@@ -16,11 +16,20 @@ const helperJs = ts.transpileModule(readFileSync(helperFile, 'utf8'), {
 const helperExports = {};
 vm.runInNewContext(helperJs, { exports: helperExports });
 const routingFile = path.join(sourceRoot, 'lib/push-notification-routing.ts');
+const uuidFile = path.join(sourceRoot, 'lib/uuid.ts');
+const uuidJs = ts.transpileModule(readFileSync(uuidFile, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const uuidExports = {};
+vm.runInNewContext(uuidJs, { exports: uuidExports });
 const routingJs = ts.transpileModule(readFileSync(routingFile, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const routingExports = {};
-vm.runInNewContext(routingJs, { exports: routingExports });
+vm.runInNewContext(routingJs, {
+  exports: routingExports,
+  require: (id) => id === './uuid' ? uuidExports : require(id),
+});
 
 test('the runtime channel matches the native default channel in Expo config', () => {
   const notificationPlugin = config.expo.plugins.find(
@@ -48,18 +57,22 @@ test('Android creates the channel before token registration and foreground sound
 
 test('notification taps map chat, board, follower and unknown payloads safely', () => {
   const route = routingExports.pushNotificationRoute;
+  const conversationId = '11111111-1111-4111-8111-111111111111';
+  const boardId = '22222222-2222-4222-8222-222222222222';
+  const userId = '33333333-3333-4333-8333-333333333333';
   assert.deepEqual(JSON.parse(JSON.stringify(route({
-    type: 'NEW_CHAT_MESSAGE', targetId: 'conversation-1', targetType: 'CONVERSATION',
-  }))), { pathname: '/chat/[id]', params: { id: 'conversation-1' } });
+    type: 'NEW_CHAT_MESSAGE', targetId: conversationId, targetType: 'CONVERSATION',
+  }))), { pathname: '/chat/[id]', params: { id: conversationId } });
   assert.deepEqual(JSON.parse(JSON.stringify(route({
-    type: 'TRIP_REMINDER', targetId: 'board-1', targetType: 'BOARD',
-  }))), { pathname: '/board/[id]', params: { id: 'board-1' } });
+    type: 'TRIP_REMINDER', targetId: boardId, targetType: 'BOARD',
+  }))), { pathname: '/board/[id]', params: { id: boardId } });
   assert.deepEqual(JSON.parse(JSON.stringify(route({
-    type: 'BOARD_CHECKLIST_CHANGE', targetId: 'board-1', targetType: 'BOARD',
-  }))), { pathname: '/board/[id]', params: { id: 'board-1' } });
+    type: 'BOARD_CHECKLIST_CHANGE', targetId: boardId, targetType: 'BOARD',
+  }))), { pathname: '/board/[id]', params: { id: boardId } });
   assert.deepEqual(JSON.parse(JSON.stringify(route({
-    type: 'NEW_FOLLOWER', actorId: 'user-1',
-  }))), { pathname: '/user/[id]', params: { id: 'user-1' } });
+    type: 'NEW_FOLLOWER', actorId: userId,
+  }))), { pathname: '/user/[id]', params: { id: userId } });
+  assert.equal(route({ type: 'NEW_CHAT_MESSAGE', targetId: '[id]' }), '/notifications');
   assert.equal(route({ type: 'COLLABORATION_INVITATION' }), '/(tabs)/chat');
   assert.equal(route({ type: 'UNRECOGNIZED' }), '/notifications');
   assert.equal(route(null), '/notifications');

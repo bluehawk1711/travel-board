@@ -1,27 +1,8 @@
-# Starts every Outcasts dev server in its own window, in one command:
-#
-#   Web      http://localhost:3000   (Next.js)
-#   API      http://localhost:4000   (NestJS + Socket.IO, watch mode)
-#   Places   http://localhost:4001   (Fastify catalog, optional)
-#   Expo     http://localhost:8081   (Metro bundler; press "a" for Android)
-#
-# Usage (preferred): start-dev.bat
-# Usage (PowerShell): powershell -NoProfile -ExecutionPolicy Bypass -File .\start-dev.ps1
-#
-# Common flags:
-#   -Install    run `pnpm install` in every app first
-#   -Check      only validate the setup and print the plan (starts nothing)
-#   -NoPlaces   skip the Places catalog service
-#   -NoMobile   skip the Expo/Metro window
-#   -Tunnel     expose the API through ngrok even without an Expo ngrok URL
-#   -NoTunnel   keep the API local even when Expo has an ngrok URL configured
-#   -PostgresBin override the installed PostgreSQL bin directory
-#
-# Keep this file plain ASCII: Windows PowerShell reads .ps1 as ANSI unless it
-# has a BOM, so typographic characters would break parsing.
-#
-# Each server runs in its own window so its logs stay readable; close a window
-# to stop that server.
+# Outscout dev launcher - Windows PowerShell 5.1+
+# Place this file and start-dev.bat in the repository root.
+# Normal startup waits only for PostgreSQL; all app servers start asynchronously.
+
+[CmdletBinding()]
 param(
     [switch]$Install,
     [switch]$Check,
@@ -29,311 +10,236 @@ param(
     [switch]$NoMobile,
     [switch]$Tunnel,
     [switch]$NoTunnel,
-    [string]$PostgresBin = "C:/Program Files/PostgreSQL/18/bin"
+    [string]$PostgresBin = "C:/Program Files/PostgreSQL/18/bin",
+    [ValidateRange(1, 600)]
+    [int]$DatabaseTimeout = 60
 )
 
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
-Set-Location $root
+$root = $PSScriptRoot
+Set-Location -LiteralPath $root
 
-function Write-Step([string]$message) {
-    Write-Host ""
-    Write-Host "== $message" -ForegroundColor Cyan
-}
-
-function Test-Command([string]$name) {
-    return [bool](Get-Command $name -ErrorAction SilentlyContinue)
-}
-
-function Test-PortInUse([int]$port) {
-    try {
-        $connections = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop
-        return [bool]$connections
-    } catch {
-        return $false
-    }
-}
-
-function Wait-ForHttp([string]$url, [int]$seconds = 90, [string]$expectedBody = "") {
-    $deadline = (Get-Date).AddSeconds($seconds)
-    while ((Get-Date) -lt $deadline) {
-        try {
-            $response = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 3 -ErrorAction Stop -Headers @{
-                "ngrok-skip-browser-warning" = "1"
-            }
-            if ($response.StatusCode -eq 200 -and (!$expectedBody -or $response.Content.Trim() -eq $expectedBody)) {
-                return $true
-            }
-        } catch {
-            # Server not up yet.
-        }
-        Start-Sleep -Seconds 2
-    }
-    return $false
-}
-
-function Get-ExpoTunnelOrigin {
-    $script = @'
+function Get-ConfiguredTunnel {
+    # Resolve the effective Expo URL using the same dotenv precedence as before.
+    $js = @'
 const { existsSync, readFileSync } = require('node:fs');
 const { parseEnv } = require('node:util');
-const name = 'EXPO_PUBLIC_API_URL';
 const files = ['.env', '.env.development', '.env.local', '.env.development.local'];
-const settings = Object.assign({}, ...files.map(file => 'mobile/' + file)
-  .filter(existsSync).map(file => parseEnv(readFileSync(file, 'utf8'))));
-const url = URL.parse(process.env[name] ?? settings[name] ?? '');
-if (url?.protocol === 'https:' && !url.port && !url.username && !url.password
-    && url.pathname === '/' && !url.search && !url.hash
-    && /^[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|dev|io)$/.test(url.hostname)) {
-  console.log(url.origin);
-}
+const settings = Object.assign({}, ...files.map(f => 'mobile/' + f)
+    .filter(existsSync).map(f => parseEnv(readFileSync(f, 'utf8'))));
+try {
+    const url = new URL(process.env.EXPO_PUBLIC_API_URL ?? settings.EXPO_PUBLIC_API_URL ?? '');
+    if (url.protocol === 'https:' && !url.port && !url.username && !url.password
+        && url.pathname === '/' && !url.search && !url.hash
+        && /^[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|dev|io)$/.test(url.hostname)) {
+        console.log(url.origin);
+    }
+} catch {}
 '@
-    $script | node -
-}
-
-function Start-ApiTunnel([string]$origin) {
-    if ($origin -and (Wait-ForHttp "$origin/health" 3 "Hello World!")) { return $origin }
-
-    $tunnelArgs = @("http", "http://127.0.0.1:4000", "--log=stdout")
-    if ($origin) { $tunnelArgs += "--url=$origin" }
-    $logs = Join-Path $root "tmp"
-    New-Item -ItemType Directory -Path $logs -Force | Out-Null
-    $agent = Start-Process -FilePath (Get-Command ngrok.exe).Source -ArgumentList $tunnelArgs `
-        -WorkingDirectory $root -WindowStyle Hidden -PassThru `
-        -RedirectStandardOutput (Join-Path $logs "ngrok.out.log") `
-        -RedirectStandardError (Join-Path $logs "ngrok.err.log")
-
-    if (!$origin) {
-        $deadline = (Get-Date).AddSeconds(15)
-        while (!$origin -and !$agent.HasExited -and (Get-Date) -lt $deadline) {
-            try {
-                $tunnels = Invoke-RestMethod -Uri "http://127.0.0.1:4040/api/tunnels" -TimeoutSec 2
-                $origin = $tunnels.tunnels | Where-Object {
-                    $_.public_url -like "https://*" -and $_.config.addr -eq "http://127.0.0.1:4000"
-                } | Select-Object -First 1 -ExpandProperty public_url
-            } catch {
-                # The local ngrok inspector starts with the agent.
-            }
-            if (!$origin) { Start-Sleep -Seconds 1 }
-        }
-    }
-
-    if ($origin -and !$agent.HasExited -and (Wait-ForHttp "$origin/health" 30 "Hello World!")) {
-        return $origin
-    }
-    Write-Warning "ngrok did not reach the Outscout API. Check tmp/ngrok.out.log and tmp/ngrok.err.log."
-}
-
-function Start-Server([string]$title, [string]$pnpmArgs) {
-    if ($Check) {
-        Write-Host ("   would start: pnpm {0}" -f $pnpmArgs)
-        return
-    }
-    $command = "title $title && pnpm $pnpmArgs"
-    Start-Process -FilePath "cmd.exe" -ArgumentList "/k", $command -WorkingDirectory $root -WindowStyle Normal
-    Write-Host ("   started: pnpm {0}" -f $pnpmArgs)
-}
-
-function Ensure-DevelopmentDatabase {
-    Write-Step "Checking the API database"
-    $inspection = & node (Join-Path $root "backend/scripts/dev-database.cjs") inspect
-    if ($LASTEXITCODE -ne 0) { throw "Could not resolve the API database. Check backend/.env.local and backend/.env." }
-    $database = $inspection | ConvertFrom-Json
-    if ($Check) {
-        if ($database.managedLocal) {
-            Write-Host "   would start the existing local PostgreSQL cluster on port 55432 before the API"
-        }
-        Write-Host "   would verify a SQL connection before starting servers"
-        return
-    }
-    if ($database.managedLocal) {
-        & (Join-Path $root "scripts/setup-local-postgres.ps1") -StartOnly -PostgresBin $PostgresBin
-    }
-    & node (Join-Path $root "backend/scripts/dev-database.cjs")
+    $origin = $js | node -
     if ($LASTEXITCODE -ne 0) {
-        throw "API database is unavailable. Fix its connection before starting servers. No database was reset or migrated."
+        Write-Warning "Could not read the Expo tunnel URL. Check mobile/.env."
+        return
     }
+    return $origin
 }
 
-# --- Preflight -------------------------------------------------
-Write-Step "Checking the toolchain"
-if (-not (Test-Command "pnpm")) {
-    Write-Host "pnpm is not on PATH. Install it with: npm install -g pnpm" -ForegroundColor Red
-    exit 1
-}
-Write-Host ("   pnpm " + (pnpm --version))
-if (-not (Test-Command "node")) {
-    Write-Host "node is not on PATH. Install Node 24+ (the Capacitor CLI needs it)." -ForegroundColor Red
-    exit 1
-}
-Write-Host ("   node " + (node --version))
+function Ensure-Database {
+    $helper = Join-Path $root "backend/scripts/dev-database.cjs"
+    $setup = Join-Path $root "scripts/setup-local-postgres.ps1"
 
-$tunnelOrigin = $null
-if (!$NoTunnel -and (!$NoMobile -or $Tunnel)) {
-    $tunnelOrigin = Get-ExpoTunnelOrigin
-}
-$startTunnel = !$NoTunnel -and ($Tunnel -or [bool]$tunnelOrigin)
-$ngrokAvailable = $startTunnel -and (Test-Command "ngrok.exe")
-if ($startTunnel) {
-    $requestedOrigin = if ($tunnelOrigin) { $tunnelOrigin } else { "account default" }
-    Write-Host "   ngrok API tunnel: $requestedOrigin"
-    if (!$ngrokAvailable) { Write-Warning "ngrok.exe is missing. The local services can still start." }
-}
-
-Write-Step "Checking environment files"
-$envFiles = @(
-    @{ Path = "backend\.env"; Required = $true; Hint = "copy backend\.env.example and fill DATABASE_URL, UPSTASH_*, JWT_*" },
-    @{ Path = "web\.env.local"; Required = $true; Hint = "set NEXT_PUBLIC_API_URL=http://localhost:4000" }
-)
-if (-not $NoPlaces) {
-    $envFiles += @{ Path = "places-api\.env"; Required = $false; Hint = "copy places-api\.env.example; without it /places/catalog returns 503" }
-}
-if (-not $NoMobile) {
-    $envFiles += @{ Path = "mobile\.env"; Required = $false; Hint = "copy mobile\.env.example and set EXPO_PUBLIC_API_URL" }
-}
-
-$missingRequired = $false
-foreach ($file in $envFiles) {
-    if (Test-Path (Join-Path $root $file.Path)) {
-        Write-Host ("   ok       " + $file.Path) -ForegroundColor Green
-    } elseif ($file.Required) {
-        Write-Host ("   MISSING  " + $file.Path + " - " + $file.Hint) -ForegroundColor Red
-        $missingRequired = $true
-    } else {
-        Write-Host ("   optional " + $file.Path + " - " + $file.Hint) -ForegroundColor Yellow
+    if (!(Test-Path -LiteralPath $helper -PathType Leaf)) {
+        throw "Missing backend/scripts/dev-database.cjs"
     }
-}
-if ($missingRequired -and -not $Check) {
-    Write-Host "Create the missing files above, then run this again." -ForegroundColor Red
-    exit 1
-}
 
-Write-Step "Checking ports"
-$services = @(
-    @{ Name = "API"; Port = 4000; Args = "--dir backend start:dev"; Skip = $false },
-    @{ Name = "Places"; Port = 4001; Args = "--dir places-api dev"; Skip = $NoPlaces },
-    @{ Name = "Web"; Port = 3000; Args = "--dir web dev"; Skip = $false },
-    @{ Name = "Expo"; Port = 8081; Args = "--dir mobile start"; Skip = $NoMobile }
-)
-
-foreach ($service in $services) {
-    if ($service.Skip) { continue }
-    if (Test-PortInUse $service.Port) {
-        Write-Host ("   port {0} busy - {1} may already be running" -f $service.Port, $service.Name) -ForegroundColor Yellow
-    } else {
-        Write-Host ("   port {0} free - {1}" -f $service.Port, $service.Name) -ForegroundColor Green
+    Write-Host "[DB] Resolving PostgreSQL configuration..." -ForegroundColor Cyan
+    $inspection = & node $helper inspect
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not resolve DATABASE_URL. Check backend/.env.local and backend/.env."
     }
-}
+    $database = ($inspection -join "`n") | ConvertFrom-Json
 
-if ($Install) {
-    Write-Step "Installing dependencies"
-    foreach ($dir in @("backend", "web", "mobile", "places-api")) {
-        if (-not (Test-Path (Join-Path $root $dir))) { continue }
-        Write-Host ("   pnpm install --dir " + $dir)
-        if (-not $Check) {
-            & pnpm --dir $dir install --frozen-lockfile
+    if ($database.managedLocal) {
+        if (!(Test-Path -LiteralPath $setup -PathType Leaf)) {
+            throw "Missing scripts/setup-local-postgres.ps1"
+        }
+
+        if ($Check) {
+            Write-Host "[DB] Would start the managed local PostgreSQL cluster on port 55432."
+        } else {
+            Write-Host "[DB] Starting PostgreSQL if needed..." -ForegroundColor Cyan
+            $global:LASTEXITCODE = 0
+            & $setup -StartOnly -PostgresBin $PostgresBin
             if ($LASTEXITCODE -ne 0) {
-                Write-Host ("Dependency install failed in " + $dir) -ForegroundColor Red
-                exit 1
+                throw "Local PostgreSQL startup failed. Check the database setup script."
+            }
+        }
+    } else {
+        Write-Host "[DB] Using the PostgreSQL instance configured in DATABASE_URL."
+    }
+
+    if ($Check) {
+        Write-Host "[DB] Would verify a real SQL connection before launching servers."
+        return
+    }
+
+    # This is the only readiness wait in normal startup.
+    $deadline = (Get-Date).AddSeconds($DatabaseTimeout)
+    do {
+        & node $helper
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "[DB] PostgreSQL is ready." -ForegroundColor Green
+            return
+        }
+
+        if ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 1
+        }
+    } while ((Get-Date) -lt $deadline)
+
+    throw "PostgreSQL did not become ready. Check DATABASE_URL and PostgreSQL logs. No data was reset or migrated."
+}
+
+function Start-Window([string]$name, [string]$command) {
+    # No -Wait: each cmd window runs independently and keeps its own logs.
+    Start-Process -FilePath "cmd.exe" -WorkingDirectory $root `
+        -ArgumentList @("/d", "/k", "title Outscout $name && $command")
+    Write-Host "[STARTED] $name" -ForegroundColor Green
+}
+
+try {
+    foreach ($command in @("node", "pnpm")) {
+        if (!(Get-Command $command -ErrorAction SilentlyContinue)) {
+            throw "$command is not on PATH."
+        }
+    }
+    if ($Tunnel -and $NoTunnel) {
+        throw "Use either -Tunnel or -NoTunnel, not both."
+    }
+
+    $services = @(
+        @{ Name = "API";    Dir = "backend";    Port = 4000; Command = "pnpm --dir backend start:dev" }
+        @{ Name = "Places"; Dir = "places-api"; Port = 4001; Command = "pnpm --dir places-api dev" }
+        @{ Name = "Web";    Dir = "web";        Port = 3000; Command = "pnpm --dir web dev" }
+        @{ Name = "Expo";   Dir = "mobile";     Port = 8081; Command = "pnpm --dir mobile start" }
+    ) | Where-Object {
+        !($NoPlaces -and $_.Name -eq "Places") -and
+        !($NoMobile -and $_.Name -eq "Expo")
+    }
+
+    foreach ($service in $services) {
+        if (!(Test-Path -LiteralPath (Join-Path $root $service.Dir) -PathType Container)) {
+            throw "Missing project directory: $($service.Dir). Run from the repository root."
+        }
+    }
+
+    $envFiles = @("backend/.env", "web/.env.local")
+    if (!$NoPlaces) { $envFiles += "places-api/.env" }
+    if (!$NoMobile) { $envFiles += "mobile/.env" }
+    foreach ($file in $envFiles) {
+        if (!(Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) {
+            Write-Warning "Missing $file. Make sure the app has its environment variables configured."
+        }
+    }
+
+    $tunnelOrigin = $null
+    if (!$NoTunnel -and (!$NoMobile -or $Tunnel)) {
+        $tunnelOrigin = Get-ConfiguredTunnel
+    }
+    $startTunnel = !$NoTunnel -and ($Tunnel -or [bool]$tunnelOrigin)
+    $ngrok = $null
+    if ($startTunnel) {
+        $ngrok = Get-Command ngrok.exe -ErrorAction SilentlyContinue
+        if (!$ngrok) {
+            Write-Warning "ngrok.exe not found. Local servers will still start."
+        }
+    }
+
+    # Installs are never run automatically; -Install is an explicit opt-in.
+    if ($Install) {
+        foreach ($service in $services) {
+            Write-Host "[INSTALL] $($service.Dir)"
+            if (!$Check) {
+                & pnpm --dir $service.Dir install --frozen-lockfile
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Dependency installation failed in $($service.Dir)."
+                }
             }
         }
     }
-}
 
-# --- Database must be available before API liveness is considered useful. ---
-Ensure-DevelopmentDatabase
+    Ensure-Database
 
-# --- Launch ----------------------------------------------------
-Write-Step "Starting servers"
-foreach ($service in $services) {
-    if ($service.Name -eq "Expo") {
-        if ($Check -and !$service.Skip) { Start-Server "Outcasts Expo (after tunnel)" $service.Args }
-        continue
+    # Snapshot listening ports once; no per-app HTTP checks or retries.
+    try {
+        $listening = @(
+            [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
+                ForEach-Object { $_.Port }
+        )
+    } catch {
+        $listening = @()
+        Write-Warning "Could not inspect local ports. Check the server windows for conflicts."
     }
-    if ($service.Skip) {
-        Write-Host ("   skipped: " + $service.Name)
-        continue
-    }
-    if (!$Check -and (Test-PortInUse $service.Port)) {
-        Write-Host ("   using existing listener: " + $service.Name + " on port " + $service.Port)
-        continue
-    }
-    Start-Server ("Outcasts " + $service.Name) $service.Args
-}
 
-if ($Check) {
-    Write-Step "Check complete"
-    Write-Host "   The plan above is startable; nothing was launched."
-    exit 0
-}
-
-Write-Step "Waiting for the API and web app"
-$apiReady = Wait-ForHttp "http://localhost:4000/health" 120
-$activeTunnel = $null
-if ($startTunnel -and $ngrokAvailable) {
-    if ($apiReady -and (Wait-ForHttp "http://127.0.0.1:4000/health" 3 "Hello World!")) {
-        $activeTunnel = Start-ApiTunnel $tunnelOrigin
-    } else {
-        Write-Warning "ngrok was skipped because the local Outscout API on port 4000 did not answer."
-    }
-}
-$placesReady = $true
-if (-not $NoPlaces) {
-    $placesReady = Wait-ForHttp "http://localhost:4001/health" 120
-}
-$placesCatalogReady = $true
-if (-not $NoPlaces -and $placesReady) {
-    $placesCatalogReady = Wait-ForHttp "http://localhost:4000/places/catalog?limit=1" 30
-}
-$bannersSeeded = $false
-if (-not $NoPlaces -and $placesCatalogReady) {
-    Write-Step "Checking the image-backed discovery carousel"
-    & pnpm --dir backend db:seed-banners
-    $bannersSeeded = $LASTEXITCODE -eq 0
-    if (-not $bannersSeeded) {
-        Write-Warning "Discovery banner seeding was skipped. Search can still use image-backed catalog places as its fallback."
-    }
-}
-$mobileStarted = $false
-if (-not $NoMobile) {
-    Write-Step "Starting Expo after backend and places services are ready"
-    if ($activeTunnel) { $env:EXPO_PUBLIC_API_URL = $activeTunnel }
-    if (-not $NoPlaces -and (-not $placesReady -or -not $placesCatalogReady)) {
-        Write-Warning "The Places API is not ready. Catalog requests will be unavailable until it starts; check the Places window and its database configuration."
-    }
-    if (-not $apiReady) {
-        Write-Warning "Expo was not started because the local Outcasts API did not become healthy. Fix its database or startup error and rerun this script."
-    } elseif ($startTunnel -and -not $activeTunnel) {
-        Write-Warning "Expo was not started because the configured ngrok tunnel is unavailable. Check tmp/ngrok.err.log and rerun after the tunnel reaches the API."
-    } elseif (-not $NoPlaces -and (-not $placesReady -or -not $placesCatalogReady)) {
-        Write-Warning "Expo was not started because the Places catalog is unavailable. Fix the Places API/database and rerun so discovery and place screens do not start in a 503 state."
-    } else {
-        if (Test-PortInUse 8081) {
-            Write-Host "   using existing Expo listener on port 8081; restart Metro if the API address changed"
-        } else {
-            Start-Server "Outcasts Expo" "--dir mobile start"
+    if ($Check) {
+        foreach ($service in $services) {
+            $state = if ($listening -contains $service.Port) { "port busy" } else { "would start" }
+            Write-Host "[CHECK] $($service.Name): $state - $($service.Command)"
         }
-        $mobileStarted = $true
+        if ($startTunnel) {
+            Write-Host "[CHECK] Would launch ngrok if available."
+        }
+        Write-Host "Check complete. Nothing was launched."
+        exit 0
     }
-}
-$webReady = Wait-ForHttp "http://localhost:3000" 180
 
-Write-Step "Ready"
-$apiState = "not answering yet - check its window"
-if ($apiReady) { $apiState = "up" }
-Write-Host ("   API      http://localhost:4000  " + $apiState)
-if ($activeTunnel) {
-    Write-Host ("   Tunnel   " + $activeTunnel + "  up")
+    # Launch everything back-to-back. Do not wait for compilation or HTTP.
+    $launchFailed = $false
+    foreach ($service in $services) {
+        if ($listening -contains $service.Port) {
+            Write-Warning "$($service.Name): port $($service.Port) is already in use; skipping duplicate launch."
+            continue
+        }
+
+        try {
+            Start-Window $service.Name $service.Command
+        } catch {
+            Write-Warning "Could not launch $($service.Name): $($_.Exception.Message)"
+            $launchFailed = $true
+        }
+    }
+
+    # A known ngrok hostname already exists in Expo's environment configuration.
+    # Do not block Expo while ngrok connects. An assigned URL is shown in ngrok.
+    if ($startTunnel -and $ngrok) {
+        if (Get-Process -Name "ngrok" -ErrorAction SilentlyContinue) {
+            Write-Warning "ngrok is already running. Check that it forwards to port 4000."
+        } else {
+            $ngrokCommand = "ngrok.exe http http://127.0.0.1:4000"
+            if ($tunnelOrigin) {
+                $ngrokCommand += " --url=$tunnelOrigin"
+            }
+            try {
+                Start-Window "Tunnel" $ngrokCommand
+            } catch {
+                Write-Warning "Could not launch ngrok: $($_.Exception.Message)"
+                $launchFailed = $true
+            }
+        }
+        if (!$tunnelOrigin -and !$NoMobile) {
+            Write-Warning "For a newly assigned ngrok URL, set EXPO_PUBLIC_API_URL in mobile/.env.local and restart Metro."
+        }
+    }
+
+    Write-Host ""
+    Write-Host "Launch complete. Servers may still be compiling." -ForegroundColor Cyan
+    foreach ($service in $services) {
+        Write-Host ("  {0,-8} http://localhost:{1}" -f $service.Name, $service.Port)
+    }
+    Write-Host "Close a server window to stop that server."
+    if ($launchFailed) { exit 1 }
+    exit 0
+} catch {
+    Write-Host "[ERROR] $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
 }
-if (-not $NoPlaces) {
-    $placesState = "not answering yet - check its window"
-    if ($placesReady) { $placesState = "up" }
-    Write-Host ("   Places   http://localhost:4001  " + $placesState)
-}
-$webState = "compiling - check its window"
-if ($webReady) { $webState = "up" }
-Write-Host ("   Web      http://localhost:3000  " + $webState)
-if (-not $NoMobile -and $mobileStarted) {
-    Write-Host "   Expo     http://localhost:8081  (press 'a' in its window for Android)"
-}
-Write-Host ""
-Write-Host "Close a window to stop that server." -ForegroundColor DarkGray

@@ -485,3 +485,24 @@
 - Added `users.username` (unique, nullable during setup, migration `0036_harsh_loners.sql`) and returned it on `AuthUser`. Existing accounts were backfilled during migration. New registrations and new Google accounts land on the animated username setup screen, then complete setup and enter the app.
 - Added an always-visible Android top-left API URL button mounted at the root, in debug and release builds. It opens a sheet with the same runtime URL override, save, reset and validation behavior as Settings.
 - Checks passed: backend build and tests (30 unit suites, 166 tests; 7 e2e suites, 44 tests); mobile TypeScript, lint and Android export. Migration `0036` applied to the configured database (37 migrations; all 37 users have usernames). Device UI and gesture behavior remains owner-verified only.
+
+## 2026-12-18 - Mobile auth, discovery and notification recovery follow-up
+
+- Consolidated login and registration into one mobile form with an explicit mode switch. Registration asks for the unique username, keeps older clients compatible, and persists that username during account creation. The API URL shortcut is limited to the sign-in screen.
+- Fixed TomTom Suggest to request only fields supported by the current API. Suggest does not include coordinates; mobile now keeps coordinate-free suggestions visible, automatically uses provider fallback for any text search with no catalog matches, and resolves Details when saving a selected place. A direct production TomTom request using the configured key returned five results. The deployed Places/Main API proxy was still returning HTTP 503 before this source revision is deployed, so end-to-end production discovery remains pending deployment and retest. See [Places Provider Research](PLACES-PROVIDER-RESEARCH.md) and [Render Deployment](RENDER_DEPLOYMENT.md).
+- Removed the Home Experiences strip and the experience palette from the first board creation step. Replaced the Home filter picker with a compact list-based sheet. Centralized empty-state visuals use a larger accent outline icon without a colored background tile.
+- Replaced FlashList on the short notifications inbox with built-in FlatList, sanitized incomplete legacy actor projections, and added consistent empty/error retry states to address the notification route crash. No package was added.
+- Regression verification before this follow-up passed Places API build and 34 tests; backend build, 30 unit suites (168 tests) and 7 HTTP suites (44 tests); mobile TypeScript, Expo lint (0 errors, existing warnings), notification tests (4) and API transport tests (6). The notification-list change is being rechecked with mobile lint and TypeScript. No emulator, simulator or device was started; mobile runtime acceptance remains owner-verified.
+- Documentation and source now distinguish provider-direct availability from the not-yet-redeployed production proxy. Existing account records and the standard board editor remain compatible.
+
+## 2026-12-19 - Remove unused mobile dependencies
+
+- Removed unused mobile direct dependencies: `@gorhom/bottom-sheet`, `@shopify/react-native-skia`, `react-native-reanimated-carousel`, `expo-device`, `expo-linking`, `i18next`, `react-i18next`, `nativewind`, `react-native-ease` and the unused direct `zod` declaration. Removed the Skia build approval entry as well.
+- Regenerated the mobile pnpm lockfile offline; Expo-linking and Zod remain only where other tooling/runtime packages require them. Kept `expo-system-ui`, web platform packages and Expo navigation dependencies because they support app configuration or platform/runtime behavior.
+- No app build or runtime tests were run, per request. Binary size reduction has not been measured.
+
+## 2026-12-19 - Native Google sign-in
+
+- Replaced the mobile browser OAuth prompt with native Android Credential Manager and iOS Google Sign-In through Expo's `react-native-nitro-google-signin` integration. The app exchanges the returned Google ID token through the existing API endpoint; web keeps its browser OAuth flow.
+- Added the Expo config plugin and build-time iOS URL scheme derivation. Updated Android and iOS GitHub workflows to provide the iOS client ID during prebuild and removed the unused Android client ID environment variable.
+- Native sign-in needs a new Android/iOS build because the integration adds native code. No local app build or device test was run; owner verification with the configured Google clients and signing SHA-1s remains required.

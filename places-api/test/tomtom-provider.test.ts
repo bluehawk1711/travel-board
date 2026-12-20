@@ -20,11 +20,10 @@ const sample = {
       poiTypes: [{ name: "Memorial" }],
       address: {
         municipality: "New Delhi",
-        countrySubdivisionName: "Delhi",
+        countrySubdivision: "Delhi",
         country: "India",
-        countryCode: "IN",
+        countryCodeIso2: "IN",
       },
-      position: { type: "Point", coordinates: [77.2295, 28.6129] },
     },
     { type: "poi", title: "Missing stable reference" },
     { id: "action", type: "discoverAction", title: "Monuments" },
@@ -61,6 +60,10 @@ test("TomTom suggest uses the v3 session flow and normalizes result provenance",
   );
   assert.equal(calls[0].init.method, "POST");
   assert.equal(headers.get("TomTom-Api-Version"), "3");
+  assert.equal(
+    headers.get("Attributes"),
+    "results(id,type,title,subtitles,poiTypes,address)",
+  );
   assert.equal(headers.get("TomTom-Api-Key"), "server-only-key");
   assert.match(headers.get("Session-Id") ?? "", /^[0-9a-f-]{36}$/i);
   assert.equal(headers.get("Accept-Language"), "en-IN");
@@ -88,7 +91,7 @@ test("TomTom suggest uses the v3 session flow and normalizes result provenance",
       providerType: "poi",
     },
     name: "India Gate",
-    location: { longitude: 77.2295, latitude: 28.6129 },
+    location: null,
     formattedAddress: "New Delhi, India",
     locality: "New Delhi",
     region: "Delhi",

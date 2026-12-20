@@ -18,17 +18,18 @@ import {
   AuthField,
   AuthShell,
 } from '@/components/auth-shell';
+import { ApiUrlButton } from '@/components/api-url-button';
 import { GoogleButton } from '@/components/google-button';
 import { ThemedText } from '@/components/themed-text';
-import { Chip, PillButton } from '@/components/ui/pill-button';
-import { Radius, Spacing } from '@/constants/theme';
+import { PillButton } from '@/components/ui/pill-button';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
 import { useOnboardingStore } from '@/lib/onboarding-store';
 import { queryClient } from '@/lib/query-client';
-import { APP, UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
+import { APP, USERNAME_PATTERN, UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
 
 type AuthMode = 'sign-in' | 'register';
 
@@ -44,7 +45,7 @@ export default function AuthScreen() {
   const [mode, setMode] = useState<AuthMode>(
     params.mode === 'register' ? 'register' : 'sign-in',
   );
-  const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -57,11 +58,11 @@ export default function AuthScreen() {
   });
   const signUpMutation = useMutation({
     mutationFn: (vars: {
-      name: string;
+      username: string;
       email: string;
       password: string;
       onboarding: OnboardingProfileInput;
-    }) => api.register(vars.name, vars.email, vars.password, vars.onboarding),
+    }) => api.register(vars.username, vars.email, vars.password, vars.onboarding),
   });
   const submitting = signInMutation.isPending || signUpMutation.isPending;
 
@@ -112,8 +113,12 @@ export default function AuthScreen() {
       return;
     }
 
-    if (!name.trim() || !email.trim() || !password) {
+    if (!username.trim() || !email.trim() || !password) {
       setError(UI_MESSAGES.AUTH.ALL_FIELDS_REQUIRED);
+      return;
+    }
+    if (!USERNAME_PATTERN.test(username.trim().toLowerCase())) {
+      setError(UI_MESSAGES.AUTH.USERNAME_INVALID);
       return;
     }
     if (password.length < 8) {
@@ -128,7 +133,7 @@ export default function AuthScreen() {
     track('clickCreateAccount');
     try {
       const tokens = await signUpMutation.mutateAsync({
-        name: name.trim(),
+        username: username.trim().toLowerCase(),
         email: email.trim().toLowerCase(),
         password,
         onboarding: {
@@ -139,8 +144,6 @@ export default function AuthScreen() {
       queryClient.clear();
       await clearOnboardingProfile();
       await setSession(tokens);
-      // The route guard moves new accounts with no username to the swipe-in
-      // username setup screen before the app opens.
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
@@ -148,7 +151,7 @@ export default function AuthScreen() {
     }
   }, [
     mode,
-    name,
+    username,
     email,
     password,
     confirm,
@@ -173,20 +176,21 @@ export default function AuthScreen() {
   } as const;
 
   return (
-    <SafeAreaView
-      style={[styles.screen, { backgroundColor: theme.background }]}
-      edges={['top', 'bottom']}
-    >
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View style={styles.screen}>
+      <SafeAreaView
+        style={[styles.screen, { backgroundColor: theme.background }]}
+        edges={['top', 'bottom']}
       >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <AuthShell
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <AuthShell
             title={
               mode === 'sign-in'
                 ? UI_MESSAGES.AUTH.WELCOME_BACK
@@ -226,39 +230,18 @@ export default function AuthScreen() {
               </View>
             }
           >
-            <View
-              style={[
-                styles.modeRow,
-                { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
-              ]}
-              accessibilityRole="tablist"
-            >
-              <View style={styles.modeChip}>
-                <Chip
-                  label={UI_MESSAGES.AUTH.MODE_SIGN_IN}
-                  active={mode === 'sign-in'}
-                  onPress={() => switchMode('sign-in')}
-                />
-              </View>
-              <View style={styles.modeChip}>
-                <Chip
-                  label={UI_MESSAGES.AUTH.MODE_REGISTER}
-                  active={mode === 'register'}
-                  onPress={() => switchMode('register')}
-                />
-              </View>
-            </View>
-
             <Animated.View style={[styles.form, animatedForm]}>
               {mode === 'register' ? (
                 <AuthField
-                  label={UI_MESSAGES.AUTH.NAME_LABEL}
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Your name"
-                  autoCapitalize="words"
-                  autoComplete="name"
-                  textContentType="name"
+                  label={UI_MESSAGES.AUTH.USERNAME_LABEL}
+                  value={username}
+                  onChangeText={(value) => setUsername(value.toLowerCase())}
+                  placeholder={UI_MESSAGES.AUTH.USERNAME_PLACEHOLDER}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="username"
+                  textContentType="username"
+                  maxLength={20}
                   returnKeyType="next"
                 />
               ) : null}
@@ -340,10 +323,12 @@ export default function AuthScreen() {
                 onAccountCreated={mode === 'register' ? clearOnboardingProfile : undefined}
               />
             </Animated.View>
-          </AuthShell>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+            </AuthShell>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+      {mode === 'sign-in' ? <ApiUrlButton /> : null}
+    </View>
   );
 }
 
@@ -360,17 +345,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.five,
     gap: Spacing.four,
-  },
-  modeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    padding: Spacing.one,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-  },
-  modeChip: {
-    flex: 1,
   },
   form: {
     gap: Spacing.three,

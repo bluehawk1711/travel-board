@@ -20,11 +20,8 @@ import { disconnectSocket } from '@/lib/socket';
 import { UI_MESSAGES } from '@travel-board/shared';
 
 /**
- * Always-visible Android shortcut for the runtime API URL override.
- *
- * Mounted once in the root layout so it is reachable from every screen in both
- * debug and release builds. The Settings connection panel still exposes the
- * same control.
+ * Android shortcut for changing the runtime API URL from the sign-in screen.
+ * The Settings connection panel also exposes the same control after sign-in.
  */
 export function ApiUrlButton() {
   const theme = useTheme();
