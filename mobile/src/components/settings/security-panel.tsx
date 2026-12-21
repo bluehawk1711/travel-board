@@ -14,7 +14,8 @@ import { Ionicons } from '@/components/ui/brand-icons';
 import { PillButton } from '@/components/ui/pill-button';
 import { ThemedInput } from '@/components/ui/themed-input';
 import { ToggleRow } from '@/components/ui/toggle-row';
-import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { hapticFeedback } from '@/lib/haptics';
@@ -82,6 +83,7 @@ export function SecurityPanel({
 }) {
   const theme = useTheme();
   const dark = useResolvedScheme() === 'dark';
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
 
   const palette = {
@@ -181,7 +183,7 @@ export function SecurityPanel({
   return (
     <View style={styles.root}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.six }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -450,7 +452,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     padding: Spacing.three,
     gap: Spacing.three + Spacing.half,
-    paddingBottom: BottomTabInset + Spacing.six,
   },
   section: { gap: Spacing.two },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },

@@ -573,3 +573,10 @@
 - Raised the TomTom request timeout from 1.5 seconds to 5 seconds and added a 10-second Main API provider timeout (`PLACES_PROVIDER_TIMEOUT_MS`). Live TomTom Discover took up to about 1.8 seconds, which could exceed the old timeout.
 - The Main API now maps an unavailable Places provider route to a provider-unavailable response instead of the generic catalog error.
 - Checks: Places API build and 34 tests passed; backend catalog-client test and build passed. A local Places API run with `PLACES_DISCOVER_PROVIDER` unset and `PLACES_DISCOVERY_PROVIDER=tomtom` returned HTTP 200 from both `/internal/provider-route/discover` and `/suggest` with `provider: "tomtom"` and 3 results. Production Render redeploy and recheck remain pending.
+
+## 2026-12-21 - Full-screen Settings and chat filter spacing
+
+- Moved Settings and Diagnostics Logs out of the tab navigator to root stack routes, so the floating tab bar no longer shows on Settings, Manage Profile, Password & Security, Appearance, Notifications, Connection or Logs.
+- Updated Settings panel scroll padding and the Manage Profile save footer to use the bottom safe-area inset instead of the tab-bar inset.
+- Reduced the Chats filter row vertical padding from 12 to 4 to remove extra space above and below the filter pills.
+- Checks: mobile TypeScript and targeted ESLint passed. Device UI remains unverified.

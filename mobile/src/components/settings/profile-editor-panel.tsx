@@ -10,7 +10,7 @@ import { Ionicons } from '@/components/ui/brand-icons';
 import { PillButton } from '@/components/ui/pill-button';
 import { ThemedInput } from '@/components/ui/themed-input';
 import { ToggleRow } from '@/components/ui/toggle-row';
-import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { hapticFeedback } from '@/lib/haptics';
@@ -437,10 +437,9 @@ export function ProfileEditorPanel({ user }: { user: AuthUser }) {
           {
             backgroundColor: pageBackground,
             borderTopColor: palette.divider,
-            // Lift the actions above the floating tab bar on every safe-area
-            // configuration (gesture and three-button navigation included).
-            paddingBottom:
-              Math.max(BottomTabInset, insets.bottom + 82) + Spacing.three,
+            // Settings is a full-screen stack route, so the footer only needs
+            // the device safe-area inset (gesture or three-button navigation).
+            paddingBottom: insets.bottom + Spacing.three,
           },
         ]}
       >

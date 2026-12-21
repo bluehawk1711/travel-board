@@ -35,11 +35,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="following" options={{ href: null }} />
       <Tabs.Screen name="explore" options={{ href: null }} />
       {/* Profile is opened from the avatar in the Home header; its gear leads
-          to Settings, which is hidden from the bar as well. */}
+          to Settings, which is a full-screen stack route outside the tabs. */}
       <Tabs.Screen name="profile" options={{ href: null }} />
-      <Tabs.Screen name="settings" options={{ href: null }} />
-      {/* On-device diagnostics viewer, pushed from Settings → Diagnostics. */}
-      <Tabs.Screen name="logs" options={{ href: null }} />
     </Tabs>
   );
 }

@@ -15,7 +15,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { Reveal } from '@/components/premium/motion';
@@ -25,7 +25,7 @@ import { ProfileEditorPanel } from '@/components/settings/profile-editor-panel';
 import { SecurityPanel } from '@/components/settings/security-panel';
 import { ThemedText } from '@/components/themed-text';
 import { PillButton } from '@/components/ui/pill-button';
-import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { BUILD_DEFAULT_API_URL, normalizeApiUrl, useApiUrl, useApiUrlStore } from '@/lib/api-url-store';
@@ -121,6 +121,7 @@ export default function SettingsScreen() {
   const queryClient = useQueryClient();
   const signOut = useAuthStore((state) => state.signOut);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout>>(null);
+  const insets = useSafeAreaInsets();
 
   const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
   const user = meQuery.data?.user;
@@ -260,7 +261,7 @@ export default function SettingsScreen() {
 
   if (!panel) {
     return (
-      <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
+      <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'bottom', 'left', 'right']}>
         <ScreenHeader title="Settings" divider />
         <ScrollView contentContainerStyle={styles.menuContent} showsVerticalScrollIndicator={false}>
           <Pressable accessibilityRole="button" accessibilityLabel="Manage Profile" onPress={() => setPanel('profile')} style={[styles.menuProfile, { backgroundColor: theme.surfaceCard }]}>
@@ -355,7 +356,7 @@ export default function SettingsScreen() {
           )
         ) : (
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.six }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -591,7 +592,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  menuContent: { width: '100%', maxWidth: 580, alignSelf: 'center', padding: 14, gap: 21, paddingBottom: 106 },
+  menuContent: { width: '100%', maxWidth: 580, alignSelf: 'center', padding: 14, gap: 21, paddingBottom: Spacing.five },
   menuProfile: { flexDirection: 'row', alignItems: 'center', gap: 15, borderRadius: 17, padding: 16 },
   menuGroup: { gap: 8 },
   menuCard: { borderRadius: 15, paddingHorizontal: 14, overflow: 'hidden' },
@@ -601,7 +602,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   safe: { flex: 1, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
 
-  content: { padding: Spacing.three, gap: Spacing.three, paddingBottom: BottomTabInset + Spacing.six },
+  content: { padding: Spacing.three, gap: Spacing.three },
   profileLoading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   card: {
