@@ -17,15 +17,13 @@ export function ProfileUserRow({
   user: FollowUser;
   onPress?: () => void;
   trailing?: ReactNode;
-  /** Overrides the default @username / home-base line. */
+  /** Overrides the default bio / home-base line. */
   subtitle?: string | null;
 }) {
   const theme = useTheme();
-  const handle = user.username ? `@${user.username}` : null;
   const secondary =
     subtitle ??
-    [handle, user.bio?.trim() || user.homeBase?.trim()].filter(Boolean).join(' · ') ??
-    '';
+    [user.bio?.trim() || user.homeBase?.trim()].filter(Boolean).join(' · ');
 
   return (
     <View style={styles.row}>

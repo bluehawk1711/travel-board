@@ -1,20 +1,15 @@
 import { LoadingSection } from '@/components/ui/loading-section';
 import { EmptySection } from '@/components/ui/empty-section';
 import { Ionicons } from '@/components/ui/brand-icons';
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
-import { PlacePlanning } from '@/components/catalog/place-planning';
+import { PlaceDetailScreen } from '@/components/catalog/place-detail-screen';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { AnimatedScrollView } from '@/components/reacticx/parallax-header';
 import { ThemedText } from '@/components/themed-text';
@@ -23,11 +18,6 @@ import { SearchField } from '@/components/ui/search-field';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, asPlaceResult, providerSuggestionAsCatalogPlace } from '@/lib/api';
-import { useAuthStore } from '@/lib/auth-store';
-import { queryKeys } from '@/lib/query-keys';
-import { hapticFeedback } from '@/lib/haptics';
-import { useHeroStore } from '@/lib/hero-transition';
-import { isUuid } from '@/lib/uuid';
 import type { ProviderPlaceReference } from '@/lib/types';
 
 export default function CatalogScreen() {
@@ -47,7 +37,7 @@ export default function CatalogScreen() {
           key={`${providerReference.provider}:${providerReference.providerId}:${providerReference.sessionId}`}
           reference={providerReference}
         />
-      ) : place ? <PlaceDetail key={place} id={place} date={date} /> : <CatalogList key={city ?? 'all'} city={city} />}
+      ) : place ? <PlaceDetailScreen key={place} id={place} date={date} /> : <CatalogList key={city ?? 'all'} city={city} />}
     </SafeAreaView>
   );
 }
@@ -211,152 +201,6 @@ function CatalogList({ city }: { city?: string }) {
   );
 }
 
-function PlaceDetail({ id, date }: { id: string; date?: string }) {
-  const theme = useTheme();
-  const router = useRouter();
-  const validCatalogId = isUuid(id);
-  const heroRef = useRef<View>(null);
-  const setHeroDestination = useHeroStore((state) => state.setDestination);
-  const returnHero = useHeroStore((state) => state.returnHero);
-  const queryClient = useQueryClient();
-  const viewerId = useAuthStore((state) => state.user?.id);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [linkFailed, setLinkFailed] = useState(false);
-  const savedIds = useQuery({
-    queryKey: queryKeys.savedPlaceIds(),
-    queryFn: ({ signal }) => api.getSavedPlaceIds(signal),
-    enabled: Boolean(viewerId && validCatalogId),
-  });
-  const saved = savedIds.data?.placeIds.includes(id) ?? false;
-  const toggleSaved = useMutation({
-    mutationFn: () =>
-      saved ? api.removeSavedPlace(id) : api.savePlace(id),
-    onSuccess: () => {
-      hapticFeedback('success');
-      void queryClient.invalidateQueries({ queryKey: queryKeys.savedPlaceIds() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.savedPlaces() });
-    },
-  });
-  const savePlace = () => {
-    if (!viewerId) {
-      router.push('/(auth)/sign-in');
-      return;
-    }
-    toggleSaved.mutate();
-  };
-  const place = useQuery({ queryKey: ['catalog', 'place', id], queryFn: ({ signal }) => api.getCatalogPlace(id, signal), enabled: validCatalogId });
-  const photos = useQuery({ queryKey: ['catalog', 'photos', id], queryFn: ({ signal }) => api.getCatalogPhotos(id, signal), enabled: validCatalogId });
-  const item = place.data;
-  const primaryPhoto = photos.data?.find((photo) => photo.primary);
-  const measureHero = useCallback(() => {
-    if (!item?.primaryImageUrl) return;
-    heroRef.current?.measureInWindow((x, y, width) => {
-      if (width > 0) {
-        setHeroDestination(`place:${id}`, { x, y, width, height: 230, borderRadius: 0 });
-      }
-    });
-  }, [id, item?.primaryImageUrl, setHeroDestination]);
-  useEffect(() => {
-    if (!item?.primaryImageUrl) return;
-    const timer = setTimeout(measureHero, 60);
-    return () => clearTimeout(timer);
-  }, [item?.primaryImageUrl, id, measureHero]);
-  const leaveDetail = () => {
-    const active = useHeroStore.getState().active;
-    if (active?.entityId === `place:${id}` && returnHero(active.entityId)) {
-      setTimeout(() => {
-        if (router.canGoBack()) router.back();
-        else router.replace('/(tabs)');
-      }, 235);
-      return;
-    }
-    if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)');
-  };
-  const openLink = async (url: string) => {
-    setLinkFailed(false);
-    if (!url.startsWith('https://')) { setLinkFailed(true); return; }
-    await Linking.openURL(url).catch(() => setLinkFailed(true));
-  };
-
-  return (
-    <>
-      <ScreenHeader title={item?.city.name ?? 'Place'} divider onBack={leaveDetail} />
-      {item ? (
-        <View ref={heroRef} style={styles.heroWrap} onLayout={measureHero}>
-        <AnimatedScrollView
-          headerImage={item.primaryImageUrl ? { uri: item.primaryImageUrl } : undefined}
-          headerMaxHeight={item.primaryImageUrl ? 230 : 1}
-          contentContainerStyle={styles.list}
-        >
-          <View style={styles.placeHeading}>
-            <ThemedText type="title" accessibilityRole="header" style={styles.title}>{item.name}</ThemedText>
-            <View style={styles.locationLine}>
-              <Ionicons name="location-outline" size={17} color={theme.textSecondary} />
-              <ThemedText type="smallBold" themeColor="textSecondary">{item.formattedAddress ?? `${item.city.name}, ${item.category.name}`}</ThemedText>
-            </View>
-            <View style={styles.tagRow}>
-              <View style={[styles.categoryTag, { backgroundColor: theme.primaryContainer }]}>
-                <ThemedText type="smallBold">{item.category.name}</ThemedText>
-              </View>
-              {item.city.name ? <View style={[styles.categoryTag, { backgroundColor: theme.backgroundElement }]}><ThemedText type="small">{item.city.name}</ThemedText></View> : null}
-              {item.tags?.slice(0, 3).map((tag) => <View key={tag} style={[styles.categoryTag, { backgroundColor: theme.backgroundElement }]}><ThemedText type="small">{tag}</ThemedText></View>)}
-            </View>
-          </View>
-          <View style={styles.actionRow}>
-            <View style={styles.actionGrow}>
-              <PillButton label="Add to Board" onPress={() => setPickerOpen(true)} />
-            </View>
-            <View style={styles.actionGrow}>
-              <PillButton
-                variant="secondary"
-                label="Share Experience"
-                onPress={() => router.push(`/experience/new?placeId=${encodeURIComponent(id)}` as Href)}
-              />
-            </View>
-          </View>
-          {item.description || item.shortDescription ? (
-            <View style={[styles.detailCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
-              <ThemedText type="smallBold">About this place</ThemedText>
-              <ThemedText themeColor="textSecondary">{item.description ?? item.shortDescription}</ThemedText>
-            </View>
-          ) : null}
-          <View style={[styles.detailCard, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
-            <View style={styles.detailTitle}>
-              <View style={[styles.detailIcon, { backgroundColor: theme.primaryContainer }]}><Ionicons name="time-outline" size={19} color={theme.primary} /></View>
-              <ThemedText type="smallBold" accessibilityRole="header">Opening hours</ThemedText>
-            </View>
-            <ThemedText type="small" themeColor="textSecondary">{item.openingHours ?? 'Verified opening hours are unavailable.'}</ThemedText>
-          </View>
-          <View style={styles.actionRow}>
-            <View style={styles.actionGrow}><PillButton variant="secondary" label={saved ? 'Saved place' : 'Save place'} loading={toggleSaved.isPending} onPress={savePlace} /></View>
-            <View style={styles.actionGrow}><PillButton variant="secondary" label="Directions" onPress={() => void openLink(item.navigationUrl)} /></View>
-          </View>
-          {toggleSaved.isError ? <ThemedText accessibilityRole="alert" themeColor="danger">Couldn’t update saved places. Try again.</ThemedText> : null}
-          <PlacePlanning id={id} initialDate={date} />
-          {primaryPhoto ? (
-            <View style={styles.credits}>
-              <ThemedText type="small" themeColor="textSecondary">{primaryPhoto.attribution}</ThemedText>
-              <View style={styles.cities}>
-                <PillButton compact label="Photo source" variant="ghost" onPress={() => void openLink(primaryPhoto.sourceUrl)} />
-                <PillButton compact label={primaryPhoto.licenseId} variant="ghost" onPress={() => void openLink(primaryPhoto.licenseUrl)} />
-              </View>
-            </View>
-          ) : null}
-          {photos.isError ? <PillButton compact label="Retry photo credits" variant="ghost" onPress={() => void photos.refetch()} /> : null}
-          {linkFailed ? <ThemedText accessibilityRole="alert" themeColor="danger">Couldn’t open the link.</ThemedText> : null}
-        </AnimatedScrollView>
-        </View>
-      ) : (
-        <View style={styles.list}>
-          {!validCatalogId ? <CatalogStatus loading={false} failed={false} retry={() => undefined} empty="This place link is invalid." /> : place.isPending ? <LoadingSection for="place" /> : <CatalogStatus loading={false} failed={place.isError} retry={() => void place.refetch()} empty="This place is unavailable." />}
-        </View>
-      )}
-      <AddToBoardModal visible={pickerOpen} place={item ? asPlaceResult(item) : null} onClose={() => setPickerOpen(false)} />
-    </>
-  );
-}
-
 function CatalogStatus({ loading, failed, retry, empty }: { loading: boolean; failed: boolean; retry: () => void; empty: string }) {
   if (failed) return <PillButton label="Retry places" variant="ghost" onPress={retry} />;
   if (loading) return <LoadingSection for="places" />;
@@ -381,7 +225,6 @@ function CatalogRow({ name, subtitle, image, onPress }: { name: string; subtitle
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  heroWrap: { flex: 1 },
   list: { padding: Spacing.four, paddingBottom: Spacing.six, rowGap: Spacing.three },
   section: { gap: Spacing.three },
   cities: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
@@ -396,9 +239,4 @@ const styles = StyleSheet.create({
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   categoryTag: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, borderRadius: Radius.full },
   detailCard: { padding: Spacing.three, borderRadius: Radius.lg, borderWidth: 1, gap: Spacing.two },
-  detailTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  detailIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.md },
-  actionRow: { flexDirection: 'row', gap: Spacing.two },
-  actionGrow: { flex: 1 },
-  credits: { gap: Spacing.two },
 });

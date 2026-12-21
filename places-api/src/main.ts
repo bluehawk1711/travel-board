@@ -5,9 +5,9 @@ import { join, resolve } from "node:path";
 import { isLocalCatalogDatabase, serviceConfig } from "./config";
 import { createDatabase } from "./db/connection";
 import { GooglePlacesProvider } from "./providers/google";
-import { TomTomPlacesProvider } from "./providers/tomtom";
-import { ProviderUsageMeter } from "./providers/tomtom-usage";
+import { ProviderUsageMeter } from "./providers/provider-usage";
 import { registerProviderUsageDiagnostics } from "./providers/usage-diagnostics";
+import { WikipediaGeoSearch } from "./wikipedia";
 
 async function main() {
   const config = serviceConfig();
@@ -17,23 +17,6 @@ async function main() {
     : undefined;
   const usageMeter = new ProviderUsageMeter(pool);
   const providerGateways = [];
-  const tomtom =
-    config.tomtom.enabled && config.tomtom.apiKey && config.internalKey
-      ? {
-          provider: new TomTomPlacesProvider({
-            apiKey: config.tomtom.apiKey,
-            reserveRequest: (userId, operation) =>
-              usageMeter.reserveRequest("tomtom", userId, operation, {
-                monthlyRequestCap: config.tomtom.monthlyRequestCap,
-                dailyRequestCap: config.tomtom.dailyRequestCap,
-                userMonthlyRequestCap: config.tomtom.userMonthlyRequestCap,
-                userDailyRequestCap: config.tomtom.userDailyRequestCap,
-              }),
-          }),
-          key: config.internalKey,
-        }
-      : undefined;
-  if (tomtom) providerGateways.push(tomtom);
   const google =
     config.google.enabled && config.google.apiKey && config.internalKey
       ? {
@@ -52,7 +35,10 @@ async function main() {
       : undefined;
   if (google) providerGateways.push(google);
   const app = createApp(
-    new Catalog(db, config.cacheBytes),
+    new Catalog(
+      db,
+      new WikipediaGeoSearch({ userAgent: process.env.WIKIMEDIA_USER_AGENT }),
+    ),
     true,
     management,
     providerGateways,
@@ -65,9 +51,9 @@ async function main() {
         discover: config.routing.discover ?? null,
         nearby: config.routing.nearby ?? null,
       },
-      tomtom: {
-        enabled: config.tomtom.enabled,
-        gatewayReady: Boolean(tomtom),
+      google: {
+        enabled: config.google.enabled,
+        gatewayReady: Boolean(google),
       },
     },
     "Places provider configuration loaded",

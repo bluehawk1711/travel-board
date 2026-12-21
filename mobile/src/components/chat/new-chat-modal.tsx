@@ -131,7 +131,7 @@ export function NewChatModal({
             <SearchField
               value={search}
               onChangeText={setSearch}
-              placeholder="Search travelers by name"
+              placeholder="Search travelers by name or email"
             />
           </View>
           <ThemedText
@@ -175,8 +175,8 @@ export function NewChatModal({
                   <ThemedText style={styles.name} numberOfLines={1}>
                     {item.name}
                   </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Start a conversation
+                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                    {item.email ?? 'Start a conversation'}
                   </ThemedText>
                 </View>
                 {create.isPending && create.variables === item.id ? (
@@ -209,9 +209,9 @@ export function NewChatModal({
                   description={
                     searching
                       ? term.length < 2
-                        ? 'Enter at least two letters to search by name.'
-                        : 'No travelers found. Try another name.'
-                      : 'Search by name to message someone new, or choose a recent contact.'
+                        ? 'Enter at least two letters to search by name or email.'
+                        : 'No travelers found. Try another name or email.'
+                      : 'Search by name or email to message someone new, or choose a recent contact.'
                   }
                 />
               )

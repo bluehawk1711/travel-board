@@ -29,7 +29,6 @@ export interface FollowUser {
   id: string;
   name: string;
   avatarUrl: string | null;
-  username: string | null;
   bio: string | null;
   homeBase: string | null;
   /** Viewer-relative follow state, filled for follower/following lists. */
@@ -715,7 +714,6 @@ export class FollowsService {
       id: user.id,
       name: user.name,
       avatarUrl: user.avatarUrl,
-      username: user.username ?? null,
       bio: user.bio ?? null,
       homeBase: user.homeBase ?? null,
     };

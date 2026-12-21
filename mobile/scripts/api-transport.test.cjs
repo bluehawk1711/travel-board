@@ -11,7 +11,7 @@ test('email and Google sign-in send session device metadata with their credentia
   });
 
   await client.api.login('traveler@example.test', 'test-password');
-  await client.api.register('traveler', 'traveler@example.test', 'test-password');
+  await client.api.register('traveler@example.test', 'test-password');
   await client.api.googleMobile('test-google-id-token');
 
   assert.deepEqual(calls.map(({ url }) => new URL(url).pathname), [
@@ -19,7 +19,8 @@ test('email and Google sign-in send session device metadata with their credentia
   ]);
   assert.equal(calls[0].body.email, 'traveler@example.test');
   assert.equal(calls[0].body.password, 'test-password');
-  assert.equal(calls[1].body.username, 'traveler');
+  assert.equal(calls[1].body.email, 'traveler@example.test');
+  assert.equal(calls[1].body.username, undefined);
   assert.equal(calls[2].body.idToken, 'test-google-id-token');
   for (const { body } of calls) {
     assert.equal(body.deviceName, 'Transport test browser');
@@ -76,16 +77,16 @@ test('plain-text ngrok upstream errors use the shared recovery message', async (
     (error) => error.status === 502 && error.message === 'tunnel-offline');
 });
 
-test('coordinate-free provider suggestions remain visible and can resolve Details on selection', async () => {
+test('coordinate-free provider discover results remain visible and can resolve Details on selection', async () => {
   const calls = [];
   const client = loadApi(async (url, init) => {
     calls.push({ url, init });
-    if (url.endsWith('/places/catalog/provider/suggest')) {
+    if (url.endsWith('/places/catalog/provider/discover')) {
       return json({
-        provider: 'tomtom',
-        attribution: ['TomTom'],
+        provider: 'google',
+        attribution: ['Google Maps'],
         items: [{
-          reference: { provider: 'tomtom', providerId: 'poi_1', providerType: 'poi' },
+          reference: { provider: 'google', providerId: 'poi_1', providerType: 'poi' },
           name: 'Jaipur Coffee House',
           location: null,
           formattedAddress: 'Jaipur, Rajasthan',
@@ -94,18 +95,18 @@ test('coordinate-free provider suggestions remain visible and can resolve Detail
           country: 'India',
           countryCodeIso2: 'IN',
           categories: ['Coffee shop'],
-          attribution: ['TomTom'],
+          attribution: ['Google Maps'],
         }],
       });
     }
     if (url.endsWith('/places/catalog/provider/details')) {
       return json({
-        reference: { provider: 'tomtom', providerId: 'poi_1', providerType: 'poi' },
+        reference: { provider: 'google', providerId: 'poi_1', providerType: 'poi' },
         name: 'Jaipur Coffee House',
         location: { latitude: 26.9124, longitude: 75.7873 },
         formattedAddress: 'Jaipur, Rajasthan, India',
         categories: ['Coffee shop'],
-        attribution: ['TomTom'],
+        attribution: ['Google Maps'],
       });
     }
     return json({ items: [], nextOffset: null });

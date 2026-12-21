@@ -120,7 +120,7 @@ export default function ConnectionsScreen() {
         if (!normalizedSearch) return true;
         return [
           user.name,
-          user.username ? `@${user.username}` : '',
+          user.email ?? '',
           user.homeBase ?? '',
           user.bio ?? '',
         ]
@@ -131,7 +131,7 @@ export default function ConnectionsScreen() {
     [normalizedSearch, rows],
   );
 
-  const handle = profile?.username ? `@${profile.username}` : profile?.name ?? 'Connections';
+  const handle = profile?.name ?? 'Connections';
   const followAction = (user: FollowUser) => {
     if (user.id === viewerId) return null;
     if (user.followRequestPending) {
@@ -269,7 +269,7 @@ export default function ConnectionsScreen() {
                 <ProfileUserRow
                   user={item}
                   onPress={onOpen}
-                  subtitle={item.username ? `@${item.username}` : item.bio ?? undefined}
+                  subtitle={item.bio ?? undefined}
                   trailing={
                     <>
                       <PillButton
@@ -296,7 +296,6 @@ export default function ConnectionsScreen() {
             }
             const canRemove = profile.isMe && tab === 'followers';
             const subtitle = [
-              item.username ? `@${item.username}` : null,
               item.homeBase || item.bio
                 ? [item.homeBase, item.publicBoardCount ? `${item.publicBoardCount} public ${item.publicBoardCount === 1 ? 'board' : 'boards'}` : null]
                     .filter(Boolean)

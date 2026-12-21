@@ -170,8 +170,10 @@ The project owner handles mobile app testing. Agents must leave Android emulator
 - Required env vars: `DATABASE_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`,
   `JWT_SECRET`, `JWT_REFRESH_SECRET`, `GOOGLE_CLIENT_ID`,
   `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `FRONTEND_URL`.
-- MapLibre and first-party catalog searches do not require a Google Maps or Places key.
-  `GOOGLE_PLACES_API_KEY` applies only to an explicitly configured legacy Google provider.
+- Web MapLibre and first-party catalog searches do not require a Google Maps or Places key.
+  The Android Google Maps build requires `GOOGLE_MAPS_API_KEY` or `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`.
+  `GOOGLE_PLACES_API_KEY` applies only to the legacy Google provider; the Places API uses
+  `GOOGLE_PLACES_NEW_API_KEY`, and Google Places API (New) is its only remote provider.
 
 ---
 

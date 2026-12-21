@@ -125,7 +125,7 @@ function ProviderPlaceContent() {
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {needsSignIn
-            ? "Live TomTom place details need a signed-in session."
+            ? "Live Google place details need a signed-in session."
             : error instanceof ApiError
               ? error.message
               : "The place provider could not return details. Try again."}

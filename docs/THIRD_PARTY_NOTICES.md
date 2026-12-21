@@ -1,5 +1,8 @@
 # Third-party notices
 
+> **Current state (2026-12-21):** TomTom and OpenTripMap were removed. Google Places API (New) is the only remote paid provider in the Places API service; OpenStreetMap remains the legacy Main API fallback. Catalog and paid-provider caching is disabled; the only Places process cache is the bounded free Wikipedia GeoSearch photo fallback. Android maps use Google Maps through `react-native-maps`; web maps use MapLibre.
+
+
 ## Board cover photograph
 
 The bundled fallback cover depicts Mehrangarh Fort, photographed by Knowledge Seeker and released into the public domain. Outscout distributes a resized WebP in `web/public/board-cover.webp` and `mobile/assets/images/board-cover.webp`. [Original Wikimedia Commons photo and license](https://commons.wikimedia.org/wiki/File:Mehrangarh_Fort.jpg)
@@ -11,6 +14,8 @@ ReactiCX vendored components are MIT licensed, copyright 2026 rit3zh. Preserve t
 Direct catalog runtime packages are Fastify and pg under MIT, Drizzle ORM under Apache-2.0, and lru-cache under BlueOak-1.0.0. The main API and import tool use AWS SDK v3 under Apache-2.0. The main API uses the Cloudinary Node.js SDK 2.11.0 under the MIT license for image storage. Local import and test tools also use Sharp and PGlite under Apache-2.0 and entities under BSD-2-Clause. Preserve the packages' license and notice material in distributions and audit the exact lockfile dependency graph ahead of release.
 
 Wikimedia image rights are recorded per file. The importer retains source URLs, creator credit, license and modification notice. Apply each source license to its photo derivative, including share-alike where required. The local photo review receipts have the exact source evidence.
+
+Runtime Wikipedia GeoSearch fallback: when a catalog place has no stored photo, the Places API may return one free-licensed English Wikipedia page thumbnail from `en.wikipedia.org` / `*.wikimedia.org` using `pilicense=free`. The app displays `Wikipedia · <article title>`, links to the article and Wikipedia copyright information, and does not copy or persist the image. Wikipedia text and media remain subject to their respective licenses; attribution is shown at runtime. [MediaWiki API: Geosearch](https://www.mediawiki.org/wiki/API:Geosearch) · [Wikimedia Commons licensing](https://commons.wikimedia.org/wiki/Commons:Licensing)
 
 The web map uses MapLibre GL JS under BSD-3-Clause. Keep its package notices and display the tile attribution for OpenFreeMap, OpenMapTiles and OpenStreetMap contributors. [MapLibre](https://maplibre.org/maplibre-gl-js/docs/), [OpenFreeMap quick start](https://openfreemap.org/quick_start/).
 

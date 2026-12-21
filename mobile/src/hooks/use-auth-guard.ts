@@ -1,4 +1,4 @@
-import { usePathname, useRouter, useSegments, type Href } from 'expo-router';
+import { usePathname, useRouter, useSegments } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
 import { useAuthStore } from '@/lib/auth-store';
@@ -27,7 +27,6 @@ export function useAuthGuard(): void {
     if (status === 'loading' || seenOnboarding === null) return;
 
     const inAuthGroup = segments[0] === '(auth)';
-    const onUsernameScreen = inAuthGroup && (segments[1] as string | undefined) === 'username';
 
     if (status === 'unauthenticated' && !inAuthGroup) {
       pendingBoard.current = /^\/board\/([0-9a-f-]{36})$/i.exec(pathname)?.[1] ?? null;
@@ -38,19 +37,10 @@ export function useAuthGuard(): void {
       return;
     }
 
-    if (status === 'authenticated') {
-      // New accounts (and unfinished registrations) finish setup on the
-      // username screen before entering the app. Login goes straight in.
-      if (!user?.username) {
-        if (!onUsernameScreen) router.replace('/(auth)/username' as Href);
-        return;
-      }
-
-      if (inAuthGroup) {
-        const id = pendingBoard.current;
-        pendingBoard.current = null;
-        router.replace(id ? { pathname: '/board/[id]', params: { id } } : '/(tabs)');
-      }
+    if (status === 'authenticated' && inAuthGroup) {
+      const id = pendingBoard.current;
+      pendingBoard.current = null;
+      router.replace(id ? { pathname: '/board/[id]', params: { id } } : '/(tabs)');
     }
-  }, [router, segments, status, user?.username, seenOnboarding, pathname]);
+  }, [router, segments, status, seenOnboarding, pathname]);
 }

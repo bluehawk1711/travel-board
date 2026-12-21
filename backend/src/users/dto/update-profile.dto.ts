@@ -7,13 +7,11 @@ import {
   IsOptional,
   IsString,
   IsUrl,
-  Matches,
   MaxLength,
 } from 'class-validator';
 import {
   ONBOARDING_INTEREST_LABELS,
   PROFILE_INTERESTS_MAX,
-  USERNAME_PATTERN,
   type OnboardingInterest,
 } from '../../../../shared/index';
 
@@ -21,11 +19,6 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsBoolean()
   privateProfile?: boolean;
-
-  @IsOptional()
-  @IsString()
-  @Matches(USERNAME_PATTERN, { message: 'Invalid username format' })
-  username?: string;
 
   @IsOptional()
   @IsString()

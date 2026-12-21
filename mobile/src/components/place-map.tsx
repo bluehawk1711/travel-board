@@ -1,6 +1,7 @@
-import { Camera, GeoJSONSource, Layer, Map, Marker, type CameraRef } from '@maplibre/maplibre-react-native';
+import Constants from 'expo-constants';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 
 import { MapFallback } from '@/components/map-fallback';
 import { Ionicons } from '@/components/ui/brand-icons';
@@ -27,43 +28,54 @@ export interface PlaceMapProps {
   driveLine?: [number, number][];
   schematic?: boolean;
   fitToken?: number;
+  /** Extra bottom padding so pins stay above an overlapping panel. */
+  fitBottomInset?: number;
+  /** `teardrop` gives ordered stops the orange map-pin treatment. */
+  appearance?: 'default' | 'teardrop';
   onSelect: (placeId: string) => void;
   onRegionChangeComplete?: (region: MapRegion) => void;
 }
 
-export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, schematic, fitToken, onSelect, onRegionChangeComplete }: PlaceMapProps) {
+function toRegion(region: MapRegion): Region {
+  return {
+    latitude: region.latitude,
+    longitude: region.longitude,
+    latitudeDelta: Math.max(region.latitudeDelta, 0.001),
+    longitudeDelta: Math.max(region.longitudeDelta, 0.001),
+  };
+}
+
+export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, schematic, fitToken, fitBottomInset, appearance = 'default', onSelect, onRegionChangeComplete }: PlaceMapProps) {
   const theme = useTheme();
   const scheme = useResolvedScheme();
-  const camera = useRef<CameraRef>(null);
-  const [failed, setFailed] = useState(false);
+  const map = useRef<MapView>(null);
   const [ready, setReady] = useState(false);
   const lastUserRegion = useRef<MapRegion | null>(null);
   const target = region ?? DEFAULT_MAP_REGION;
+  const mapsKey = (Constants.expoConfig?.extra as { googleMapsApiKey?: string } | undefined)?.googleMapsApiKey;
+  const mapsUnavailable = Platform.OS === 'android' && !mapsKey;
 
   useEffect(() => {
-    if (!ready || (region && lastUserRegion.current === region)) return;
+    if (!ready || mapsUnavailable || (region && lastUserRegion.current === region)) return;
     const selected = fitPlaces ? places.find((place) => place.placeId === selectedId) : undefined;
     if (selected) {
-      camera.current?.easeTo({ center: [selected.lng, selected.lat], zoom: 13, duration: 350 });
-      return;
-    }
-    if (fitPlaces && places.length > 1) {
-      const longitude = places.map((place) => place.lng);
-      const latitude = places.map((place) => place.lat);
-      camera.current?.fitBounds(
-        [Math.min(...longitude), Math.min(...latitude), Math.max(...longitude), Math.max(...latitude)],
-        { padding: { top: 110, bottom: 150, left: 45, right: 45 }, duration: 350 },
+      map.current?.animateToRegion(
+        toRegion({ latitude: selected.lat, longitude: selected.lng, latitudeDelta: 0.06, longitudeDelta: 0.06 }),
+        350,
       );
       return;
     }
-    camera.current?.easeTo({
-      center: [target.longitude, target.latitude],
-      zoom: Math.max(1, Math.min(17, Math.log2(360 / Math.max(target.longitudeDelta, 0.001)) - 0.5)),
-      duration: 350,
-    });
-  }, [ready, target, fitPlaces, region, places, selectedId, fitToken]);
+    if (fitPlaces && places.length > 1) {
+      map.current?.fitToCoordinates(
+        places.map((place) => ({ latitude: place.lat, longitude: place.lng })),
+        { edgePadding: { top: 110, bottom: fitBottomInset ?? 150, left: 45, right: 45 }, animated: true },
+      );
+      return;
+    }
+    map.current?.animateToRegion(toRegion(target), 350);
+  }, [ready, mapsUnavailable, target, fitPlaces, region, places, selectedId, fitToken, fitBottomInset]);
 
-  if (failed) {
+  if (mapsUnavailable) {
     return (
       <MapFallback
         items={places.map((place) => ({ id: place.placeId, title: place.name, subtitle: place.description ?? null }))}
@@ -73,54 +85,88 @@ export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, sch
     );
   }
 
+  const line = driveLine?.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
+
   return (
-    <Map
+    <MapView
+      ref={map}
       style={styles.fill}
-      androidView="texture"
-      mapStyle={`https://tiles.openfreemap.org/styles/${scheme === 'dark' ? 'dark' : 'liberty'}`}
-      attribution
-      attributionPosition={{ top: 120, right: 12 }}
-      logo={false}
-      onDidFinishLoadingMap={() => setReady(true)}
-      onDidFailLoadingMap={() => setFailed(true)}
-      onRegionDidChange={({ nativeEvent }) => {
-        if (!nativeEvent.userInteraction || !onRegionChangeComplete) return;
-        const [west, south, east, north] = nativeEvent.bounds;
-        const next = {
-          latitude: nativeEvent.center[1],
-          longitude: nativeEvent.center[0],
-          latitudeDelta: Math.abs(north - south),
-          longitudeDelta: Math.abs(east - west),
-        };
+      provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+      initialRegion={toRegion(target)}
+      onMapReady={() => setReady(true)}
+      onRegionChangeComplete={(next, details) => {
+        if (details?.isGesture === false || !onRegionChangeComplete) return;
         lastUserRegion.current = next;
         onRegionChangeComplete(next);
       }}
+      pitchEnabled={false}
+      rotateEnabled={false}
+      showsCompass={false}
+      showsMyLocationButton={false}
+      toolbarEnabled={false}
     >
-      <Camera ref={camera} initialViewState={{ center: [target.longitude, target.latitude], zoom: 11 }} />
-      {driveLine ? (
-        <GeoJSONSource id="board-drive" data={{ type: 'Feature', geometry: { type: 'LineString', coordinates: driveLine }, properties: {} }}>
-          {!schematic && <Layer id="board-drive-edge" type="line" paint={{ 'line-width': 8, 'line-color': scheme === 'dark' ? '#111B24' : '#FFFFFF' }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />}
-          <Layer id="board-drive-line" type="line" paint={{ 'line-width': 5, 'line-color': scheme === 'dark' ? '#82C8F4' : '#27739F', ...(schematic ? { 'line-dasharray': [2, 2] } : {}) }} layout={{ 'line-cap': 'round', 'line-join': 'round' }} />
-        </GeoJSONSource>
+      {line && line.length > 1 ? (
+        <>
+          {!schematic ? (
+            <Polyline coordinates={line} strokeColor={scheme === 'dark' ? '#111B24' : '#FFFFFF'} strokeWidth={8} />
+          ) : null}
+          <Polyline
+            coordinates={line}
+            strokeColor={scheme === 'dark' ? '#82C8F4' : '#27739F'}
+            strokeWidth={5}
+            lineDashPattern={schematic ? [8, 8] : undefined}
+          />
+        </>
       ) : null}
       {places.map((place) => {
         const selected = place.placeId === selectedId;
+        const pinColor = selected
+          ? scheme === 'dark' ? '#F08A5D' : '#D94E0B'
+          : scheme === 'dark' ? theme.accent : '#F26A1D';
+        const pinText = scheme === 'dark' ? '#141414' : '#FFFFFF';
         return (
-          <Marker key={place.placeId} lngLat={[place.lng, place.lat]} anchor="bottom" onPress={() => onSelect(place.placeId)}>
-            <View
-              accessibilityLabel={place.name}
-              style={[styles.pin, { backgroundColor: selected ? theme.primary : theme.surfaceCard, borderColor: theme.borderSubtle }]}
-            >
-              {place.sequence ? <ThemedText type="smallBold" themeColor={selected ? 'onPrimary' : 'text'}>{place.sequence}</ThemedText>
-                : <Ionicons name="location-outline" size={17} color={selected ? theme.onPrimary : theme.text} />}
-              {place.rating != null ? (
-                <ThemedText type="smallBold" themeColor={selected ? 'onPrimary' : 'text'}>{place.rating.toFixed(1)}</ThemedText>
-              ) : null}
-            </View>
+          <Marker
+            key={place.placeId}
+            coordinate={{ latitude: place.lat, longitude: place.lng }}
+            anchor={{ x: 0.5, y: 1 }}
+            tracksViewChanges={selected}
+            onPress={() => onSelect(place.placeId)}
+          >
+            {appearance === 'teardrop' ? (
+              <View accessibilityLabel={place.name} style={styles.teardropWrap}>
+                <View
+                  style={[
+                    styles.teardrop,
+                    { backgroundColor: pinColor, borderColor: '#FFFFFF' },
+                    selected && styles.teardropSelected,
+                  ]}
+                >
+                  {place.sequence ? (
+                    <ThemedText style={[styles.teardropText, { color: pinText }]}>
+                      {place.sequence}
+                    </ThemedText>
+                  ) : (
+                    <Ionicons name="location" size={15} color={pinText} />
+                  )}
+                </View>
+                <View style={[styles.teardropTail, { borderTopColor: pinColor }]} />
+              </View>
+            ) : (
+              <View
+                accessibilityLabel={place.name}
+                style={[styles.pin, { backgroundColor: selected ? theme.primary : theme.surfaceCard, borderColor: theme.borderSubtle }]}
+              >
+                {place.sequence ? <ThemedText type="smallBold" themeColor={selected ? 'onPrimary' : 'text'}>{place.sequence}</ThemedText>
+                  : <Ionicons name="location-outline" size={17} color={selected ? theme.onPrimary : theme.text} />}
+                {place.rating != null ? (
+                  <ThemedText type="smallBold" themeColor={selected ? 'onPrimary' : 'text'}>{place.rating.toFixed(1)}</ThemedText>
+                ) : null}
+              </View>
+            )}
           </Marker>
         );
       })}
-    </Map>
+    </MapView>
   );
 }
 
@@ -134,5 +180,31 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
     borderRadius: Radius.full,
     borderWidth: 1,
+  },
+  teardropWrap: { alignItems: 'center', width: 38 },
+  teardrop: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000000',
+    shadowOpacity: 0.22,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  teardropSelected: { transform: [{ scale: 1.12 }] },
+  teardropText: { fontSize: 13, lineHeight: 16, fontWeight: '800' },
+  teardropTail: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 9,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    marginTop: -2,
   },
 });

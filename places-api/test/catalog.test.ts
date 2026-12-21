@@ -24,7 +24,7 @@ import {
 
 const database = new PGlite({ extensions: { pg_trgm } });
 const db = drizzle(database);
-const catalog = new Catalog(db, 4 * 1024 * 1024);
+const catalog = new Catalog(db);
 const key = "isolated-catalog-management-key";
 const actorId = randomUUID();
 const adminHeaders = {
@@ -440,6 +440,39 @@ test("serves visible details, photo attribution and geography", async () => {
   assert.equal((await get("/categories")).items[0].slug, "monuments");
 });
 
+test("fills missing catalog photos and detail covers from Wikipedia", async () => {
+  const [amber] = await db
+    .select()
+    .from(places)
+    .where(eq(places.slug, "amber-fort"));
+  const wikiCatalog = new Catalog(db, {
+    photoForPlace: async () => ({
+      pageId: 501,
+      title: "Amber Fort",
+      pageUrl: "https://en.wikipedia.org/?curid=501",
+      thumbnailUrl:
+        "https://upload.wikimedia.org/wikipedia/commons/thumb/amber-fort.jpg",
+      width: 800,
+      height: 600,
+      distanceMeters: 15,
+    }),
+  });
+  const detail = await wikiCatalog.detail(amber.id);
+  assert.equal(
+    detail.place?.primaryImageUrl,
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/amber-fort.jpg",
+  );
+  const { photos } = await wikiCatalog.photos(amber.id);
+  assert.ok(photos);
+  assert.equal(photos[0].id, "wikipedia:501");
+  assert.equal(photos[0].publicUrl, detail.place?.primaryImageUrl);
+  assert.equal(photos[0].attribution, "Wikipedia · Amber Fort");
+  assert.equal(photos[0].sourceUrl, "https://en.wikipedia.org/?curid=501");
+  assert.equal(photos[0].primary, true);
+  assert.equal(photos[0].width, 800);
+  assert.equal(photos[0].height, 600);
+});
+
 test("evicts stale visibility results after an update", async () => {
   await get(`/places/${publishedId}`);
   await db
@@ -583,18 +616,16 @@ const deleted = await app.inject({
   await db.delete(places).where(eq(places.id, place.id));
 });
 
-test("deduplicates concurrent requests and retries a failed load", async () => {
+test("catalog caching is disabled and every read executes its loader", async () => {
   const cache = new CatalogCache(1_024);
   let calls = 0;
   const load = async () => ({ count: ++calls });
-  assert.deepEqual(
-    await Promise.all([cache.read("a", 100, load), cache.read("a", 100, load)]),
-    [{ count: 1 }, { count: 1 }],
-  );
+  assert.deepEqual(await cache.read("a", 100, load), { count: 1 });
+  assert.deepEqual(await cache.read("a", 100, load), { count: 2 });
   await assert.rejects(
     cache.read("b", 100, async () => {
       throw new Error("database unavailable");
     }),
   );
-  assert.deepEqual(await cache.read("b", 100, load), { count: 2 });
+  assert.deepEqual(await cache.read("b", 100, load), { count: 3 });
 });

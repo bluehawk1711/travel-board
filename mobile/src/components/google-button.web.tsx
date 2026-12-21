@@ -1,6 +1,6 @@
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@/components/ui/brand-icons';
@@ -52,7 +52,7 @@ export function GoogleButton({
         await onAccountCreated?.();
         queryClient.clear();
         await setSession(tokens);
-        router.replace((tokens.user.username ? '/(tabs)' : '/(auth)/username') as Href);
+        router.replace('/(tabs)');
       })
       .catch((err) => {
         if (!active) return;

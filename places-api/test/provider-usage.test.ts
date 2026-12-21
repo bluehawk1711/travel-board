@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Pool } from "pg";
-import { ProviderUsageMeter } from "../src/providers/tomtom-usage";
+import { ProviderUsageMeter } from "../src/providers/provider-usage";
 
 test("paid provider reservations enforce atomic provider and user caps", async () => {
   const database = new PGlite();
@@ -47,17 +47,17 @@ test("paid provider reservations enforce atomic provider and user caps", async (
 
   try {
     assert.equal(
-      await meter.reserveRequest("tomtom", "user-a", "suggest", limits),
+      await meter.reserveRequest("test-provider", "user-a", "suggest", limits),
       true,
     );
     assert.equal(
-      await meter.reserveRequest("tomtom", "user-a", "discover", limits),
+      await meter.reserveRequest("test-provider", "user-a", "discover", limits),
       true,
     );
     // The per-user daily cap rejects the third request and rolls back the
     // provider-wide reservation made earlier in the same transaction.
     assert.equal(
-      await meter.reserveRequest("tomtom", "user-a", "details", limits),
+      await meter.reserveRequest("test-provider", "user-a", "details", limits),
       false,
     );
     const afterUserCap = await database.query<{
@@ -66,7 +66,7 @@ test("paid provider reservations enforce atomic provider and user caps", async (
       operation_counts: Record<string, number>;
     }>(
       `select request_count, daily_request_count, operation_counts
-       from provider_monthly_usage where provider = 'tomtom'`,
+       from provider_monthly_usage where provider = 'test-provider'`,
     );
     assert.deepEqual(afterUserCap.rows[0], {
       request_count: 2,
@@ -75,16 +75,16 @@ test("paid provider reservations enforce atomic provider and user caps", async (
     });
 
     assert.equal(
-      await meter.reserveRequest("tomtom", "user-b", "nearby", limits),
+      await meter.reserveRequest("test-provider", "user-b", "nearby", limits),
       true,
     );
     assert.equal(
-      await meter.reserveRequest("tomtom", "user-c", "details", limits),
+      await meter.reserveRequest("test-provider", "user-c", "details", limits),
       true,
     );
     // Provider daily cap is shared across users and provider instances.
     assert.equal(
-      await meter.reserveRequest("tomtom", "user-d", "suggest", limits),
+      await meter.reserveRequest("test-provider", "user-d", "suggest", limits),
       false,
     );
     const afterProviderCap = await database.query<{
@@ -92,7 +92,7 @@ test("paid provider reservations enforce atomic provider and user caps", async (
       operation_counts: Record<string, number>;
     }>(
       `select request_count, operation_counts
-       from provider_monthly_usage where provider = 'tomtom'`,
+       from provider_monthly_usage where provider = 'test-provider'`,
     );
     assert.equal(afterProviderCap.rows[0]?.request_count, 4);
     assert.deepEqual(afterProviderCap.rows[0]?.operation_counts, {
@@ -104,11 +104,11 @@ test("paid provider reservations enforce atomic provider and user caps", async (
 
     now = new Date("2026-12-08T02:00:00.000Z");
     assert.equal(
-      await meter.reserveRequest("tomtom", "user-a", "details", limits),
+      await meter.reserveRequest("test-provider", "user-a", "details", limits),
       true,
     );
     assert.equal(
-      await meter.reserveRequest("tomtom", "user-other", "suggest", limits),
+      await meter.reserveRequest("test-provider", "user-other", "suggest", limits),
       false,
     );
 

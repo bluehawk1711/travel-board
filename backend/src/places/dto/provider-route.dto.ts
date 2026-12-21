@@ -54,6 +54,12 @@ export class ProviderRouteOptionsDto {
   @Min(1)
   @Max(100)
   maxResults?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  @Matches(/\S/)
+  pageToken?: string;
 }
 
 export class ProviderRouteSearchDto extends ProviderRouteOptionsDto {
@@ -81,8 +87,8 @@ export class ProviderRouteNearbyDto extends ProviderRouteOptionsDto {
 }
 
 export class ProviderRoutePlaceReferenceDto {
-  @IsIn(['google', 'tomtom'])
-  provider!: 'google' | 'tomtom';
+  @IsIn(['google'])
+  provider!: 'google';
 
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{1,128}$/)

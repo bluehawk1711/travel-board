@@ -1,10 +1,10 @@
 # Performance baseline
 
-Last evidence review was 2026-12-14. Local fixtures and exports give a baseline for repeatable checks.
+Last evidence review was 2026-12-21. Local fixtures and exports give a baseline for repeatable checks. The 2026-12-21 update adds no new performance measurements; it records the current caching policy and the Wikipedia fallback cache bounds.
 
 ## Existing recorded measurements
 
-`docs/PROGRESS.md` records a Places API benchmark using 50 curated records and 50 sequential requests against PGlite, a warmed route and no network:
+`docs/PROGRESS.md` records a Places API benchmark using 50 curated records and 50 sequential requests against PGlite, a warmed route and no network. The cached row is historical: catalog read caching was disabled on 2026-12-21, so current catalog reads execute the database each time. The only Places process cache is the bounded free Wikipedia GeoSearch fallback (500 entries; 24-hour hits, 10-minute misses):
 
 | Operation | p50 | p95 | Environment |
 |---|---:|---:|---|
@@ -29,7 +29,7 @@ The December 14 export after the Select and discovery fixes emitted 8,008,450 by
 
 ## Not yet measured for this release
 
-Cold/warm mobile startup, home feed, board overview/editor, canvas FPS, chat opening/large history, place details, end-to-end p50/p95/p99, Redis commands/latency, release memory, and query plans on deployed PostgreSQL.
+Cold/warm mobile startup, home feed, board overview/editor, Scoutboard map/list interactions, place detail tabs, Wikipedia fallback latency, canvas FPS, chat opening/large history, end-to-end p50/p95/p99, Redis commands/latency, release memory, and query plans on deployed PostgreSQL.
 
 ## Measurement protocol
 

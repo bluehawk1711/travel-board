@@ -580,3 +580,36 @@
 - Updated Settings panel scroll padding and the Manage Profile save footer to use the bottom safe-area inset instead of the tab-bar inset.
 - Reduced the Chats filter row vertical padding from 12 to 4 to remove extra space above and below the filter pills.
 - Checks: mobile TypeScript and targeted ESLint passed. Device UI remains unverified.
+
+## 2026-12-21 - Google Places primary, Google Maps on Android, caching disabled
+
+- Removed TomTom and OpenTripMap provider code, configuration, routes and tests. Google Places API (New) is the only remote provider in the Places API service; OpenStreetMap remains the fallback for legacy Main API places routes, and `PLACES_PROVIDER` defaults to `google`.
+- Disabled Places API caching: the catalog cache is a pass-through, legacy PlacesService no longer caches search/details/photos, photo routes return `no-store`, and zero request caps now use safe defaults.
+- Added Google Places `places.photos` and Text Search `nextPageToken` support, fixed the Nearby Search field mask, and added the public provider photo proxy.
+- Mobile Home and Search now merge local catalog results with Google Places results, load page tokens on scroll, and map provider photos.
+- Removed the confirm-password input from mobile sign-up.
+- Replaced the mobile MapLibre map with `react-native-maps` using Google Maps on Android; `GOOGLE_MAPS_API_KEY` (or `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`) is required for the native build.
+- Checks: Places API build and 28 tests passed; live Google suggest, discover (two pages of 20 unique places), nearby and details returned HTTP 200; backend build and targeted places tests passed; mobile TypeScript passed. Google demo keys exclude place photos, so live photo media and native Android map rendering remain unverified.
+
+## 2026-12-21 - Login migration repair, display-name search and username removal
+
+- Fixed email login failing with invalid credentials on the managed database: migration `0038` (`users.password_changed_at`) and `0039` were missing there. Applied `0038` and `0039` to both `backend/.env` and `backend/.env.local`, then verified register and login return 201.
+- Replaced the duplicate username identity with one display name (`users.name`). Mobile sign-up asks only for email and password; the API falls back to the email local part when `name` is omitted. Removed the username screen, username fields, username availability route and username validation across backend, shared, web and mobile.
+- Chat and traveler search now match display name or email with a partial case-insensitive query and return the email. Added migration `0040` to drop `users.username`; it is applied to local `backend/.env.local` and still needs `NODE_ENV=production pnpm db:migrate` before the code is deployed against the managed database.
+- Wired both Android workflows to `secrets.GOOGLE_MAPS_API_KEY` and stored the supplied Google Maps key as the `GOOGLE_MAPS_API_KEY` GitHub secret in `bluehawk1711/travel-board` and `outscoutrip/outscout`.
+- Updated API, architecture, deployment, provider and status docs for the single display identity and removed providers.
+- Checks: backend lint, build and 168 unit tests passed; mobile TypeScript and 7 API transport tests passed; web TypeScript passed. Mobile runtime and login verification on a device remain owner-run.
+
+## 2026-12-21 - Premium scoutboard detail page and tab bar fix
+
+- Rebuilt the mobile scoutboard detail screen to match the supplied mockup: swipeable top photo slider with a bottom-right image counter, title and description, creator row with collaborator count, orange add/open action and Save button, places/collaborators/Map pills, category filter chips, and premium place cards with category filters, reactions, comment sheet access, saved-place bookmarks and catalog photo strips.
+- Updated the detail screen to read `/boards/:id` so it has real descriptions, categories, images, save state and reaction data; kept share, report, edit, cover-credit and comments sheets.
+- Fixed the bottom tab bar Home icon shrinking when inactive by using the same filled Home glyph for both states.
+- Checks: mobile TypeScript and API transport tests pass; mobile runtime UI remains unverified because emulators and devices are owner-run.
+
+## 2026-12-21 - Premium mobile place detail screen
+
+- Rebuilt the mobile place detail screen (`/catalog?place=`) to match the supplied mockup: full-bleed swipeable photo hero with back, share and bookmark controls plus a bottom-right photo counter; overlapping rounded detail sheet with title, rating/category/city line, address, orange Directions action, Save/Share/Add to Board tiles, and Overview/Reviews/Photos/Nearby tabs.
+- Overview shows real opening hours, Google Maps link, About text, nearby category chips, weather and photo credits. Reviews reuses the traveler review composer, Photos shows the catalog gallery, and Nearby lists real catalog places with category filters.
+- Checks: mobile TypeScript passes and targeted ESLint passes; device UI remains owner-run and unverified.
+

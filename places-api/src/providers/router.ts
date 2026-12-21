@@ -2,6 +2,7 @@ import type {
   NormalizedProviderPlace,
   PlacesProvider,
   PlacesSearchOptions,
+  ProviderPhoto,
   ProviderSearchResult,
 } from "./contracts";
 import { ProviderUnavailableError } from "./errors";
@@ -82,6 +83,12 @@ export class ProviderRouter {
     const provider = this.providerFor("nearby");
     if (!provider.nearby) throw new ProviderUnavailableError();
     return provider.nearby(includedTypes, sessionId, userId, options);
+  }
+
+  photo(photoName: string, maxWidth: number): Promise<ProviderPhoto> {
+    const provider = [...this.providers.values()].find((entry) => entry.photo);
+    if (!provider?.photo) throw new ProviderUnavailableError();
+    return provider.photo(photoName, maxWidth);
   }
 
   details(

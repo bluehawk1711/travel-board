@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -14,8 +13,8 @@ import {
   ilike,
   inArray,
   isNull,
-  ne,
   notInArray,
+  or,
   sql,
 } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -31,7 +30,6 @@ import {
   users,
 } from '../db/schema';
 import { MESSAGES } from '../common/messages';
-import { USERNAME_PATTERN } from '../../../shared/index';
 import { CountersService } from '../counters/counters.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
@@ -43,13 +41,13 @@ import { BlocksService } from '../social/blocks.service';
 export interface SearchUser {
   id: string;
   name: string;
+  email: string;
   avatarUrl: string | null;
 }
 
 export interface PublicProfile {
   id: string;
   name: string;
-  username: string | null;
   avatarUrl: string | null;
   bannerUrl: string | null;
   bio: string | null;
@@ -216,7 +214,7 @@ export class UsersService {
     return updated;
   }
 
-  /** Find an active user by name or by exact email without returning addresses. */
+  /** Find an active user by name or email. */
   async search(
     query: string,
     viewerId?: string,
@@ -227,15 +225,18 @@ export class UsersService {
     }
     const blockedIds = viewerId ? await this.blocks.blockedIds(viewerId) : [];
     const rows = await this.db
-      .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        avatarUrl: users.avatarUrl,
+      })
       .from(users)
       .where(
         and(
           isNull(users.suspendedAt),
           blockedIds.length > 0 ? notInArray(users.id, blockedIds) : undefined,
-          q.includes('@')
-            ? eq(users.email, q.toLowerCase())
-            : ilike(users.name, `%${q}%`),
+          or(ilike(users.name, `%${q}%`), ilike(users.email, `%${q}%`)),
         ),
       )
       .limit(10);
@@ -310,7 +311,6 @@ export class UsersService {
     return {
       id: user.id,
       name: user.name,
-      username: user.username,
       avatarUrl: user.avatarUrl,
       bannerUrl: canViewContent ? user.bannerUrl : null,
       bio: user.bio,
@@ -446,17 +446,6 @@ export class UsersService {
     };
   }
 
-  /** True when a username passes the format and is not used by another account. */
-  async usernameAvailable(userId: string, rawUsername: string) {
-    const username = rawUsername.trim().toLowerCase();
-    if (!USERNAME_PATTERN.test(username)) return { available: false };
-    const taken = await this.db.query.users.findFirst({
-      where: and(eq(users.username, username), ne(users.id, userId)),
-      columns: { id: true },
-    });
-    return { available: !taken };
-  }
-
   async updateProfile(userId: string, dto: UpdateProfileDto) {
     const {
       name,
@@ -467,22 +456,11 @@ export class UsersService {
       bannerUrl,
       privateProfile,
     } = dto;
-    const username = dto.username?.toLowerCase();
     const updated = await this.db.transaction(async (tx) => {
-      if (username) {
-        const taken = await tx.query.users.findFirst({
-          where: and(eq(users.username, username), ne(users.id, userId)),
-          columns: { id: true },
-        });
-        if (taken) {
-          throw new ConflictException(MESSAGES.AUTH.USERNAME_TAKEN);
-        }
-      }
       const [row] = await tx
         .update(users)
         .set({
           name,
-          username,
           // An empty string means "clear the bio" — store NULL, not ''.
           // `undefined` keeps Drizzle's skip-undefined behavior for partials.
           bio: bio === undefined ? undefined : bio === '' ? null : bio,
@@ -502,7 +480,6 @@ export class UsersService {
         .returning({
           id: users.id,
           email: users.email,
-          username: users.username,
           name: users.name,
           avatarUrl: users.avatarUrl,
           bannerUrl: users.bannerUrl,

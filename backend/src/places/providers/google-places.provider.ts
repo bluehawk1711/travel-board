@@ -23,7 +23,7 @@ const PLACES_FIELD_MASK = [
 /**
  * Details-card fields: one Place Details call covers everything the place
  * sheet renders (address, category, rating, price, hours, photos, summary,
- * review snippets), so a cache miss bills Google exactly once per place/day.
+ * review snippets). Responses are not cached; each call bills Google.
  */
 const PLACES_DETAILS_FIELD_MASK = [
   'places.id',
@@ -70,8 +70,8 @@ interface GooglePlaceDetailsRaw extends GooglePlaceRaw {
 }
 
 /**
- * Google Places (New) backend. Billed per call — every method here is reached
- * only through `PlacesService`'s 24 h cache (§6 of AGENTS.md).
+ * Google Places (New) backend. Billed per call; `PlacesService` does not cache
+ * search, details or photo responses.
  */
 @Injectable()
 export class GooglePlacesProvider implements PlacesProvider {

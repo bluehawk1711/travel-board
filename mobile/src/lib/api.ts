@@ -98,12 +98,15 @@ export interface ProviderPlaceSuggestion {
   countryCodeIso2?: string | null;
   categories: string[];
   attribution: string[];
+  photoName?: string | null;
+  imageUrl?: string | null;
 }
 
 interface ProviderSearchResponse {
   items: ProviderPlaceSuggestion[];
   attribution: string[];
   provider: string;
+  nextPageToken?: string | null;
 }
 
 function providerSessionId(): string {
@@ -139,7 +142,9 @@ export function providerSuggestionAsCatalogPlace(
     coordinatesAvailable: place.location !== null,
     shortDescription: null,
     formattedAddress: place.formattedAddress,
-    primaryImageUrl: null,
+    primaryImageUrl: place.photoName
+      ? providerPhotoUrl(place.photoName, 900)
+      : place.imageUrl ?? null,
     city: { name: cityName || place.name, slug: placeSlug(cityName || place.name) },
     ...(place.region ? { region: { name: place.region, slug: placeSlug(place.region) } } : {}),
     ...(country ? { country: { name: country, slug: placeSlug(country), isoCode: place.countryCodeIso2 ?? '' } } : {}),
@@ -173,9 +178,9 @@ async function suggestProviderPlaces(
 
 async function discoverProviderPlaces(
   query: string,
-  options: { latitude?: number; longitude?: number; radiusMeters?: number; maxResults?: number } = {},
+  options: { latitude?: number; longitude?: number; radiusMeters?: number; maxResults?: number; pageToken?: string } = {},
   signal?: AbortSignal,
-): Promise<{ items: CatalogPlace[]; nextOffset: null }> {
+): Promise<{ items: CatalogPlace[]; nextOffset: null; nextPageToken: string | null }> {
   const sessionId = providerSessionId();
   const response = await apiFetch<ProviderSearchResponse>('/places/catalog/provider/discover', {
     method: 'POST',
@@ -184,6 +189,7 @@ async function discoverProviderPlaces(
       query,
       sessionId,
       maxResults: Math.min(options.maxResults ?? 20, 20),
+      ...(options.pageToken ? { pageToken: options.pageToken } : {}),
       ...(options.latitude !== undefined && options.longitude !== undefined
         ? { latitude: options.latitude, longitude: options.longitude }
         : {}),
@@ -193,6 +199,7 @@ async function discoverProviderPlaces(
   return {
     items: response.items.map((place) => providerSuggestionAsCatalogPlace(place, sessionId)),
     nextOffset: null,
+    nextPageToken: response.nextPageToken ?? null,
   };
 }
 
@@ -461,7 +468,6 @@ export const collaborationApi = createCollaborationClient<ChatMessage>(apiFetch)
 
 export const api = {
   register(
-    username: string,
     email: string,
     password: string,
     onboarding?: OnboardingProfileInput,
@@ -469,8 +475,6 @@ export const api = {
     return apiFetch<TokensResponse>('/auth/register', {
       method: 'POST',
       body: JSON.stringify({
-        name: username,
-        username,
         email,
         password,
         ...onboarding,
@@ -597,16 +601,13 @@ export const api = {
       // can explicitly opt out when they need strictly local results.
       const shouldUseProvider = filters.providerFallback ?? Boolean(providerQuery);
       if (!shouldUseProvider || !providerQuery || local.items.length || filters.offset) return local;
-      const { response, sessionId } = await suggestProviderPlaces(providerQuery, {
+      const discovered = await discoverProviderPlaces(providerQuery, {
         latitude: filters.lat,
         longitude: filters.lng,
         radiusMeters: filters.radius,
-        maxResults: Math.min(filters.limit ?? 10, 10),
+        maxResults: Math.min(filters.limit ?? 20, 20),
       }, signal);
-      return {
-        items: response.items.map((place) => providerSuggestionAsCatalogPlace(place, sessionId)),
-        nextOffset: null,
-      };
+      return { items: discovered.items, nextOffset: null };
     })();
   },
 
@@ -631,7 +632,7 @@ export const api = {
 
   discoverCatalogPlaces(
     query: string,
-    options: { latitude?: number; longitude?: number; radiusMeters?: number; maxResults?: number } = {},
+    options: { latitude?: number; longitude?: number; radiusMeters?: number; maxResults?: number; pageToken?: string } = {},
     signal?: AbortSignal,
   ) {
     return discoverProviderPlaces(query, options, signal);
@@ -1299,7 +1300,6 @@ export const api = {
 
   updateMyProfile(payload: {
     name?: string;
-    username?: string;
     bio?: string;
     homeBase?: string | null;
     onboardingInterests?: OnboardingInterest[];
@@ -1311,10 +1311,6 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
-  },
-
-  checkUsernameAvailable(username: string): Promise<{ available: boolean }> {
-    return apiFetch(`/users/username-available?username=${encodeURIComponent(username)}`);
   },
 
   toggleFollowUser(
@@ -1614,4 +1610,9 @@ export const api = {
  */
 export function placePhotoUrl(photoName: string, width = 900): string {
   return `${getApiUrl()}/places/photo?name=${encodeURIComponent(photoName)}&w=${width}`;
+}
+
+/** URL for a Google Places (New) photo returned by the provider route. */
+export function providerPhotoUrl(photoName: string, width = 900): string {
+  return `${getApiUrl()}/places/catalog/provider-photo?name=${encodeURIComponent(photoName)}&w=${width}`;
 }

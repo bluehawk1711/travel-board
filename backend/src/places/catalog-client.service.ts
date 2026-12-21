@@ -115,7 +115,7 @@ export class CatalogClient {
   }
 
   async providerPost(
-    provider: 'tomtom' | 'google',
+    provider: 'google',
     path: string,
     userId: string,
     body: object,
@@ -189,6 +189,54 @@ export class CatalogClient {
       }
       throw error;
     }
+  }
+
+  async providerPhoto(
+    name: string,
+    width: number,
+  ): Promise<{ buffer: Buffer; contentType: string }> {
+    if (!this.internalKey || !this.baseUrl) {
+      throw new ServiceUnavailableException(
+        MESSAGES.PLACES.CATALOG_UNAVAILABLE,
+      );
+    }
+    const url = new URL(this.baseUrl);
+    url.pathname = '/internal/provider-route/photo';
+    url.searchParams.set('name', name);
+    url.searchParams.set('w', String(width));
+    const serviceActor = '00000000-0000-4000-8000-000000000000';
+    try {
+      const response = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${this.internalKey}`,
+          'X-Outscout-User': serviceActor,
+        },
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.providerTimeoutMs),
+      });
+      if (response.ok) {
+        const contentType =
+          response.headers.get('content-type')?.split(';')[0]?.trim() ||
+          'image/jpeg';
+        if (!/^image\/(jpeg|png|webp|gif)$/.test(contentType)) {
+          await response.body?.cancel().catch(() => {});
+          throw new ServiceUnavailableException(
+            MESSAGES.PLACES.PROVIDER_UNAVAILABLE,
+          );
+        }
+        return {
+          buffer: Buffer.from(await response.arrayBuffer()),
+          contentType,
+        };
+      }
+      await response.body?.cancel().catch(() => {});
+      if (response.status === 429) {
+        throw new HttpException(MESSAGES.PLACES.PROVIDER_LIMIT, 429);
+      }
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+    }
+    throw new ServiceUnavailableException(MESSAGES.PLACES.PROVIDER_UNAVAILABLE);
   }
 
   private async request(

@@ -6,7 +6,6 @@ import {
 const policies: Readonly<Record<string, Readonly<ProviderCachePolicy>>> =
   Object.freeze({
     google: NO_PROVIDER_CACHE_POLICY,
-    tomtom: NO_PROVIDER_CACHE_POLICY,
   });
 
 /** Unknown providers default to no cache until an explicit policy is reviewed. */

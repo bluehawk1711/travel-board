@@ -48,7 +48,7 @@ const DESTINATIONS: Destination[] = [
     key: 'home',
     label: UI_MESSAGES.NAV.HOME,
     route: 'index',
-    icon: { active: 'home', inactive: 'home-outline' },
+    icon: { active: 'home', inactive: 'home' },
   },
   {
     key: 'search',
@@ -434,7 +434,7 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
               disabled={!menuOpen}
             />
             <MenuRow
-              title="Share Experience"
+              title="Share your experience"
               art={require('@/assets/experience/hangout.jpg')}
               onPress={() => runAction('/experience/new')}
               style={rowTwoStyle}

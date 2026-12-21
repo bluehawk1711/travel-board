@@ -153,6 +153,10 @@ test("Google Text Search and Nearby Search use bounded requests and normalize tr
     "https://places.googleapis.com/v1/places:searchText",
   );
   assert.equal(calls[0].body.pageSize, 8);
+  assert.equal(
+    calls[0].headers.get("X-Goog-FieldMask"),
+    "places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.addressComponents,places.photos,nextPageToken",
+  );
   assert.deepEqual(calls[0].body.locationBias, {
     circle: { center: { latitude: 26.9, longitude: 75.8 }, radius: 50_000 },
   });
@@ -167,7 +171,7 @@ test("Google Text Search and Nearby Search use bounded requests and normalize tr
   assert.equal(calls[1].body.maxResultCount, 6);
   assert.equal(
     calls[1].headers.get("X-Goog-FieldMask"),
-    "places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types",
+    "places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.addressComponents,places.photos",
   );
   assert.equal(textSearch.items[0].name, "Hawa Mahal");
   assert.deepEqual(textSearch.items[0].categories, [
@@ -199,7 +203,7 @@ test("Google Place Details terminates the scoped Autocomplete session", async ()
   assert.equal(calls[1].url.searchParams.get("sessionToken"), calls[0].token);
   assert.equal(
     calls[1].headers.get("X-Goog-FieldMask"),
-    "id,displayName,formattedAddress,location,primaryType,types",
+    "id,displayName,formattedAddress,location,primaryType,types,addressComponents,photos",
   );
   assert.equal(details.name, "Hawa Mahal");
   assert.equal(details.reference.providerType, "place");
@@ -291,45 +295,102 @@ test("Google gateway is authenticated, no-store, and never caches provider resul
   await app.close();
 });
 
-test("Google activation requires terms, retention, display and billing gates", () => {
+test("Google activation requires only the enabled flag, key, internal key and valid caps", () => {
   const names = [
     "PLACES_DATABASE_URL",
     "PLACES_API_INTERNAL_KEY",
     "GOOGLE_PLACES_NEW_ENABLED",
     "GOOGLE_PLACES_NEW_API_KEY",
     "GOOGLE_PLACES_NEW_MONTHLY_REQUEST_CAP",
-    "GOOGLE_PLACES_NEW_DAILY_REQUEST_CAP",
-    "GOOGLE_PLACES_NEW_USER_MONTHLY_REQUEST_CAP",
-    "GOOGLE_PLACES_NEW_USER_DAILY_REQUEST_CAP",
     "GOOGLE_PLACES_NEW_TERMS_VERIFIED",
     "GOOGLE_PLACES_NEW_RETENTION_VERIFIED",
     "GOOGLE_PLACES_NEW_DISPLAY_VERIFIED",
     "GOOGLE_PLACES_NEW_BILLING_LIMIT_CONFIGURED",
+    "PLACES_SUGGEST_PROVIDER",
+    "PLACES_DISCOVER_PROVIDER",
+    "PLACES_NEARBY_PROVIDER",
   ] as const;
   const previous = new Map(names.map((name) => [name, process.env[name]]));
   try {
+    for (const name of names.slice(2)) delete process.env[name];
     process.env.PLACES_DATABASE_URL = "postgres://localhost/outscout_places";
     process.env.PLACES_API_INTERNAL_KEY = "gateway-key";
     process.env.GOOGLE_PLACES_NEW_ENABLED = "true";
     process.env.GOOGLE_PLACES_NEW_API_KEY = "server-key";
-    process.env.GOOGLE_PLACES_NEW_MONTHLY_REQUEST_CAP = "100";
-    process.env.GOOGLE_PLACES_NEW_DAILY_REQUEST_CAP = "10";
-    process.env.GOOGLE_PLACES_NEW_USER_MONTHLY_REQUEST_CAP = "20";
-    process.env.GOOGLE_PLACES_NEW_USER_DAILY_REQUEST_CAP = "5";
-    process.env.GOOGLE_PLACES_NEW_TERMS_VERIFIED = "true";
-    process.env.GOOGLE_PLACES_NEW_RETENTION_VERIFIED = "true";
-    process.env.GOOGLE_PLACES_NEW_DISPLAY_VERIFIED = "true";
-    process.env.GOOGLE_PLACES_NEW_BILLING_LIMIT_CONFIGURED = "false";
-    assert.equal(serviceConfig().google.enabled, false);
-    process.env.GOOGLE_PLACES_NEW_BILLING_LIMIT_CONFIGURED = "true";
-    delete process.env.GOOGLE_PLACES_NEW_USER_DAILY_REQUEST_CAP;
-    assert.equal(serviceConfig().google.enabled, false);
-    process.env.GOOGLE_PLACES_NEW_USER_DAILY_REQUEST_CAP = "5";
     assert.equal(serviceConfig().google.enabled, true);
+    assert.equal(serviceConfig().routing.discover, "google");
+    process.env.GOOGLE_PLACES_NEW_MONTHLY_REQUEST_CAP = "100";
+    assert.equal(serviceConfig().google.monthlyRequestCap, 100);
+    process.env.GOOGLE_PLACES_NEW_ENABLED = "false";
+    assert.equal(serviceConfig().google.enabled, false);
+    assert.equal(serviceConfig().routing.discover, undefined);
+    process.env.GOOGLE_PLACES_NEW_ENABLED = "true";
+    delete process.env.GOOGLE_PLACES_NEW_API_KEY;
+    assert.equal(serviceConfig().google.enabled, false);
+    process.env.GOOGLE_PLACES_NEW_API_KEY = "server-key";
+    delete process.env.PLACES_API_INTERNAL_KEY;
+    assert.equal(serviceConfig().google.enabled, false);
   } finally {
     for (const [name, value] of previous) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
   }
+});
+
+test("Google discover forwards page tokens, returns photos and normalizes address components", async () => {
+  const photoName = "places/ChIJ1w5j0QWb5zsR5jgK9ZjEW7M/photos/AbC123";
+  const calls: Array<{ url: URL; body: Record<string, unknown> }> = [];
+  const photoCalls: Array<{ url: URL; init?: RequestInit }> = [];
+  const provider = makeProvider(async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/media")) {
+      photoCalls.push({ url, init });
+      return new Response(new Uint8Array([1, 2, 3]), {
+        headers: { "content-type": "image/jpeg; charset=binary" },
+      });
+    }
+    calls.push({
+      url,
+      body: init?.body
+        ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+        : {},
+    });
+    return Response.json({
+      places: [
+        {
+          ...result,
+          photos: [{ name: photoName }],
+          addressComponents: [
+            { longText: "Jaipur", shortText: "Jaipur", types: ["locality"] },
+            {
+              longText: "Rajasthan",
+              shortText: "RJ",
+              types: ["administrative_area_level_1"],
+            },
+            { longText: "India", shortText: "IN", types: ["country"] },
+          ],
+        },
+      ],
+      nextPageToken: "next-token-1",
+    });
+  });
+
+  const page = await provider.discover("palaces in Jaipur", sessionId, userId, {
+    pageToken: "current-token",
+    maxResults: 20,
+  });
+  assert.equal(calls[0].body.pageToken, "current-token");
+  assert.equal(page.nextPageToken, "next-token-1");
+  assert.equal(page.items[0].photoName, photoName);
+  assert.equal(page.items[0].locality, "Jaipur");
+  assert.equal(page.items[0].region, "Rajasthan");
+  assert.equal(page.items[0].country, "India");
+  assert.equal(page.items[0].countryCodeIso2, "IN");
+
+  const photo = await provider.photo(photoName, 5000);
+  assert.equal(photo.contentType, "image/jpeg");
+  assert.equal(photo.buffer.length, 3);
+  assert.equal(photoCalls[0].url.searchParams.get("maxWidthPx"), "1600");
+  assert.equal(photoCalls[0].url.searchParams.get("key"), "server-only-google-key");
 });

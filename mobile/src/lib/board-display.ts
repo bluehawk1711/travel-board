@@ -228,6 +228,31 @@ export function sectionDate(startDateISO: string | null, index: number): string 
   return `${WEEKDAYS[date.getUTCDay()]}, ${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}`;
 }
 
+const EARTH_RADIUS_METERS = 6_371_008.8;
+
+/** Great-circle distance between two coordinates, in meters. */
+export function straightLineDistanceMeters(
+  from: { latitude: number; longitude: number },
+  to: { latitude: number; longitude: number },
+): number | null {
+  const toRadians = (value: number) => (value * Math.PI) / 180;
+  const dLat = toRadians(to.latitude - from.latitude);
+  const dLng = toRadians(to.longitude - from.longitude);
+  const lat1 = toRadians(from.latitude);
+  const lat2 = toRadians(to.latitude);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  const distance = 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(a)));
+  return Number.isFinite(distance) ? distance : null;
+}
+
+/** Human distance label for straight-line legs, e.g. `850 m` or `2.4 km`. */
+export function formatStraightLineDistance(meters: number | null | undefined): string | null {
+  if (meters == null || !Number.isFinite(meters)) return null;
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+}
+
 export function mapsUrl(lat: number, lng: number): string {
   return Platform.select({
     ios: `http://maps.apple.com/?daddr=${lat},${lng}`,

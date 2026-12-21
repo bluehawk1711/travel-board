@@ -3,6 +3,7 @@ import type {
   NormalizedProviderPlace,
   PlacesProvider,
   PlacesSearchOptions,
+  ProviderPhoto,
   ProviderSearchResult,
 } from "./contracts";
 import { ProviderQuotaExceededError, ProviderUnavailableError } from "./errors";
@@ -11,12 +12,14 @@ const GOOGLE_ORIGIN = "https://places.googleapis.com/v1/";
 const SESSION_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE_PLACE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const SAFE_PHOTO_NAME = /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/;
 const AUTOCOMPLETE_FIELDS =
   "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat.mainText.text,suggestions.placePrediction.structuredFormat.secondaryText.text,suggestions.placePrediction.types";
-const SEARCH_FIELDS =
-  "places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types";
+const SEARCH_PLACE_FIELDS =
+  "places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.addressComponents,places.photos";
+const SEARCH_TEXT_FIELDS = `${SEARCH_PLACE_FIELDS},nextPageToken`;
 const DETAILS_FIELDS =
-  "id,displayName,formattedAddress,location,primaryType,types";
+  "id,displayName,formattedAddress,location,primaryType,types,addressComponents,photos";
 
 interface GooglePlace {
   id?: unknown;
@@ -26,6 +29,8 @@ interface GooglePlace {
   location?: unknown;
   primaryType?: unknown;
   types?: unknown;
+  addressComponents?: unknown;
+  photos?: unknown;
 }
 
 export interface GooglePlacesProviderOptions {
@@ -46,7 +51,7 @@ export class GooglePlacesProvider implements PlacesProvider {
 
   constructor(private readonly options: GooglePlacesProviderOptions) {
     this.fetcher = options.fetcher ?? fetch;
-    this.timeoutMs = options.timeoutMs ?? 1_500;
+    this.timeoutMs = options.timeoutMs ?? 8_000;
   }
 
   async suggest(
@@ -131,6 +136,7 @@ export class GooglePlacesProvider implements PlacesProvider {
     const body: Record<string, unknown> = {
       textQuery: query.trim(),
       pageSize: Math.min(options?.maxResults ?? 20, 20),
+      ...(options?.pageToken ? { pageToken: options.pageToken } : {}),
       ...(options?.countryCodeIso2
         ? { regionCode: options.countryCodeIso2.toUpperCase() }
         : {}),
@@ -151,7 +157,7 @@ export class GooglePlacesProvider implements PlacesProvider {
     };
     const payload = await this.request(
       "places:searchText",
-      SEARCH_FIELDS,
+      SEARCH_TEXT_FIELDS,
       body,
     );
     return this.normalizeSearch(payload);
@@ -195,7 +201,7 @@ export class GooglePlacesProvider implements PlacesProvider {
     };
     const payload = await this.request(
       "places:searchNearby",
-      SEARCH_FIELDS,
+      SEARCH_PLACE_FIELDS,
       body,
     );
     return this.normalizeSearch(payload);
@@ -224,15 +230,62 @@ export class GooglePlacesProvider implements PlacesProvider {
     return normalized;
   }
 
+  async photo(photoName: string, maxWidth: number): Promise<ProviderPhoto> {
+    if (!SAFE_PHOTO_NAME.test(photoName)) {
+      throw new ProviderUnavailableError();
+    }
+    const width = Math.min(Math.max(Math.round(maxWidth), 64), 1600);
+    const url = new URL(`${photoName}/media`, GOOGLE_ORIGIN);
+    url.searchParams.set("maxWidthPx", String(width));
+    url.searchParams.set("key", this.options.apiKey);
+    try {
+      const response = await this.fetcher(url, {
+        method: "GET",
+        redirect: "follow",
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new ProviderUnavailableError();
+      }
+      const contentType =
+        response.headers.get("content-type")?.split(";")[0]?.trim() ||
+        "image/jpeg";
+      if (!/^image\/(jpeg|png|webp|gif)$/.test(contentType)) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new ProviderUnavailableError();
+      }
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (!buffer.length || buffer.length > 8_000_000) {
+        throw new ProviderUnavailableError();
+      }
+      return { buffer, contentType };
+    } catch (error) {
+      if (error instanceof ProviderUnavailableError) throw error;
+      throw new ProviderUnavailableError();
+    }
+  }
+
   private normalizeSearch(payload: unknown): ProviderSearchResult {
-    const places = record(payload)?.places;
+    const recordPayload = record(payload);
+    const places = recordPayload?.places;
     const items = Array.isArray(places)
       ? places.flatMap((place) => {
           const normalized = this.normalize(place as GooglePlace);
           return normalized ? [normalized] : [];
         })
       : [];
-    return { provider: this.id, attribution: ["Google Maps"], items };
+    const nextPageToken =
+      typeof recordPayload?.nextPageToken === "string" &&
+      recordPayload.nextPageToken.length <= 2048
+        ? recordPayload.nextPageToken
+        : null;
+    return {
+      provider: this.id,
+      attribution: ["Google Maps"],
+      items,
+      ...(nextPageToken ? { nextPageToken } : {}),
+    };
   }
 
   private async reserve(
@@ -313,6 +366,12 @@ export class GooglePlacesProvider implements PlacesProvider {
         ? place.types.filter((type): type is string => typeof type === "string")
         : []),
     ];
+    const address = addressParts(place.addressComponents);
+    const photo = Array.isArray(place.photos)
+      ? record(place.photos[0])?.name
+      : undefined;
+    const photoName =
+      typeof photo === "string" && SAFE_PHOTO_NAME.test(photo) ? photo : null;
     return {
       reference: { provider: this.id, providerId: id, providerType: "place" },
       name,
@@ -321,10 +380,48 @@ export class GooglePlacesProvider implements PlacesProvider {
         typeof place.formattedAddress === "string"
           ? place.formattedAddress
           : null,
+      ...address,
       categories: [...new Set(categories)],
       attribution: ["Google Maps"],
+      ...(photoName ? { photoName } : {}),
     };
   }
+}
+
+function addressParts(value: unknown): Pick<
+  NormalizedProviderPlace,
+  "locality" | "region" | "country" | "countryCodeIso2"
+> {
+  if (!Array.isArray(value)) return {};
+  let locality: string | null = null;
+  let region: string | null = null;
+  let country: string | null = null;
+  let countryCodeIso2: string | null = null;
+  for (const component of value) {
+    const item = record(component);
+    const types = Array.isArray(item?.types)
+      ? item.types.filter((entry): entry is string => typeof entry === "string")
+      : [];
+    const longText = typeof item?.longText === "string" ? item.longText : null;
+    const shortText =
+      typeof item?.shortText === "string" ? item.shortText : null;
+    if (types.includes("locality") && longText) locality = longText;
+    if (types.includes("administrative_area_level_1") && longText) {
+      region = longText;
+    }
+    if (types.includes("country")) {
+      if (longText) country = longText;
+      if (shortText && /^[A-Za-z]{2}$/.test(shortText)) {
+        countryCodeIso2 = shortText.toUpperCase();
+      }
+    }
+  }
+  return {
+    ...(locality ? { locality } : {}),
+    ...(region ? { region } : {}),
+    ...(country ? { country } : {}),
+    ...(countryCodeIso2 ? { countryCodeIso2 } : {}),
+  };
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

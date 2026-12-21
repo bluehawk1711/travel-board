@@ -12,7 +12,7 @@ test("provider usage diagnostics require service auth and omit user scopes", asy
       return {
         rows: [
           {
-            provider: "tomtom",
+            provider: "google",
             month_start: "2026-12-01",
             day_start: "2026-12-07",
             request_count: 12,
@@ -42,7 +42,7 @@ test("provider usage diagnostics require service auth and omit user scopes", asy
     assert.deepEqual(response.json(), {
       items: [
         {
-          provider: "tomtom",
+          provider: "google",
           monthStart: "2026-12-01",
           trackedDay: "2026-12-07",
           monthlyRequestCount: 12,

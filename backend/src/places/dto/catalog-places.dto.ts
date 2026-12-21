@@ -121,3 +121,17 @@ export class CatalogCityDto {
   @MaxLength(120)
   slug!: string;
 }
+
+export class CatalogProviderPhotoDto {
+  @IsString()
+  @Matches(/^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/)
+  @MaxLength(300)
+  name!: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(64)
+  @Max(1600)
+  w?: number;
+}

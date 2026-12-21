@@ -84,6 +84,7 @@ interface ProviderSearchBody {
   language?: string;
   maxResults?: number;
   includedTypes?: string[];
+  pageToken?: string;
 }
 
 interface ProviderNearbyBody extends Omit<ProviderSearchBody, "query"> {
@@ -139,6 +140,7 @@ function registerProviderRouting(
         maxItems: 5,
         items: { type: "string", pattern: "^[a-z][a-z0-9_]{0,63}$" },
       },
+      pageToken: { type: "string", minLength: 1, maxLength: 2048 },
     },
     ["query", "sessionId"],
   );
@@ -168,9 +170,9 @@ function registerProviderRouting(
         if (
           (body.latitude === undefined) !== (body.longitude === undefined) ||
           (body.radiusMeters !== undefined && body.latitude === undefined) ||
-          (provider.id === "google" && (body.radiusMeters ?? 0) > 50_000) ||
+          (body.radiusMeters ?? 0) > 50_000 ||
           (maxResults !== undefined &&
-            maxResults > (operation === "suggest" ? 10 : provider.id === "google" ? 20 : 100))
+            maxResults > (operation === "suggest" ? 10 : 20))
         ) {
           return reply.code(400).send({ message: MESSAGES.INVALID_QUERY });
         }
@@ -252,6 +254,32 @@ function registerProviderRouting(
         String(headers["x-outscout-user"]),
       ),
   );
+
+  app.get<{ Querystring: { name: string; w: number } }>(
+    "/internal/provider-route/photo",
+    {
+      schema: {
+        querystring: objectSchema(
+          {
+            name: {
+              type: "string",
+              minLength: 1,
+              maxLength: 300,
+              pattern: "^places/[A-Za-z0-9_-]+/photos/[A-Za-z0-9_-]+$",
+            },
+            w: { type: "integer", minimum: 64, maximum: 1600 },
+          },
+          ["name", "w"],
+        ),
+      },
+      preHandler,
+      ...noStore,
+    },
+    async ({ query }, reply) => {
+      const photo = await router.photo(query.name, query.w);
+      return reply.type(photo.contentType).send(photo.buffer);
+    },
+  );
 }
 
 function registerProviderGateway(
@@ -296,6 +324,7 @@ function registerProviderGateway(
         maxItems: 5,
         items: { type: "string", pattern: "^[a-z][a-z0-9_]{0,63}$" },
       },
+      pageToken: { type: "string", minLength: 1, maxLength: 2048 },
     },
     ["query", "sessionId"],
   );
@@ -356,10 +385,9 @@ function registerProviderGateway(
   ) =>
     (body.latitude === undefined) === (body.longitude === undefined) &&
     (body.radiusMeters === undefined || body.latitude !== undefined) &&
-    (providerId !== "google" || (body.radiusMeters ?? 0) <= 50_000) &&
+    (body.radiusMeters ?? 0) <= 50_000 &&
     (body.maxResults === undefined ||
-      body.maxResults <=
-        (operation === "suggest" ? 10 : providerId === "google" ? 20 : 100));
+      body.maxResults <= (operation === "suggest" ? 10 : 20));
 
   for (const operation of ["suggest", "discover"] as const) {
     app.post<{ Body: ProviderSearchBody }>(
