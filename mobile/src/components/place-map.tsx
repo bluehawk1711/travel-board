@@ -52,7 +52,11 @@ export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, sch
   const [ready, setReady] = useState(false);
   const lastUserRegion = useRef<MapRegion | null>(null);
   const target = region ?? DEFAULT_MAP_REGION;
-  const mapsKey = (Constants.expoConfig?.extra as { googleMapsApiKey?: string } | undefined)?.googleMapsApiKey;
+  // `extra.googleMapsApiKey` is injected by app.config.js at build time; the
+  // EXPO_PUBLIC_* alias covers bundles where only the public var is set.
+  const mapsKey =
+    (Constants.expoConfig?.extra as { googleMapsApiKey?: string } | undefined)?.googleMapsApiKey ||
+    process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
   const mapsUnavailable = Platform.OS === 'android' && !mapsKey;
 
   useEffect(() => {
