@@ -1,5 +1,7 @@
 # Outscout — Brand Identity
 
+Reviewed 2026-12-21; no mark, palette or typography changes.
+
 **Source:** the supplied identity sheet (logo, idea, palette, mark variations, app icon)
 and the existing app logo assets in `mobile/assets/images/`.
 

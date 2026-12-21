@@ -115,7 +115,7 @@ export default function LogsScreen() {
   return (
     <SafeAreaView
       style={[styles.safe, { backgroundColor: theme.background }]}
-      edges={['top', 'left', 'right']}
+      edges={['top', 'bottom', 'left', 'right']}
     >
       <ScreenHeader title={UI_MESSAGES.LOGS.TITLE} divider />
 
@@ -182,7 +182,7 @@ export default function LogsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
-  content: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six },
+  content: { padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.five },
   actions: { flexDirection: 'row', gap: Spacing.two },
   flexButton: { flex: 1 },
   row: {

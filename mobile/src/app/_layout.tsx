@@ -120,6 +120,14 @@ export default function RootLayout() {
             <Stack.Screen name="board/[id]/map" />
             <Stack.Screen name="board/[id]/journal" />
             <Stack.Screen name="user/[id]" />
+            <Stack.Screen
+              name="settings"
+              options={{ presentation: 'card', animation: 'slide_from_right' }}
+            />
+            <Stack.Screen
+              name="logs"
+              options={{ presentation: 'card', animation: 'slide_from_right' }}
+            />
             {/* Full-height chat keeps the composer inside the keyboard-resized
                 screen. Back navigation preserves the board underneath. */}
             <Stack.Screen name="chat/[id]" options={{ presentation: 'card', animation: 'slide_from_right' }} />

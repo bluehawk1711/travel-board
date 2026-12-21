@@ -9,6 +9,7 @@ import {
   regions,
 } from "./db/schema";
 import { CatalogCache } from "./cache";
+import type { WikipediaGeoSearch, WikipediaPhoto } from "./wikipedia";
 
 const SEARCH_TTL = 5 * 60_000;
 const DETAILS_TTL = 30 * 60_000;
@@ -80,9 +81,22 @@ export class Catalog {
 
   constructor(
     private readonly db: Pick<CatalogDatabase, "select">,
-    cacheBytes: number,
+    private readonly wikipedia?: Pick<WikipediaGeoSearch, "photoForPlace">,
   ) {
-    this.cache = new CatalogCache(cacheBytes);
+    this.cache = new CatalogCache();
+  }
+
+  private async wikipediaPhoto(place: {
+    name: string;
+    latitude: number;
+    longitude: number;
+  }): Promise<WikipediaPhoto | null> {
+    if (!this.wikipedia) return null;
+    try {
+      return await this.wikipedia.photoForPlace(place);
+    } catch {
+      return null;
+    }
   }
 
   list(input: PlaceQuery, mode: SearchMode) {
@@ -235,12 +249,17 @@ export class Catalog {
         .innerJoin(categories, eq(places.categoryId, categories.id))
         .where(and(visible, eq(places.id, id)))
         .limit(1);
+      let resolved = place ?? null;
+      if (resolved && !resolved.primaryImageUrl) {
+        const wiki = await this.wikipediaPhoto(resolved);
+        if (wiki) resolved = { ...resolved, primaryImageUrl: wiki.thumbnailUrl };
+      }
       return {
-        place: place
+        place: resolved
           ? {
-              ...place,
-              tags: [...new Set(place.tags.split(",").map((tag) => tag.trim()).filter(Boolean))],
-              navigationUrl: `https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`,
+              ...resolved,
+              tags: [...new Set(resolved.tags.split(",").map((tag) => tag.trim()).filter(Boolean))],
+              navigationUrl: `https://www.google.com/maps/dir/?api=1&destination=${resolved.latitude},${resolved.longitude}`,
             }
           : null,
       };
@@ -249,8 +268,20 @@ export class Catalog {
 
   photos(id: string) {
     return this.cache.read(`photos:${id}`, DETAILS_TTL, async () => {
-      if (!(await this.detail(id)).place) return { photos: null };
-      const photos = await this.db
+      const { place } = await this.detail(id);
+      if (!place) return { photos: null };
+      const photos: Array<{
+        id: string;
+        publicUrl: string;
+        sourceUrl: string;
+        creator: string;
+        licenseId: string;
+        licenseUrl: string;
+        attribution: string;
+        width: number;
+        height: number;
+        primary: boolean;
+      }> = await this.db
         .select({
           id: placeImages.id,
           publicUrl: placeImages.publicUrl,
@@ -267,6 +298,23 @@ export class Catalog {
         .where(eq(placeImages.placeId, id))
         .orderBy(desc(placeImages.primary), asc(placeImages.id))
         .limit(50);
+      if (photos.length === 0) {
+        const wiki = await this.wikipediaPhoto(place);
+        if (wiki) {
+          photos.push({
+            id: `wikipedia:${wiki.pageId}`,
+            publicUrl: wiki.thumbnailUrl,
+            sourceUrl: wiki.pageUrl,
+            creator: "Wikipedia contributors",
+            licenseId: "Free license",
+            licenseUrl: "https://en.wikipedia.org/wiki/Wikipedia:Copyrights",
+            attribution: `Wikipedia · ${wiki.title}`,
+            width: wiki.width,
+            height: wiki.height,
+            primary: true,
+          });
+        }
+      }
       return { photos };
     });
   }

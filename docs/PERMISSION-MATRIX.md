@@ -6,10 +6,11 @@ Status: the live database stores `OWNER`, `EDITOR` and `VIEWER`. The interface l
 
 | Capability | Owner / Admin | Editor / Member | Viewer |
 |---|---|---|---|
-| Read board, map and shared plan | Yes | Yes | Yes |
+| Read board, map, place detail and shared plan | Yes | Yes | Yes |
 | View board overview | Yes | Yes | Public boards only |
 | Manage own board push mute preference | Yes | Yes | Yes |
 | Add/edit/reorder places, days, itinerary, layout and shared expenses | Yes | Yes by default; Admin may override | No by default; Admin may override |
+| Search and add a place to a day from the Scoutboard map | Yes | Yes by default; Admin may override | No by default; Admin may override |
 | Change board lifecycle, visibility, invitations or member permissions | Yes | No | No |
 | Complete or delete the board | Yes | No | No |
 | Send chat messages and vote in polls | Yes | Yes | Existing chat policy |
@@ -34,7 +35,7 @@ Status: the live database stores `OWNER`, `EDITOR` and `VIEWER`. The interface l
 | Report a board they can view | Any signed-in user; public boards only | Same | Same |
 | Copy a public board | Any signed-in user unless a block exists with the owner | Same | Same |
 
-`editBoardContent` applies to existing Editor-gated writes, including place/day edits, canvas layout, itinerary, budget settings and shared expenses. `null` means inherit the stored role default; `true` grants these content writes to a Viewer or preserves them for an Editor; `false` restricts an Editor. The override never grants lifecycle or member-management authority. A role change clears the override. A completed board remains read-only regardless of permission.
+`editBoardContent` applies to existing Editor-gated writes, including place/day edits, canvas layout, itinerary, budget settings and shared expenses. The Scoutboard map search/add-day flow uses the existing item-create guard; place detail read views and nearby search remain public read access. `null` means inherit the stored role default; `true` grants these content writes to a Viewer or preserves them for an Editor; `false` restricts an Editor. The override never grants lifecycle or member-management authority. A role change clears the override. A completed board remains read-only regardless of permission.
 
 Admins change the override through `PATCH /boards/:id/members/:userId/permissions` and can reset it by sending `{ "editBoardContent": null }`. The member list and board detail include effective permission state. The API transaction locks the board, verifies the caller is an Admin and confirms the target is a current non-Admin member. `BoardsService.requireWorkspaceMember` enforces the effective capability for the existing write routes; interface state is not authorization.
 

@@ -16,7 +16,7 @@ const userId = "3f0e4422-793d-4d63-9c68-3ab124ca9981";
 const calls: string[] = [];
 
 test("commercial and unknown provider cache policies fail closed", () => {
-  for (const provider of ["google", "tomtom", "unregistered-provider"]) {
+  for (const provider of ["google", "fallback", "unregistered-provider"]) {
     const policy = providerCachePolicy(provider);
     assert.equal(policy.allowMemoryCache, false);
     assert.equal(policy.allowRedisCache, false);
@@ -62,25 +62,29 @@ function fakeProvider(id: string): PlacesProvider {
       calls.push(`${id}:details:${type}:${providerId}:${actor}`);
       return place(id);
     },
+    async photo(_name, maxWidth) {
+      calls.push(`${id}:photo:${maxWidth}`);
+      return { buffer: Buffer.from("image"), contentType: "image/jpeg" };
+    },
   };
 }
 
 test("router sends each operation to its configured provider and keeps detail provenance", async () => {
   calls.length = 0;
   const router = new ProviderRouter(
-    [fakeProvider("google"), fakeProvider("tomtom")],
-    { suggest: "google", discover: "tomtom", nearby: "google" },
+    [fakeProvider("google"), fakeProvider("fallback")],
+    { suggest: "google", discover: "fallback", nearby: "google" },
   );
   assert.equal((await router.suggest("museum", sessionId, userId)).provider, "google");
-  assert.equal((await router.discover("museum", sessionId, userId)).provider, "tomtom");
+  assert.equal((await router.discover("museum", sessionId, userId)).provider, "fallback");
   assert.equal(
-    (await router.details("tomtom", "poi", "tt-123", sessionId, userId)).reference.provider,
-    "tomtom",
+    (await router.details("fallback", "place", "fb-123", sessionId, userId)).reference.provider,
+    "fallback",
   );
   assert.deepEqual(calls, [
     `google:suggest:${userId}`,
-    "tomtom:discover",
-    `tomtom:details:poi:tt-123:${userId}`,
+    "fallback:discover",
+    `fallback:details:place:fb-123:${userId}`,
   ]);
 });
 
@@ -134,7 +138,7 @@ test("provider-route details resolve from the original provider reference", asyn
     undefined,
     [
       { provider: fakeProvider("google"), key: "internal-test-key" },
-      { provider: fakeProvider("tomtom"), key: "internal-test-key" },
+      { provider: fakeProvider("fallback"), key: "internal-test-key" },
     ],
     {},
   );
@@ -147,17 +151,48 @@ test("provider-route details resolve from the original provider reference", asyn
       "x-outscout-user": userId,
     },
     payload: {
-      reference: { provider: "tomtom", providerId: "poi-123", providerType: "poi" },
+      reference: { provider: "fallback", providerId: "fb-123", providerType: "place" },
       sessionId,
     },
   });
   assert.equal(response.statusCode, 200);
-  assert.equal(response.json().reference.provider, "tomtom");
-  assert.deepEqual(calls, [`tomtom:details:poi:poi-123:${userId}`]);
+  assert.equal(response.json().reference.provider, "fallback");
+  assert.deepEqual(calls, [`fallback:details:place:fb-123:${userId}`]);
   await app.close();
 });
 
-test("service configuration rejects unrouted, disabled, or unsupported providers", () => {
+test("provider-route photo proxy is authenticated and no-store", async () => {
+  calls.length = 0;
+  const app = createApp(
+    {} as never,
+    false,
+    undefined,
+    { provider: fakeProvider("google"), key: "internal-test-key" },
+    { discover: "google" },
+  );
+  await app.ready();
+  const query = `name=${encodeURIComponent("places/ChIJ123/photos/abc_1")}&w=640`;
+  const denied = await app.inject({
+    method: "GET",
+    url: `/internal/provider-route/photo?${query}`,
+  });
+  assert.equal(denied.statusCode, 401);
+  const response = await app.inject({
+    method: "GET",
+    url: `/internal/provider-route/photo?${query}`,
+    headers: {
+      authorization: "Bearer internal-test-key",
+      "x-outscout-user": userId,
+    },
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["content-type"], "image/jpeg");
+  assert.equal(response.headers["cache-control"], "no-store");
+  assert.deepEqual(calls, ["google:photo:640"]);
+  await app.close();
+});
+
+test("service configuration defaults to Google and only enables Google routes", () => {
   const names = [
     "PLACES_DATABASE_URL",
     "PLACES_API_INTERNAL_KEY",
@@ -167,45 +202,45 @@ test("service configuration rejects unrouted, disabled, or unsupported providers
     "GOOGLE_PLACES_NEW_DAILY_REQUEST_CAP",
     "GOOGLE_PLACES_NEW_USER_MONTHLY_REQUEST_CAP",
     "GOOGLE_PLACES_NEW_USER_DAILY_REQUEST_CAP",
-    "GOOGLE_PLACES_NEW_TERMS_VERIFIED",
-    "GOOGLE_PLACES_NEW_RETENTION_VERIFIED",
-    "GOOGLE_PLACES_NEW_DISPLAY_VERIFIED",
-    "GOOGLE_PLACES_NEW_BILLING_LIMIT_CONFIGURED",
-    "TOMTOM_ENABLED",
-    "TOMTOM_API_KEY",
-    "TOMTOM_MONTHLY_REQUEST_CAP",
-    "TOMTOM_DAILY_REQUEST_CAP",
-    "TOMTOM_USER_MONTHLY_REQUEST_CAP",
-    "TOMTOM_USER_DAILY_REQUEST_CAP",
-    "TOMTOM_TERMS_VERIFIED",
-    "TOMTOM_BILLING_LIMIT_CONFIGURED",
     "PLACES_SUGGEST_PROVIDER",
     "PLACES_DISCOVER_PROVIDER",
+    "PLACES_DISCOVERY_PROVIDER",
     "PLACES_NEARBY_PROVIDER",
   ] as const;
   const previous = new Map(names.map((name) => [name, process.env[name]]));
   try {
+    for (const name of names.slice(2)) delete process.env[name];
     process.env.PLACES_DATABASE_URL = "postgres://localhost/outscout_places";
     process.env.PLACES_API_INTERNAL_KEY = "test-key";
-    for (const name of names.filter((name) => name.startsWith("GOOGLE_PLACES_NEW_"))) {
-      if (name.endsWith("_ENABLED")) process.env[name] = "true";
-      else if (name.endsWith("_API_KEY")) process.env[name] = "google-key";
-      else if (name.endsWith("_CAP")) process.env[name] = "10";
-      else process.env[name] = "true";
-    }
-    process.env.PLACES_SUGGEST_PROVIDER = "google";
-    process.env.PLACES_NEARBY_PROVIDER = "google";
+    process.env.GOOGLE_PLACES_NEW_ENABLED = "true";
+    process.env.GOOGLE_PLACES_NEW_API_KEY = "google-key";
     assert.deepEqual(serviceConfig().routing, {
       suggest: "google",
-      discover: undefined,
+      discover: "google",
       nearby: "google",
     });
+    assert.equal(serviceConfig().google.monthlyRequestCap, 15_000);
 
-    process.env.PLACES_SUGGEST_PROVIDER = "tomtom";
-    assert.throws(() => serviceConfig(), /selected provider to be enabled/i);
+    process.env.PLACES_DISCOVER_PROVIDER = "removed-provider";
+    assert.equal(serviceConfig().routing.discover, "google");
     process.env.PLACES_SUGGEST_PROVIDER = "google";
-    process.env.PLACES_NEARBY_PROVIDER = "tomtom";
-    assert.throws(() => serviceConfig(), /must be one of: google/i);
+    assert.equal(serviceConfig().routing.suggest, "google");
+
+    delete process.env.PLACES_DISCOVER_PROVIDER;
+    delete process.env.PLACES_SUGGEST_PROVIDER;
+    delete process.env.GOOGLE_PLACES_NEW_ENABLED;
+    assert.equal(serviceConfig().google.enabled, false);
+    assert.deepEqual(serviceConfig().routing, {
+      suggest: undefined,
+      discover: undefined,
+      nearby: undefined,
+    });
+
+    process.env.PLACES_NEARBY_PROVIDER = "google";
+    assert.throws(
+      () => serviceConfig(),
+      /requires the selected provider to be enabled/i,
+    );
   } finally {
     for (const [name, value] of previous) {
       if (value === undefined) delete process.env[name];

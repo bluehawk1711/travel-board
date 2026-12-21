@@ -137,8 +137,6 @@ export const users = pgTable(
     passwordChangedAt: timestamp('password_changed_at', {
       withTimezone: true,
     }),
-    /** Unique lowercase handle. Null until the post-registration setup finishes. */
-    username: text('username').unique(),
     name: text('name').notNull(),
     avatarUrl: text('avatar_url'),
     bannerUrl: text('banner_url'),

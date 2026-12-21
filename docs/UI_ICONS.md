@@ -40,10 +40,19 @@ The Expo copies declare a root color for artwork drawn with `currentColor` so th
 | `akar-icons--arrow-up-right.svg` | `Ionicons name="arrow-up-outline"` | Open / jump |
 | `home_24dp…svg` | `Ionicons name="home-outline"` | Home (inactive) |
 | `icon-park-outline--like.svg` / `-solid` | `Ionicons name="thumbs-up-outline"` / `"thumbs-up"` | Like (alternate) |
+| Existing Ionicons fallback | `Ionicons name="locate"` | Locate on the Scoutboard map |
+| Existing Ionicons fallback | `Ionicons name="map-outline"` / `"list-outline"` | Scoutboard List/Map toggle |
+| Existing Ionicons fallback | `Ionicons name="car-outline"` | Drive route action |
+| Existing Ionicons fallback | `Ionicons name="navigate-outline"` | Straight-line leg and map link |
+| Existing Ionicons fallback | `Ionicons name="location-sharp"` | Orange place pin and nearby category |
+| Existing Ionicons fallback | `Ionicons name="add-circle-outline"` | Add to Board and add search result |
+
+Reviewed 2026-12-21 for the Scoutboard map/list and place detail controls.
 
 Rules:
 
 1. Never draw a bespoke glyph inline when one of these exists.
+   The Scoutboard map and place detail use the existing Ionicons fallback list above for controls that have no Stitch export.
 2. Icon-only controls need an `accessibilityLabel`; decorative icons get `alt=""` /
    `accessible={false}`.
 3. Size stays on the 4 pt grid (16 / 18 / 20 / 24) and inherits the theme colour

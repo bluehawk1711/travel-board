@@ -74,7 +74,6 @@ export interface MyBoard {
 export interface AuthUser {
   id: string;
   email: string;
-  username: string | null;
   name: string;
   avatarUrl: string | null;
   bannerUrl?: string | null;
@@ -106,13 +105,13 @@ export interface TokensResponse {
 export interface SearchUser {
   id: string;
   name: string;
+  email?: string | null;
   avatarUrl: string | null;
 }
 
 export interface PublicProfile {
   id: string;
   name: string;
-  username: string | null;
   avatarUrl: string | null;
   bannerUrl: string | null;
   bio: string | null;
@@ -156,7 +155,6 @@ export interface FollowListResult<T> {
 }
 
 export interface FollowUser extends SearchUser {
-  username?: string | null;
   bio?: string | null;
   homeBase?: string | null;
   isFollowing?: boolean;

@@ -35,8 +35,6 @@ export const MESSAGES = {
   },
   AUTH: {
     EMAIL_EXISTS: 'An account with this email already exists',
-    USERNAME_TAKEN: 'That username is already taken',
-    USERNAME_INVALID: 'Use 3–20 letters, numbers or underscores',
     INVALID_CREDENTIALS: 'Invalid credentials',
     INVALID_REFRESH_TOKEN: 'Invalid or expired refresh token',
     USER_NOT_FOUND: 'User not found',

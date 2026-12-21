@@ -1,5 +1,8 @@
 # Release checklist
 
+> **Current state (2026-12-21):** TomTom and OpenTripMap were removed. Google Places API (New) is the only remote paid provider in the Places API service; OpenStreetMap remains the legacy Main API fallback. Catalog and paid-provider caching is disabled; the only Places process cache is the bounded free Wikipedia GeoSearch photo fallback. Android maps use Google Maps through `react-native-maps`; web maps use MapLibre.
+
+
 ## Web gate
 
 - [x] Local backend lint, build and tests, isolated catalog tests, and Next production build.
@@ -9,7 +12,10 @@
 - [ ] At least 50 real published places with geographic coordinates and accessible attributed images.
 - [ ] Main and catalog health, supported place outage behavior and benchmark report.
 - [ ] Email/password, Google OAuth, session and logout, profile/avatar, reset and account management verified.
-- [ ] Board lifecycle, itinerary, MapLibre, manual pins and snapshots verified by reload.
+- [ ] Board lifecycle, itinerary, web MapLibre and Android Google Maps, manual pins and snapshots verified by reload.
+- [ ] Wikipedia GeoSearch fallback returns an attributed free thumbnail for a catalog place with no stored photo, displays Source/license links, and does not fail when Wikimedia is unavailable.
+- [ ] Mobile Scoutboard map/list shows ordered stops, straight-line distance from the previous stop, total distance, teardrop pins, locate, Drive, editor add-place search/day picker, pin details and open day/place links.
+- [ ] Mobile catalog place detail tabs, photo gallery, nearby filters, photo credits and the “Share your experience” heading are verified on an owner device.
 - [ ] Travel workspace staging smoke covers saved geometry, independent visiting order, date shortening, generated and edited schedules, revocable PDF presentation, expense CRUD, splits and viewer denial.
 - [ ] Authorized OSRM profiles verified for measured routes. Schematic map fallback verified separately.
 - [ ] Discovery, search, likes, saving, save-to-day, public sharing and private data authorization verified.
@@ -19,7 +25,7 @@
 - [ ] Essential admin CRUD, cache invalidation, moderation, media and audit logging verified.
 - [ ] Browser, accessibility, responsiveness, deployment and privacy/terms review complete.
 - [ ] API lint/build/test, web production build and live staged smoke complete.
-- [ ] External source and image notices checked against release artifacts.
+- [ ] External source and image notices checked against release artifacts, including runtime Wikipedia fallback attribution.
 
 ## Distribution
 

@@ -6,7 +6,7 @@ import {
   isSuccessResponse,
   statusCodes,
 } from 'react-native-nitro-google-signin';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@/components/ui/brand-icons';
@@ -83,7 +83,7 @@ export function GoogleButton({
       await onAccountCreated?.();
       queryClient.clear();
       await setSession(tokens);
-      router.replace((tokens.user.username ? '/(tabs)' : '/(auth)/username') as Href);
+              router.replace('/(tabs)');
     } catch (err) {
       if (isErrorWithCode(err) && err.code === statusCodes.SIGN_IN_CANCELLED) return;
       setError(

@@ -53,6 +53,12 @@ export class GoogleSearchOptionsDto {
   @Min(1)
   @Max(20)
   maxResults?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  @Matches(/\S/)
+  pageToken?: string;
 }
 
 export class GoogleSearchDto extends GoogleSearchOptionsDto {

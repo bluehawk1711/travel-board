@@ -919,7 +919,7 @@ export function ChatView({
               <Input
                 value={userQuery}
                 onChange={(e) => void runUserSearch(e.target.value)}
-                placeholder="Find people by name…"
+                placeholder="Find people by name or email…"
                 className="pl-9"
               />
             </div>
@@ -975,8 +975,8 @@ export function ChatView({
                             <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-50">
                               {user.name}
                             </span>
-                            <span className="block text-xs text-zinc-400">
-                              {mode === "group" ? "Tap to add" : "Start a DM"}
+                            <span className="block truncate text-xs text-zinc-400">
+                              {user.email || (mode === "group" ? "Tap to add" : "Start a DM")}
                             </span>
                           </span>
                           {isPicked && (
@@ -991,7 +991,7 @@ export function ChatView({
               </ul>
               {userQuery.trim() && userResults.length === 0 && (
                 <p className="pb-4 text-center text-sm text-zinc-400">
-                  No people found for “{userQuery}”.
+                  No people found for “{userQuery}”. Try another name or email.
                 </p>
               )}
             </ScrollArea>

@@ -88,7 +88,7 @@ export default function ExperiencesScreen() {
               <ThemedText type="small" themeColor="textSecondary" style={styles.centerText}>
                 Share the first tip about a place you know well.
               </ThemedText>
-              <PillButton label="Share Experience" onPress={() => router.push('/experience/new' as Href)} />
+              <PillButton label="Share your experience" onPress={() => router.push('/experience/new' as Href)} />
             </View>
           )
         }

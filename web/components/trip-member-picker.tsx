@@ -50,7 +50,7 @@ export function TripMemberPicker({ selected, onChange, exclude, label = "Travel 
             return (
               <Button type="button" variant="ghost" size="sm" key={person.id} className="w-full justify-start" aria-pressed={added} disabled={!added && selected.length >= limit} onClick={() => onChange(added ? selected.filter((user) => user.id !== person.id) : [...selected, person])}>
                 {added ? <Check aria-hidden /> : <UserPlus aria-hidden />}
-                {person.name}
+                <span className="min-w-0 truncate">{person.name}{person.email ? ` · ${person.email}` : ''}</span>
               </Button>
             );
           })}

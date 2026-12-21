@@ -28,15 +28,15 @@ This is the intended staging and release setup. No infrastructure provisioning, 
 
 Main environment needs `DATABASE_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, Google OAuth configuration and `FRONTEND_URL`. Examples are in `backend/.env.example` and `places-api/.env.example`. Configure `RESEND_API_KEY`, a verified `MAIL_FROM`, `APP_WEB_URL` and optional `MAIL_REPLY_TO` for transactional links. Catalog reads use `PLACES_API_URL` and `PLACES_API_TIMEOUT_MS`. Set the same strong, randomly generated `PLACES_API_INTERNAL_KEY` on both servers to enable authenticated administration. Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` and optional `CLOUDINARY_FOLDER` on the Main API so public uploads use Cloudinary instead of ephemeral local disk. Use `NEXT_PUBLIC_API_URL` for web and `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WEB_URL` for Expo. Keep Cloudinary, R2, mail, JWT and database credentials in server environments.
 
-TomTom remains disabled by default. Enable it only after account review. The full local and production setup is in **TomTom Places setup** below and in [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md). The web places page, board pickers and mobile search fall back to the TomTom Suggest route when the local catalog has no matches, and provider results are attributed and temporary.
+Google Places API (New) is the primary and only remote provider. TomTom and OpenTripMap were removed. The local catalog remains first, and mobile discovery merges Google Places results. OpenStreetMap remains the fallback for the legacy Main API `/places/search`, `/places/details` and `/places/photo` routes; `PLACES_PROVIDER` defaults to `google`, and if `GOOGLE_PLACES_API_KEY` is missing or `PLACES_PROVIDER=osm`, those legacy routes use OpenStreetMap. Full local and production setup is in **Google Places setup** below and in [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md).
 
-Google Places API (New) is disabled by default. Its server-only configuration is `GOOGLE_PLACES_NEW_ENABLED`, `GOOGLE_PLACES_NEW_API_KEY`, a positive `GOOGLE_PLACES_NEW_MONTHLY_REQUEST_CAP`, `GOOGLE_PLACES_NEW_TERMS_VERIFIED`, `GOOGLE_PLACES_NEW_RETENTION_VERIFIED`, `GOOGLE_PLACES_NEW_DISPLAY_VERIFIED`, `GOOGLE_PLACES_NEW_BILLING_LIMIT_CONFIGURED`, and the shared `PLACES_API_INTERNAL_KEY`. Every boolean gate must be exactly `true`; apply Places migration `0003_clumsy_shape` before activation. The gates are operator attestations and do not enforce provider-console billing limits or establish legal compatibility. Do not enable until the actual account's terms, data retention, attribution, EEA applicability, MapLibre display path and billing settings have been verified. Google responses are no-store, not wired to client discovery, and not board-saveable. The local catalog remains the active default.
+Google Places API (New) activation requires `GOOGLE_PLACES_NEW_ENABLED=true`, `GOOGLE_PLACES_NEW_API_KEY`, the shared `PLACES_API_INTERNAL_KEY`, and catalog migrations `0003` and `0004`. Request caps default to 15,000 monthly, 500 daily, 3,000 monthly per user and 100 daily per user; zero values use the defaults. Provider responses are no-store. Catalog and paid-provider caching is disabled; the only Places API process cache is the bounded free Wikipedia GeoSearch photo fallback (24 h hits, 10 min misses, 500 entries). Set `WIKIMEDIA_USER_AGENT` for the import CLI and this runtime fallback, and allow the Places service outbound HTTPS to `en.wikipedia.org` and `*.wikimedia.org`.
 
 For retained private chat images, apply main migration `0015` and optionally set `CHAT_R2_ENDPOINT`, `CHAT_R2_BUCKET`, `CHAT_R2_ACCESS_KEY_ID` and `CHAT_R2_SECRET_ACCESS_KEY` together. Use a private bucket with credentials scoped to object reads and writes and keep public access disabled. If R2 is absent or a write fails, the backend uses Cloudinary authenticated storage when Cloudinary is configured; if neither is configured, it uses the private sibling of `UPLOAD_DIR` suffixed with `-chat-private`. When switching a deployed instance between stores, copy existing objects before cutover. New public chat image uploads remain intentionally disabled and return HTTP 410. [Cloudflare R2 SDK setup](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/)
 
 Before staging, confirm HTTPS app/API origins, credentialed CORS, OAuth callbacks, and cookie behavior. Add the Resend dashboard SPF and DKIM records for the sender domain, wait for verification, and deliver reset and invitation emails to test inboxes. [Resend domains](https://resend.com/docs/dashboard/domains/introduction)
 
-For production image storage, set all three Cloudinary values together on the Main API. Public uploads (`POST /uploads/image`) use Cloudinary first; without Cloudinary they use local disk and need a persistent disk. Catalog publishing (`pnpm import:places publish`) still requires Cloudflare R2 because it verifies the stored WebP at a public R2 URL before writing the catalog. Maps use OpenFreeMap/MapLibre with no key. Push delivery uses Expo Push Service with optional `EXPO_ACCESS_TOKEN`, or direct FCM with a Firebase service account; web push is not implemented. Full setup for web hosting, Expo/Capacitor builds, GitHub Actions secrets and every external service is in [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md).
+For production image storage, set all three Cloudinary values together on the Main API. Public uploads (`POST /uploads/image`) use Cloudinary first; without Cloudinary they use local disk and need a persistent disk. Catalog publishing (`pnpm import:places publish`) still requires Cloudflare R2 because it verifies the stored WebP at a public R2 URL before writing the catalog. Web maps use OpenFreeMap/MapLibre with no key. Android uses Google Maps through `react-native-maps`, including the redesigned Scoutboard map with List/Map modes and ordered stops, so set `GOOGLE_MAPS_API_KEY` or `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` before a native Android build. Web maps use MapLibre/OpenFreeMap. Push delivery uses Expo Push Service with optional `EXPO_ACCESS_TOKEN`, or direct FCM with a Firebase service account; web push is not implemented. Full setup for web hosting, Expo/Capacitor builds, GitHub Actions secrets and every external service is in [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md).
 
 Apply additive catalog and main migrations to disposable or staging databases, then deploy catalog and API before the dependent web version. Keep independent backups and record the applied migration journal and image manifest. Roll back binaries and disable the catalog adapter if needed while keeping additive data. Restore from an approved backup if recovery requires it. Run demo reset commands only on disposable development data.
 
@@ -53,11 +53,11 @@ Manual production dispatch exposes a required `version_code` input, defaulting t
 | `ANDROID_KEY_ALIAS` | Alias of the private upload key. |
 | `ANDROID_KEY_PASSWORD` | Password that unlocks the private key. |
 
-The production workflow verifies the key, checks the bundle's signing certificate before uploading the `travel-board-android-aab` artifact, and prints the upload certificate SHA-1 in the run summary. CI is restored to the original upload keystore with SHA-1 `44:97:12:4E:F2:27:95:97:3B:6B:E6:C8:EC:CD:45:94:3A:71:25:B0`, matching the previously accepted AAB. The original private PKCS#12 and current-user DPAPI password backup are stored outside the repository at `C:\Users\Dell\AppData\Local\Outscout\AndroidSigning\`. A local copy is at `mobile/outscout-upload.p12`; its path, type, alias and passwords are in the ignored `mobile/.env`. `mobile/.gitignore` excludes the keystore, and the root ignore rules exclude `.env`. Keep these backups private; never commit them.
+Both Android workflows read `GOOGLE_MAPS_API_KEY` from the repository secret `GOOGLE_MAPS_API_KEY` (also set it in the `production` environment if that environment restricts secrets). The production workflow verifies the key, checks the bundle's signing certificate before uploading the `travel-board-android-aab` artifact, and prints the upload certificate SHA-1 in the run summary. CI is restored to the original upload keystore with SHA-1 `44:97:12:4E:F2:27:95:97:3B:6B:E6:C8:EC:CD:45:94:3A:71:25:B0`, matching the previously accepted AAB. The original private PKCS#12 and current-user DPAPI password backup are stored outside the repository at `C:\Users\Dell\AppData\Local\Outscout\AndroidSigning\`. A local copy is at `mobile/outscout-upload.p12`; its path, type, alias and passwords are in the ignored `mobile/.env`. `mobile/.gitignore` excludes the keystore, and the root ignore rules exclude `.env`. Keep these backups private; never commit them.
 
 Google OAuth Android clients require the Android package and the SHA-1 fingerprint. For this upload certificate use package `com.outscout.app` and enter only `44:97:12:4E:F2:27:95:97:3B:6B:E6:C8:EC:CD:45:94:3A:71:25:B0` in the SHA-1 field; do not paste the SHA-256 fingerprint or the `SHA1:` label. When the app is installed from Play with Play App Signing enabled, also register the Play App Signing certificate's SHA-1 from Play Console's App integrity page; it differs from the upload key. Native Android Credential Manager resolves the registered client from the package and signing certificate, so no Android client ID environment variable is required. The app sends an ID token with the Web client ID as audience to the API. [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [Android app signing](https://developer.android.com/studio/publish/app-signing) · [Google Android client authentication](https://developers.google.com/android/guides/client-auth)
 
-The current public origins are stored as GitHub Actions repository variables (`EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `NEXT_PUBLIC_API_URL`) and mirrored to the existing workflow secrets because the Android, iOS and web workflows still read `secrets.*`. Server-only values belong in the separate `production-server` environment: database URLs, TomTom key, Upstash token and `PLACES_API_INTERNAL_KEY` are secrets; `PLACES_API_URL`, `FRONTEND_URL` and the Upstash REST URL are variables. These GitHub values do not update Render's runtime environment; Render remains the source of truth until a server deployment workflow is added. Do not pass server credentials into client builds.
+The current public origins are stored as GitHub Actions repository variables (`EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_WEB_URL`, `NEXT_PUBLIC_API_URL`) and mirrored to the existing workflow secrets because the Android, iOS and web workflows still read `secrets.*`. Server-only values belong in the separate `production-server` environment: database URLs, Google Places key, Upstash token and `PLACES_API_INTERNAL_KEY` are secrets; `PLACES_API_URL`, `FRONTEND_URL` and the Upstash REST URL are variables. Android builds also need the repository secret `GOOGLE_MAPS_API_KEY`. These GitHub values do not update Render's runtime environment; Render remains the source of truth until a server deployment workflow is added. Do not pass server credentials into client builds.
 
 Use the **Build Android** workflow and select **release** for an APK with the JavaScript bundle included. It launches independently of Metro and requires the configured release keystore; it fails instead of producing a debug-signed release if any signing secret is missing. Successful runs upload `travel-board-android-apk` for 14 days. Set `EXPO_PUBLIC_API_URL` as a repository secret. Clients with a custom web origin need `EXPO_PUBLIC_WEB_URL` at bundle time for board share links.
 
@@ -92,62 +92,65 @@ Check the main API at `http://localhost:4000/explore?sort=newest&limit=20&offset
 
 Local development uses Open-Meteo for weather. Release environments need a licensed or self-hosted Open-Meteo-compatible `WEATHER_API_URL` and, when required, a server-only `WEATHER_API_KEY`. [Open-Meteo pricing and terms](https://open-meteo.com/en/pricing)
 
-## TomTom Places setup (web, mobile and API)
+## Google Places setup (web, mobile and API)
 
-The web app never calls TomTom directly. Clients call the Main API, the Main API calls the Places API, and only the Places API holds `TOMTOM_API_KEY`. If the web places page shows no TomTom results, check all three services in this order.
+The web app and mobile app never call Google Places directly. Clients call the Main API, which proxies to the dedicated Places API; only the Places API holds `GOOGLE_PLACES_NEW_API_KEY`. The server-selected provider route defaults to Google. Removed provider route values fall back to Google.
 
-### 1. Places API (`places-api/.env` locally, or Render service `outscout-places-api`)
-
-Set every gate below. The four request caps must be positive integers. `TOMTOM_TERMS_VERIFIED=true` and `TOMTOM_BILLING_LIMIT_CONFIGURED=true` are operator attestations; also set a real spending limit in the TomTom dashboard.
+### 1. Places API (`places-api/.env`, or Render service `outscout-places`)
 
 ```dotenv
-PLACES_API_INTERNAL_KEY=<same strong random key as the Main API>
-TOMTOM_ENABLED=true
-TOMTOM_API_KEY=<TomTom Orbis Maps Places Search key>
-TOMTOM_MONTHLY_REQUEST_CAP=15000
-TOMTOM_DAILY_REQUEST_CAP=500
-TOMTOM_USER_MONTHLY_REQUEST_CAP=3000
-TOMTOM_USER_DAILY_REQUEST_CAP=100
-TOMTOM_TERMS_VERIFIED=true
-TOMTOM_BILLING_LIMIT_CONFIGURED=true
-PLACES_SUGGEST_PROVIDER=tomtom
-PLACES_DISCOVER_PROVIDER=tomtom
+PLACES_DATABASE_URL=<same-style Neon URL as PLACES_DATABASE_URL, separate catalog database recommended>
+PLACES_API_INTERNAL_KEY=<long random secret shared with the Main API>
+GOOGLE_PLACES_NEW_ENABLED=true
+GOOGLE_PLACES_NEW_API_KEY=<server-only Google Places API (New) key>
+GOOGLE_PLACES_NEW_MONTHLY_REQUEST_CAP=15000
+GOOGLE_PLACES_NEW_DAILY_REQUEST_CAP=500
+GOOGLE_PLACES_NEW_USER_MONTHLY_REQUEST_CAP=3000
+GOOGLE_PLACES_NEW_USER_DAILY_REQUEST_CAP=100
+WIKIMEDIA_USER_AGENT=OutscoutPlaces/1.0 (https://outscout.app; ops@outscout.app)
 ```
 
-Leave `PLACES_NEARBY_PROVIDER` unset; the TomTom adapter has no Nearby operation. If a provider route is enabled while any gate is false, the Places API refuses to start. Apply catalog migrations `0003` and `0004` before enabling (`pnpm --dir places-api build && pnpm --dir places-api db:migrate`, or Render pre-deploy `node dist/migrate.js`). Restart the Places API after changing these values.
+Optional route variables `PLACES_SUGGEST_PROVIDER`, `PLACES_DISCOVER_PROVIDER` and `PLACES_NEARBY_PROVIDER` accept only `google`; `PLACES_DISCOVERY_PROVIDER` is accepted as an alias. Do not set `PLACES_CACHE_MB`; catalog and paid-provider caching is disabled. The only Places process cache is the bounded free Wikipedia GeoSearch photo fallback. Apply catalog migrations `0003` and `0004` before enabling (`pnpm --dir places-api build && pnpm --dir places-api db:migrate`, or Render pre-deploy `node dist/migrate.js`). Restart the Places API after changing these values. Its startup log prints the active `routing` values.
+
+Google demo keys exclude place photos. Use a standard billed Google Cloud key with Places API (New) enabled for `photoName` and Place Photos media.
 
 ### 2. Main API (`backend/.env` / `backend/.env.local`, or Render service `outscout-api`)
 
 ```dotenv
 PLACES_API_URL=http://127.0.0.1:4001
 PLACES_API_INTERNAL_KEY=<same key as the Places API>
+PLACES_PROVIDER=google
+GOOGLE_PLACES_API_KEY=<legacy Google fallback key>
 ```
 
-Use the public HTTPS Places API origin for `PLACES_API_URL` in production. Without `PLACES_API_INTERNAL_KEY` (or when the keys differ), `/places/catalog/provider/*` and `/places/catalog/tomtom/*` return HTTP 503. Restart the Main API after changing these values.
+Use the public HTTPS Places API origin for `PLACES_API_URL` in production. Without `PLACES_API_INTERNAL_KEY` (or when the keys differ), `/places/catalog/provider/*` returns HTTP 503. Provider proxy calls use `PLACES_PROVIDER_TIMEOUT_MS` (default 10,000 ms). Legacy OpenStreetMap fallback needs no key. Restart the Main API after changing these values.
 
-### 3. Web (`web/.env.local`, or the web host environment)
+### 3. Web and Android
 
-`NEXT_PUBLIC_API_URL` must point to the Main API (`http://localhost:4000` locally or `https://<main-api-host>` in production). Do not put `TOMTOM_API_KEY` in web or mobile variables. Rebuild the Next.js web app when `NEXT_PUBLIC_API_URL` changes.
+`NEXT_PUBLIC_API_URL` must point to the Main API (`http://localhost:4000` locally or `https://<main-api-host>` in production). Do not put Google Places keys in web or mobile variables. Rebuild the Next.js web app when `NEXT_PUBLIC_API_URL` changes.
+
+For the Android map, set `GOOGLE_MAPS_API_KEY` (preferred; or `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`) to a Google Maps SDK for Android key and rebuild the native app. GitHub Android builds read `GOOGLE_MAPS_API_KEY` from the repository secret of the same name. Without a key, Android shows the map fallback.
 
 ### 4. Verify
 
 1. `GET http://127.0.0.1:4001/health` and `/ready` return 200.
-2. A direct routed Suggest request returns `"provider":"tomtom"`:
+2. A direct routed Suggest request returns `"provider":"google"`:
 
 ```bash
 curl -X POST http://127.0.0.1:4001/internal/provider-route/suggest \
   -H "Authorization: Bearer $PLACES_API_INTERNAL_KEY" \
-  -H "x-outscout-user: 11111111-1111-4111-8111-111111111111" \
+  -H "X-Outscout-User: 11111111-1111-4111-8111-111111111111" \
   -H "Content-Type: application/json" \
   -d '{"query":"Amber Fort","sessionId":"22222222-2222-4222-8222-222222222222","maxResults":3}'
 ```
 
-3. Restart the Main API and Places API, then search on the web `/places` page (or a board place picker). Results from TomTom include `Place data: TomTom`; opening one goes to `/places/provider`, which loads provider Details and requires a signed-in web session.
-4. Check the provider usage counter: `GET https://<places-api-host>/internal/usage/providers` with the shared internal key. A 503 from a provider route means a missing gate, wrong shared key, wrong `PLACES_API_URL`, exhausted cap or invalid TomTom key.
+3. Restart the Main API and Places API, then search on the web `/places` page, a board place picker or mobile Search. Results are attributed to Google and details load from `/places/provider`.
+4. For a published catalog place without a stored photo, request its catalog detail and photos routes through the Main API; expect the attributed free Wikipedia GeoSearch thumbnail when outbound HTTPS and `WIKIMEDIA_USER_AGENT` are configured. A missing fallback never fails the catalog response.
+5. Check the provider usage counter: `GET https://<places-api-host>/internal/usage/providers` with the shared internal key. A 503 from a provider route means a missing or unset route, wrong shared key, wrong `PLACES_API_URL`, exhausted cap, invalid Google key or timeout. Check the Places API log lines `Places provider configuration loaded` and `providerFailure` for the cause.
 
 ## Trip planning services
 
-Apply app migrations through `0034` and catalog migrations through `0004` before upgrading the API and clients. Migration `0031` adds blocking, moderation reports and private saved places. Migration `0032` stores optional account onboarding selections. Migration `0033` adds nullable local start and end times to existing plans. Migration `0034` stores per-member board push mute preferences. Catalog migrations `0003` and `0004` add provider usage accounting. Keep the full backend build output, including `dist/shared`, with `pnpm start:prod` as the entry point. The app and catalog schemas were verified on local loopback databases. Confirm the migration journal and backup recovery before applying to staging or hosted databases. Provider activation still requires the configured account and billing gates.
+Apply app migrations through `0040` and catalog migrations through `0004` before upgrading the API and clients. Migration `0031` adds blocking, moderation reports and private saved places. Migration `0032` stores optional account onboarding selections. Migration `0033` adds nullable local start and end times to existing plans. Migration `0034` stores per-member board push mute preferences. Migration `0040` drops the removed `users.username` column; production was at `0039` on 2026-12-21 and needs `0040` before username-removal code is deployed. Catalog migrations `0003` and `0004` add provider usage accounting. Keep the full backend build output, including `dist/shared`, with `pnpm start:prod` as the entry point. The app and catalog schemas were verified on local loopback databases. Confirm the migration journal and backup recovery before applying to staging or hosted databases. Google activation requires `GOOGLE_PLACES_NEW_ENABLED=true`, `GOOGLE_PLACES_NEW_API_KEY` and the shared `PLACES_API_INTERNAL_KEY`; provider routes default to Google.
 
 Set `ROUTING_API_URL` for driving and optionally `ROUTING_WALKING_API_URL` and `ROUTING_CYCLING_API_URL` for a self-hosted or approved OSRM service using each profile. `ROUTING_API_TIMEOUT_MS` controls the deadline. Unconfigured modes show schematic connections and keep maps and editing usable. Verify real distance, travel time and route-corridor suggestions on a known trip. [OSRM HTTP API](https://project-osrm.org/docs/v5.24.0/api/)
 

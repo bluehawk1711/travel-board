@@ -16,7 +16,6 @@ import { UsersService } from './users.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdateSettingsDto } from './dto/update-settings.dto';
 import { DeleteMyAccountDto } from './dto/delete-account.dto';
-import { UsernameAvailabilityQueryDto } from './dto/username-availability.dto';
 
 @ApiTags('users')
 @ApiBearerAuth('bearer')
@@ -56,15 +55,6 @@ export class UsersController {
     @Body() dto: UpdateSettingsDto,
   ) {
     return this.usersService.updateSettings(user.id, dto);
-  }
-
-  /** Live availability check for the profile editor's username field. */
-  @Get('username-available')
-  usernameAvailable(
-    @CurrentUser() user: AuthUser,
-    @Query() query: UsernameAvailabilityQueryDto,
-  ) {
-    return this.usersService.usernameAvailable(user.id, query.username);
   }
 
   /** Public profile; `isFollowing` reflects the signed-in viewer when present. */

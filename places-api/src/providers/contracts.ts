@@ -21,12 +21,20 @@ export interface NormalizedProviderPlace {
   countryCodeIso2?: string | null;
   categories: string[];
   attribution: string[];
+  /** Opaque provider photo identifier resolved by the server-side photo proxy. */
+  photoName?: string | null;
 }
 
 export interface ProviderSearchResult {
   items: NormalizedProviderPlace[];
   attribution: string[];
   provider: string;
+  nextPageToken?: string | null;
+}
+
+export interface ProviderPhoto {
+  buffer: Buffer;
+  contentType: string;
 }
 
 export interface PlacesSearchOptions {
@@ -37,6 +45,7 @@ export interface PlacesSearchOptions {
   language?: string;
   maxResults?: number;
   includedTypes?: string[];
+  pageToken?: string;
 }
 
 export interface PlacesProvider {
@@ -65,6 +74,7 @@ export interface PlacesProvider {
     sessionId: string,
     userId: string,
   ): Promise<NormalizedProviderPlace>;
+  photo?(photoName: string, maxWidth: number): Promise<ProviderPhoto>;
 }
 
 export interface ProviderCachePolicy {

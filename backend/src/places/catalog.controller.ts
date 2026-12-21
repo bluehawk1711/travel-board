@@ -17,6 +17,7 @@ import {
   CatalogNearbyDto,
   CatalogPageDto,
   CatalogPlacesDto,
+  CatalogProviderPhotoDto,
 } from './dto/catalog-places.dto';
 
 enum CatalogGeography {
@@ -68,9 +69,20 @@ export class CatalogController {
     return this.catalog.get(`/places/${id}/photos`);
   }
 
+  @Get('provider-photo')
+  @Throttle({ default: { limit: 180, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  async providerPhoto(@Query() query: CatalogProviderPhotoDto) {
+    const photo = await this.catalog.providerPhoto(query.name, query.w ?? 800);
+    return new StreamableFile(photo.buffer, {
+      type: photo.contentType,
+      length: photo.buffer.length,
+    });
+  }
+
   @Get('dev-photos/:file')
   @Throttle({ default: { limit: 180, ttl: 60_000 } })
-  @Header('Cache-Control', 'public, max-age=600')
+  @Header('Cache-Control', 'no-store')
   async devPhoto(@Param('file') file: string) {
     const photo = await this.catalog.localPhoto(file);
     return new StreamableFile(photo, { type: 'image/webp' });

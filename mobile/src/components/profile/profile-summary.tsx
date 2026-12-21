@@ -25,7 +25,6 @@ function formatCount(value: number | null | undefined): string {
  */
 export function ProfileSummary({
   name,
-  username,
   avatarUrl,
   homeBase,
   bio,
@@ -33,7 +32,6 @@ export function ProfileSummary({
   stats,
 }: {
   name: string;
-  username?: string | null;
   avatarUrl?: string | null;
   homeBase?: string | null;
   bio?: string | null;
@@ -68,9 +66,9 @@ export function ProfileSummary({
         <ThemedText accessibilityRole="header" style={styles.name} numberOfLines={2}>
           {name}
         </ThemedText>
-        {username || homeBase ? (
+        {homeBase ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            {[username ? `@${username}` : null, homeBase].filter(Boolean).join(' · ')}
+            {homeBase}
           </ThemedText>
         ) : null}
         {bio ? (

@@ -16,13 +16,13 @@ import { useAuthStore } from '@/lib/auth-store';
 export function PlacePlanning({ id, initialDate }: { id: string; initialDate?: string }) {
   return (
     <>
-      <Weather id={id} initialDate={initialDate} />
-      <Reviews id={id} />
+      <PlaceWeather id={id} initialDate={initialDate} />
+      <PlaceReviews id={id} />
     </>
   );
 }
 
-function Weather({ id, initialDate }: { id: string; initialDate?: string }) {
+export function PlaceWeather({ id, initialDate }: { id: string; initialDate?: string }) {
   const today = calendarValue(new Date());
   const [date, setDate] = useState(() => {
     if (!initialDate || initialDate < today || !/^\d{4}-\d{2}-\d{2}$/.test(initialDate)) return today;
@@ -38,7 +38,7 @@ function Weather({ id, initialDate }: { id: string; initialDate?: string }) {
   const forecast = weather.data?.forecast;
   return (
     <View style={styles.section}>
-      <ThemedText type="subtitle" accessibilityRole="header">Weather for your visit</ThemedText>
+      <ThemedText style={styles.sectionTitle} accessibilityRole="header">Weather for your visit</ThemedText>
       <CalendarField label="Visit date" value={date} minimum={today} clearable={false} onChange={setDate} />
       {weather.isPending ? <LoadingSection for="weather" /> : null}
       {weather.isError ? <PillButton compact variant="ghost" label="Retry forecast" onPress={() => void weather.refetch()} /> : null}
@@ -53,7 +53,7 @@ function Weather({ id, initialDate }: { id: string; initialDate?: string }) {
   );
 }
 
-function Reviews({ id }: { id: string }) {
+export function PlaceReviews({ id }: { id: string }) {
   const theme = useTheme();
   const userId = useAuthStore((state) => state.user?.id);
   const client = useQueryClient();
@@ -75,7 +75,7 @@ function Reviews({ id }: { id: string }) {
 
   return (
     <View style={styles.section}>
-      <ThemedText type="subtitle" accessibilityRole="header">Traveler reviews</ThemedText>
+      <ThemedText style={styles.sectionTitle} accessibilityRole="header">Traveler reviews</ThemedText>
       {reviews.isPending ? <LoadingSection for="reviews" /> : null}
       {reviews.isError ? <PillButton compact variant="ghost" label="Retry reviews" onPress={() => void reviews.refetch()} /> : null}
       {reviews.data ? (
@@ -118,6 +118,7 @@ function Reviews({ id }: { id: string }) {
 
 const styles = StyleSheet.create({
   section: { gap: Spacing.two },
+  sectionTitle: { fontSize: 18, lineHeight: 24, fontWeight: '800', letterSpacing: -0.2 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   input: { borderWidth: 1, borderRadius: Radius.md, padding: Spacing.three, minHeight: 76, textAlignVertical: 'top' },
   review: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: Spacing.two, gap: Spacing.one },

@@ -1,5 +1,5 @@
 export class ProviderUnavailableError extends Error {
-  constructor() {
+  constructor(readonly detail = "provider unavailable") {
     super("The selected places provider is unavailable.");
     this.name = "ProviderUnavailableError";
   }

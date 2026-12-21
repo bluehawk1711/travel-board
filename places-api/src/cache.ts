@@ -1,32 +1,17 @@
-import { LRUCache } from "lru-cache";
-
-type Load = { load: () => Promise<object> };
-
+/**
+ * Places API caching is disabled. Every read executes its loader.
+ * The class remains so callers keep a single no-cache boundary.
+ */
 export class CatalogCache {
-  private readonly cache: LRUCache<string, object, Load>;
+  constructor(_maxSize?: number) {}
 
-  constructor(maxSize: number) {
-    this.cache = new LRUCache({
-      max: 4_096,
-      maxSize,
-      sizeCalculation: (result, key) =>
-        2 * (JSON.stringify(result).length + key.length) + 256,
-      fetchMethod: (_key, _stale, { context }) => context.load(),
-    });
-  }
-
-  async read<Result extends object>(
-    key: string,
-    ttl: number,
+  read<Result extends object>(
+    _key: string,
+    _ttl: number,
     load: () => Promise<Result>,
   ): Promise<Result> {
-    return (await this.cache.forceFetch(key, {
-      ttl,
-      context: { load },
-    })) as Result;
+    return load();
   }
 
-  clear(): void {
-    this.cache.clear();
-  }
+  clear(): void {}
 }

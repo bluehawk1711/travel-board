@@ -4,7 +4,13 @@ The dedicated catalog runs independently under `places-api/`. Existing Google an
 
 The separate database currently owns countries, regions, cities, categories, places and place images. Import run receipts are local JSON files. The schema captures active/featured/publication state, deterministic slug scope, WGS84 coordinates, sources, aliases, parent references, display order and timezone-aware timestamps. Search uses PostgreSQL trigram indexes. Bounding boxes and a radius-limited geographic query work without a PostGIS dependency. Database readiness checks connectivity and expected tables. Add richer spatial indexes when production query plans warrant it.
 
-The process cache defaults to 64 MB and includes query filters, sorting context and pagination in its keys. It deduplicates in-flight requests and uses five-minute search/autocomplete, 30-minute detail and one-hour geography TTLs. Restart the service after an out-of-process publish to clear prior read caches. Admin writes invalidate the cache after the transaction commits.
+Catalog read caching is disabled: `CatalogCache` is a pass-through, so every catalog read executes against PostgreSQL and out-of-process publishes are visible immediately. Admin write hooks still call cache invalidation for compatibility. The only Places API process cache is the free Wikipedia GeoSearch photo fallback (`places-api/src/wikipedia.ts`): up to 500 entries, 24-hour hit TTL, 10-minute miss TTL and in-flight deduplication. Restart the service to clear it.
+
+## Wikipedia fallback photos
+
+When a published place has no stored `primaryImageUrl` or `place_images` rows, the Places API calls the free English Wikipedia GeoSearch API (`en.wikipedia.org/w/api.php`; `action=query`, `generator=geosearch`, `ggscoord`, `ggsradius=10000`, `ggslimit=20`, `prop=coordinates|pageimages`, `piprop=thumbnail|name`, `pithumbsize=800`, `pilimit=20`, `pilicense=free`, `format=json`, `formatversion=2`). It identifies itself with `WIKIMEDIA_USER_AGENT` (or `WIKIPEDIA_USER_AGENT`), accepts only HTTPS Wikimedia/Wikipedia thumbnail hosts, matches page titles to the place name, and prefers the closest qualifying article.
+
+`GET /places/:id` returns the chosen thumbnail as `primaryImageUrl` when the catalog has no cover. `GET /places/:id/photos` returns one synthetic photo with `id: wikipedia:<pageid>`, `attribution: Wikipedia · <article>`, the article URL as `sourceUrl`, `licenseId: Free license`, `licenseUrl` to Wikipedia copyright information, `primary: true`, and the returned dimensions. The original catalog database is not modified and images are not copied into R2. Failures never fail the catalog response. The client displays `Wikipedia · <article>` plus Source and license links.
 
 ## Imports
 
@@ -19,10 +25,10 @@ Use the controlled CLI for resumable import runs. Staff can inspect and update t
 ## Run locally or in staging
 
 1. From `places-api/`, install the locked dependencies and configure the service from `.env.example`. Run `pnpm build` and `pnpm db:migrate` against the separate development or staging database.
-2. Set `WIKIMEDIA_USER_AGENT` to identify the project and provide an operator contact. Run `pnpm import:places prepare`. The command resumes valid prior receipts and writes `tmp/places-import/index.html` with the reviewed candidates.
+2. Set `WIKIMEDIA_USER_AGENT` to identify the project and provide an operator contact. It also identifies the runtime Wikipedia photo fallback. Run `pnpm import:places prepare`. The command resumes valid prior receipts and writes `tmp/places-import/index.html` with the reviewed candidates.
 3. Check the image and location. Put one `QID SHA256` from the review page on each line of `tmp/places-import/approvals.txt`. Configure scoped R2 credentials and the public bucket origin, then run `pnpm import:places publish`. The command verifies bytes at their public URLs before committing. Check `publish-report.json` and restart the catalog service.
 4. Start the API with `pnpm start`, confirm `/ready`, and set the main API's `PLACES_API_URL` to the catalog origin. Client requests remain on the main API.
 
 The 2026-12-02 run prepared and reviewed **50 real places and 50 optimized Commons photos**. All 50 loaded into an isolated QA catalog. Persistent publication totals remain **0** for both rows and R2 objects until the target database and bucket are configured. The current provider options remain in [MAP_AND_PLACES_PROVIDERS.md](MAP_AND_PLACES_PROVIDERS.md).
 
-On 2026-12-04 the loopback PostgreSQL catalog served all 50 places and valid WebP bytes for all 50 primary photos. A warm Fastify process ran 50 sequential injected autocomplete requests per sample for `Amber`, without HTTP network latency. Cached requests measured 0.24 ms p50 and 0.74 ms p95. Clearing the process cache before each request gave 6.37 ms p50 and 9.80 ms p95. Hosted measurements and R2 publication remain release checks.
+On 2026-12-04 the loopback PostgreSQL catalog served all 50 places and valid WebP bytes for all 50 primary photos. A warm Fastify process ran 50 sequential injected autocomplete requests per sample for `Amber`, without HTTP network latency. Cached requests measured 0.24 ms p50 and 0.74 ms p95. Clearing the process cache before each request gave 6.37 ms p50 and 9.80 ms p95. These cached numbers are historical: catalog caching was disabled on 2026-12-21, so every current catalog read executes the database path. Hosted measurements and R2 publication remain release checks.

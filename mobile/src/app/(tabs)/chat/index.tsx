@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 30, lineHeight: 38, letterSpacing: -0.7, fontWeight: '800' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   search: { paddingHorizontal: 14 },
-  filters: { alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 12 },
+  filters: { alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 4 },
   list: { flex: 1, minHeight: 0 },
   sectionHeader: { minHeight: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 3, paddingBottom: 5 },
   sectionLabel: { fontSize: 10, letterSpacing: 1.15 },

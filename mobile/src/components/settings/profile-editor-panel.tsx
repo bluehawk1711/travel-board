@@ -10,7 +10,7 @@ import { Ionicons } from '@/components/ui/brand-icons';
 import { PillButton } from '@/components/ui/pill-button';
 import { ThemedInput } from '@/components/ui/themed-input';
 import { ToggleRow } from '@/components/ui/toggle-row';
-import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { hapticFeedback } from '@/lib/haptics';
@@ -22,7 +22,6 @@ import {
   ONBOARDING_INTEREST_LABELS,
   PROFILE_INTERESTS_MAX,
   UI_MESSAGES,
-  USERNAME_PATTERN,
   type OnboardingInterest,
 } from '@travel-board/shared';
 
@@ -41,9 +40,6 @@ const INTEREST_OPTIONS: {
   { key: 'ICONIC_LANDMARKS', icon: 'business-outline' },
   { key: 'LOCAL_STREET_FOOD', icon: 'restaurant-outline' },
 ];
-
-type UsernameStatus = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
-type UsernameCheck = { username: string; status: 'idle' | 'available' | 'taken' };
 
 function FieldLabel({ label, right }: { label: string; right?: ReactNode }) {
   return (
@@ -65,14 +61,12 @@ export function ProfileEditorPanel({ user }: { user: AuthUser }) {
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [name, setName] = useState(user.name);
-  const [username, setUsername] = useState(user.username ?? '');
   const [homeBase, setHomeBase] = useState(user.homeBase ?? '');
   const [bio, setBio] = useState(user.bio ?? '');
   const [privateProfile, setPrivateProfile] = useState(user.privateProfile ?? false);
   const [interests, setInterests] = useState<OnboardingInterest[]>(user.onboardingInterests ?? []);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [usernameCheck, setUsernameCheck] = useState<UsernameCheck | null>(null);
 
   const pageBackground = dark ? theme.background : BRAND_COLORS.background;
   const palette = {
@@ -87,47 +81,6 @@ export function ProfileEditorPanel({ user }: { user: AuthUser }) {
     chipOn: dark ? theme.background : '#FAF9F6',
     accent: theme.accent,
   };
-  const normalizedUsername = username.trim().toLowerCase();
-  const usernameStatus: UsernameStatus = !normalizedUsername
-    ? 'idle'
-    : !USERNAME_PATTERN.test(normalizedUsername)
-      ? 'invalid'
-      : normalizedUsername === (user.username ?? '').toLowerCase()
-        ? 'available'
-        : usernameCheck?.username === normalizedUsername
-          ? usernameCheck.status
-          : 'checking';
-
-  useEffect(() => {
-    if (
-      !normalizedUsername ||
-      !USERNAME_PATTERN.test(normalizedUsername) ||
-      normalizedUsername === (user.username ?? '').toLowerCase()
-    ) {
-      return;
-    }
-    let active = true;
-    const timer = setTimeout(() => {
-      void api
-        .checkUsernameAvailable(normalizedUsername)
-        .then((result) => {
-          if (active) {
-            setUsernameCheck({
-              username: normalizedUsername,
-              status: result.available ? 'available' : 'taken',
-            });
-          }
-        })
-        .catch(() => {
-          if (active) setUsernameCheck({ username: normalizedUsername, status: 'idle' });
-        });
-    }, 350);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [normalizedUsername, user.username]);
-
   useEffect(
     () => () => {
       if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
@@ -155,18 +108,9 @@ export function ProfileEditorPanel({ user }: { user: AuthUser }) {
       setError(UI_MESSAGES.SETTINGS.NAME_REQUIRED);
       return;
     }
-    if (!USERNAME_PATTERN.test(normalizedUsername)) {
-      setError(UI_MESSAGES.AUTH.USERNAME_INVALID);
-      return;
-    }
-    if (usernameStatus === 'taken') {
-      setError(UI_MESSAGES.AUTH.USERNAME_TAKEN);
-      return;
-    }
     setError(null);
     profileMutation.mutate({
       name: name.trim(),
-      username: normalizedUsername,
       homeBase: homeBase.trim() || null,
       bio: bio.trim(),
       privateProfile,
@@ -176,12 +120,10 @@ export function ProfileEditorPanel({ user }: { user: AuthUser }) {
 
   const handleDiscard = () => {
     setName(user.name);
-    setUsername(user.username ?? '');
     setHomeBase(user.homeBase ?? '');
     setBio(user.bio ?? '');
     setPrivateProfile(user.privateProfile ?? false);
     setInterests(user.onboardingInterests ?? []);
-    setUsernameCheck(null);
     setError(null);
     setSaved(false);
     hapticFeedback('selection');
@@ -202,23 +144,6 @@ export function ProfileEditorPanel({ user }: { user: AuthUser }) {
   };
 
   const inputShell = [styles.inputShell, { backgroundColor: palette.input, borderColor: palette.inputBorder }];
-  const usernameStatusNode =
-    usernameStatus === 'available' ? (
-      <View style={styles.statusRow}>
-        <Ionicons name="checkmark-circle" size={14} color={theme.success} />
-        <ThemedText type="small" style={[styles.statusText, { color: theme.success }]}>
-          {P.USERNAME_AVAILABLE}
-        </ThemedText>
-      </View>
-    ) : usernameStatus === 'checking' ? (
-      <ThemedText type="small" themeColor="textSecondary" style={styles.statusText}>
-        {P.USERNAME_CHECKING}
-      </ThemedText>
-    ) : usernameStatus === 'taken' ? (
-      <ThemedText type="small" style={[styles.statusText, { color: theme.danger }]}>
-        {P.USERNAME_TAKEN}
-      </ThemedText>
-    ) : null;
 
   return (
     <View style={styles.root}>
@@ -279,7 +204,7 @@ export function ProfileEditorPanel({ user }: { user: AuthUser }) {
             {name.trim() || user.name}
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary" style={styles.identityHandle} numberOfLines={1}>
-            {`@${normalizedUsername || user.username || 'username'}${homeBase.trim() ? ` · ${homeBase.trim()}` : ''}`}
+            {homeBase.trim() || user.email}
           </ThemedText>
         </View>
         {avatarError ? (
@@ -299,25 +224,6 @@ export function ProfileEditorPanel({ user }: { user: AuthUser }) {
                 placeholder={P.DISPLAY_NAME_PLACEHOLDER}
                 maxLength={60}
                 autoCapitalize="words"
-                returnKeyType="next"
-              />
-            </View>
-          </View>
-
-          <View style={styles.field}>
-            <FieldLabel label={P.USERNAME} right={usernameStatusNode} />
-            <View style={inputShell}>
-              <ThemedText style={[styles.prefix, { color: theme.textSecondary }]}>@</ThemedText>
-              <ThemedInput
-                style={[styles.input, styles.inputTight]}
-                value={username}
-                onChangeText={(text) =>
-                  setUsername(text.toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_]/g, ''))
-                }
-                placeholder={P.USERNAME_PLACEHOLDER}
-                maxLength={20}
-                autoCapitalize="none"
-                autoCorrect={false}
                 returnKeyType="next"
               />
             </View>
@@ -437,10 +343,9 @@ export function ProfileEditorPanel({ user }: { user: AuthUser }) {
           {
             backgroundColor: pageBackground,
             borderTopColor: palette.divider,
-            // Lift the actions above the floating tab bar on every safe-area
-            // configuration (gesture and three-button navigation included).
-            paddingBottom:
-              Math.max(BottomTabInset, insets.bottom + 82) + Spacing.three,
+            // Settings is a full-screen stack route, so the footer only needs
+            // the device safe-area inset (gesture or three-button navigation).
+            paddingBottom: insets.bottom + Spacing.three,
           },
         ]}
       >

@@ -29,7 +29,7 @@ import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
 import { useOnboardingStore } from '@/lib/onboarding-store';
 import { queryClient } from '@/lib/query-client';
-import { APP, USERNAME_PATTERN, UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
+import { APP, UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
 
 type AuthMode = 'sign-in' | 'register';
 
@@ -45,10 +45,8 @@ export default function AuthScreen() {
   const [mode, setMode] = useState<AuthMode>(
     params.mode === 'register' ? 'register' : 'sign-in',
   );
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [modeMotion] = useState(() => new Animated.Value(1));
 
@@ -58,11 +56,10 @@ export default function AuthScreen() {
   });
   const signUpMutation = useMutation({
     mutationFn: (vars: {
-      username: string;
       email: string;
       password: string;
       onboarding: OnboardingProfileInput;
-    }) => api.register(vars.username, vars.email, vars.password, vars.onboarding),
+    }) => api.register(vars.email, vars.password, vars.onboarding),
   });
   const submitting = signInMutation.isPending || signUpMutation.isPending;
 
@@ -113,27 +110,18 @@ export default function AuthScreen() {
       return;
     }
 
-    if (!username.trim() || !email.trim() || !password) {
-      setError(UI_MESSAGES.AUTH.ALL_FIELDS_REQUIRED);
-      return;
-    }
-    if (!USERNAME_PATTERN.test(username.trim().toLowerCase())) {
-      setError(UI_MESSAGES.AUTH.USERNAME_INVALID);
+    if (!email.trim() || !password) {
+      setError(UI_MESSAGES.AUTH.EMAIL_PASSWORD_REQUIRED);
       return;
     }
     if (password.length < 8) {
       setError(UI_MESSAGES.AUTH.PASSWORD_TOO_SHORT);
       return;
     }
-    if (password !== confirm) {
-      setError(UI_MESSAGES.AUTH.PASSWORDS_MISMATCH);
-      return;
-    }
     setError(null);
     track('clickCreateAccount');
     try {
       const tokens = await signUpMutation.mutateAsync({
-        username: username.trim().toLowerCase(),
         email: email.trim().toLowerCase(),
         password,
         onboarding: {
@@ -151,10 +139,8 @@ export default function AuthScreen() {
     }
   }, [
     mode,
-    username,
     email,
     password,
-    confirm,
     setSession,
     signInMutation,
     signUpMutation,
@@ -231,20 +217,6 @@ export default function AuthScreen() {
             }
           >
             <Animated.View style={[styles.form, animatedForm]}>
-              {mode === 'register' ? (
-                <AuthField
-                  label={UI_MESSAGES.AUTH.USERNAME_LABEL}
-                  value={username}
-                  onChangeText={(value) => setUsername(value.toLowerCase())}
-                  placeholder={UI_MESSAGES.AUTH.USERNAME_PLACEHOLDER}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="username"
-                  textContentType="username"
-                  maxLength={20}
-                  returnKeyType="next"
-                />
-              ) : null}
               <AuthField
                 label={UI_MESSAGES.AUTH.EMAIL_LABEL}
                 value={email}
@@ -263,12 +235,12 @@ export default function AuthScreen() {
                 onChangeText={setPassword}
                 placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'}
                 secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
                 autoComplete={mode === 'register' ? 'new-password' : 'password'}
                 textContentType={mode === 'register' ? 'newPassword' : 'password'}
-                returnKeyType={mode === 'register' ? 'next' : 'go'}
-                onSubmitEditing={() => {
-                  if (mode === 'sign-in') void submit();
-                }}
+                returnKeyType="go"
+                onSubmitEditing={() => void submit()}
                 rightSlot={
                   mode === 'sign-in' ? (
                     <Pressable
@@ -284,19 +256,6 @@ export default function AuthScreen() {
                   ) : undefined
                 }
               />
-              {mode === 'register' ? (
-                <AuthField
-                  label={UI_MESSAGES.AUTH.CONFIRM_PASSWORD_LABEL}
-                  value={confirm}
-                  onChangeText={setConfirm}
-                  placeholder="Repeat your password"
-                  secureTextEntry
-                  autoComplete="new-password"
-                  textContentType="newPassword"
-                  returnKeyType="go"
-                  onSubmitEditing={() => void submit()}
-                />
-              ) : null}
 
               {error ? <AuthError message={error} /> : null}
 

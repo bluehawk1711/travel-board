@@ -43,7 +43,7 @@ export function TripMemberPicker({ selected, onChange, exclude, label = 'Travel 
           {people.isSuccess && !results.length ? <ThemedText type="small" themeColor="textSecondary">No matching travelers.</ThemedText> : null}
           {results.map((user) => {
             const added = selected.some((person) => person.id === user.id);
-            return <Chip key={user.id} label={user.name} active={added} disabled={!added && selected.length >= limit} onPress={() => onChange(added ? selected.filter((person) => person.id !== user.id) : [...selected, user])} />;
+            return <Chip key={user.id} label={user.email ? `${user.name} · ${user.email}` : user.name} active={added} disabled={!added && selected.length >= limit} onPress={() => onChange(added ? selected.filter((person) => person.id !== user.id) : [...selected, user])} />;
           })}
         </ScrollView>
       ) : null}

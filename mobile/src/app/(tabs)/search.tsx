@@ -1,5 +1,5 @@
 import { LoadingSection } from '@/components/ui/loading-section';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -37,23 +37,46 @@ export default function SearchScreen() {
     return () => clearTimeout(timer);
   }, [input]);
 
-  const places = useQuery({
+  const PAGE_SIZE = 20;
+  const providerQuery = query || (homeBase ? `popular attractions in ${homeBase}` : 'popular places in India');
+  const places = useInfiniteQuery({
     queryKey: query
       ? ['catalog', 'mobile-search', query]
       : ['catalog', 'inspiration', homeBase],
     enabled: Boolean(query) || meQuery.isSuccess || meQuery.isError,
-    queryFn: async ({ signal }) => {
-      if (query) {
-        return api.getCatalogPlaces({ q: query, limit: 24, providerFallback: true }, signal);
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      if (pageParam) {
+        const page = await api.discoverCatalogPlaces(
+          providerQuery,
+          { maxResults: PAGE_SIZE, pageToken: pageParam },
+          signal,
+        );
+        return { items: page.items, nextPageToken: page.nextPageToken };
       }
-      const catalog = await api.getCatalogPlaces({ limit: 50 }, signal);
-      if (catalog.items.length || signal.aborted) return catalog;
-      return api.discoverCatalogPlaces(
-        homeBase ? `popular attractions in ${homeBase}` : 'popular places in India',
-        { maxResults: 20 },
-        signal,
-      );
+      const localRequest = query
+        ? api.getCatalogPlaces({ q: query, limit: 24 }, signal)
+        : api.getCatalogPlaces({ limit: 50 }, signal);
+      const [local, provider] = await Promise.allSettled([
+        localRequest,
+        api.discoverCatalogPlaces(providerQuery, { maxResults: PAGE_SIZE }, signal),
+      ]);
+      if (signal.aborted) throw new Error('aborted');
+      if (local.status === 'rejected' && provider.status === 'rejected') throw local.reason;
+      const localItems = local.status === 'fulfilled' ? local.value.items : [];
+      const providerItems = provider.status === 'fulfilled' ? provider.value.items : [];
+      const seen = new Set<string>();
+      const items = [...localItems, ...providerItems].filter((item) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      });
+      return {
+        items,
+        nextPageToken: provider.status === 'fulfilled' ? provider.value.nextPageToken : null,
+      };
     },
+    getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
     staleTime: 0,
     gcTime: 0,
   });
@@ -67,7 +90,7 @@ export default function SearchScreen() {
     queryFn: ({ signal }) => api.getDiscoveryBanners(signal),
     staleTime: 30_000,
   });
-  const catalog = places.data?.items ?? [];
+  const catalog = places.data?.pages.flatMap((page) => page.items) ?? [];
   const cityPhotos = [...new Map(catalog.filter((item) => item.primaryImageUrl).reverse().map((item) => [item.city.slug, item])).values()];
   const featured = ['Jaipur', 'Jodhpur', 'Udaipur'];
   const cityOrder = (name: string) => {
@@ -113,6 +136,13 @@ export default function SearchScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={200}
+        onScroll={({ nativeEvent }) => {
+          const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
+          if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 320 && places.hasNextPage && !places.isFetchingNextPage) {
+            void places.fetchNextPage();
+          }
+        }}
         refreshControl={<RefreshControl refreshing={places.isRefetching || banners.isRefetching} onRefresh={() => {
           void places.refetch();
           void banners.refetch();
@@ -148,7 +178,10 @@ export default function SearchScreen() {
             {travelers.data?.users.map((user) => (
               <Pressable key={user.id} accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={[styles.person, { borderColor: theme.borderSubtle }]}>
                 <Avatar name={user.name} uri={user.avatarUrl} size={38} />
-                <ThemedText type="smallBold" style={styles.personName}>{user.name}</ThemedText>
+                <View style={styles.personCopy}>
+                  <ThemedText type="smallBold" style={styles.personName} numberOfLines={1}>{user.name}</ThemedText>
+                  {user.email ? <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{user.email}</ThemedText> : null}
+                </View>
                 <Ionicons name="chevron-forward" color={theme.textSecondary} size={17} />
               </Pressable>
             ))}
@@ -158,6 +191,8 @@ export default function SearchScreen() {
         )}
         {places.isPending ? <View style={styles.inset}><LoadingSection for="places" /></View> : null}
         {places.isError ? <View style={styles.inset}><PillButton variant="ghost" label="Retry places" onPress={() => void places.refetch()} /></View> : null}
+        {places.isFetchingNextPage ? <View style={styles.inset}><LoadingSection for="places" /></View> : null}
+        {places.isFetchNextPageError ? <View style={styles.inset}><PillButton variant="ghost" label="Load more places" onPress={() => void places.fetchNextPage()} /></View> : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -247,6 +282,7 @@ const styles = StyleSheet.create({
   shelf: { gap: 8, paddingHorizontal: 10 },
   results: { gap: Spacing.three, paddingHorizontal: 12 },
   person: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  personCopy: { flex: 1, minWidth: 0 },
   personName: { flex: 1 },
   banners: { gap: 3 },
   banner: { ...StyleSheet.absoluteFill, margin: 5, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center', alignItems: 'flex-start', gap: 4, borderRadius: 20, backgroundColor: '#11111158' },

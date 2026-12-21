@@ -30,8 +30,7 @@ export class PlacesController {
 
   /**
    * Aggregated place card (address, category, rating, price level, hours,
-   * photo refs, review snippets). Cached 24h server-side — a miss bills the
-   * Places API once per place per day, so keep the same tight limit as search.
+   * photo refs, review snippets). No server-side cache; responses are no-store.
    */
   @Public()
   @Get('details')
@@ -40,10 +39,7 @@ export class PlacesController {
     return this.placesService.getDetails(dto.placeId);
   }
 
-  /**
-   * Stream a place photo so the Google key stays server-side. Clients cache
-   * to disk via the long Cache-Control; the API keeps a small hot cache.
-   */
+  /** Stream a place photo so the Google key stays server-side. No caching. */
   @Public()
   @Get('photo')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
@@ -51,7 +47,7 @@ export class PlacesController {
     const photo = await this.placesService.getPhoto(dto.name, dto.w ?? 800);
     res.set({
       'Content-Type': photo.contentType,
-      'Cache-Control': 'public, max-age=86400, immutable',
+      'Cache-Control': 'no-store',
     });
     res.send(photo.buffer).end();
   }

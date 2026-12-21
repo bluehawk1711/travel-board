@@ -61,9 +61,6 @@ export interface OnboardingProfileInput {
   onboardingInterests?: OnboardingInterest[];
 }
 
-/** Usernames are lowercase handles: 3–20 letters, numbers or underscores. */
-export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
-
 /** Maximum interests selectable from the profile editor. */
 export const PROFILE_INTERESTS_MAX = 5;
 
@@ -420,7 +417,6 @@ export const UI_MESSAGES = {
     /** OAuth callback screen while the cookie is exchanged for a token. */
     SIGNING_IN: 'Signing you in…',
     PASSWORDS_MISMATCH: 'Passwords do not match',
-    ALL_FIELDS_REQUIRED: 'All fields are required',
     EMAIL_REQUIRED: 'Enter your email',
     EMAIL_PASSWORD_REQUIRED: 'Enter your email and password',
     HAVE_ACCOUNT: 'Already have an account?',
@@ -434,17 +430,6 @@ export const UI_MESSAGES = {
     /** Single auth screen mode switch. */
     MODE_SIGN_IN: 'Sign in',
     MODE_REGISTER: 'Create account',
-    /** Username setup shown after a new account is created. */
-    USERNAME_TITLE: 'Choose a username',
-    USERNAME_SUBTITLE: 'This is how other travelers will find you on Outscout.',
-    USERNAME_LABEL: 'Username',
-    USERNAME_PLACEHOLDER: 'your_username',
-    USERNAME_HINT: '3–20 characters. Use letters, numbers or underscores.',
-    USERNAME_INVALID: 'Use 3–20 letters, numbers or underscores',
-    USERNAME_SAVE: 'Complete setup',
-    USERNAME_TAKEN: 'That username is already taken',
-    SETUP_COMPLETE_TITLE: 'Account setup complete',
-    SETUP_COMPLETE_BODY: 'Your Outscout account is ready.',
     /** Field labels — inputs show a persistent label, not just a placeholder. */
     EMAIL_LABEL: 'Email',
     PASSWORD_LABEL: 'Password',
@@ -652,10 +637,6 @@ export const UI_MESSAGES = {
       CHANGE_BANNER: 'Change banner',
       CHANGE_PHOTO: 'Change photo',
       DISPLAY_NAME: 'Display name',
-      USERNAME: 'Username',
-      USERNAME_AVAILABLE: 'Available',
-      USERNAME_CHECKING: 'Checking…',
-      USERNAME_TAKEN: 'Taken',
       HOME_BASE: 'Home base',
       HOME_BASE_PLACEHOLDER: 'City, Country',
       BIO: 'Bio',
@@ -668,7 +649,6 @@ export const UI_MESSAGES = {
       PRIVATE_PROFILE_HINT:
         'Only approved followers can see your profile details, follower lists, and public boards.',
       DISPLAY_NAME_PLACEHOLDER: 'Display name',
-      USERNAME_PLACEHOLDER: 'username',
       DISCARD: 'Discard',
       SAVE_CHANGES: 'Save changes',
       SAVED: 'Saved!',

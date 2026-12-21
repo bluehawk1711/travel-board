@@ -7,7 +7,6 @@ import { PlacesController } from './places.controller';
 import { PlacesService } from './places.service';
 import { PlaceExperienceController } from './place-experience.controller';
 import { PlaceExperienceService } from './place-experience.service';
-import { TomTomCatalogController } from './tomtom-catalog.controller';
 import { GoogleCatalogController } from './google-catalog.controller';
 import { ProviderRouteController } from './provider-route.controller';
 import { SavedPlacesController } from './saved-places.controller';
@@ -21,7 +20,6 @@ import { SavedPlacesService } from './saved-places.service';
     PlacesController,
     CatalogController,
     PlaceExperienceController,
-    TomTomCatalogController,
     GoogleCatalogController,
     ProviderRouteController,
     SavedPlacesController,

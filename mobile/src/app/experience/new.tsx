@@ -460,7 +460,7 @@ function ShareExperience({ viewerId }: { viewerId: string }) {
   if (!hydrated) {
     return (
       <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-        <ScreenHeader title="Share experience" />
+        <ScreenHeader title="Share your experience" />
         <LoadingSection for="form" />
       </SafeAreaView>
     );
@@ -527,7 +527,7 @@ function ShareExperience({ viewerId }: { viewerId: string }) {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
       <ScreenHeader
-        title="Share experience"
+        title="Share your experience"
         align="left"
         onBack={confirmDiscard}
         actions={

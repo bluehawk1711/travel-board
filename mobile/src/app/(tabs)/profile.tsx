@@ -161,7 +161,7 @@ export default function ProfileScreen() {
     );
   }
 
-  const handle = user.username ? `@${user.username}` : user.name;
+  const handle = user.name;
   const interests = (user.onboardingInterests ?? [])
     .map((key) => ONBOARDING_INTEREST_LABELS[key as OnboardingInterest])
     .filter(Boolean);
@@ -208,7 +208,6 @@ export default function ProfileScreen() {
       <Reveal>
         <ProfileSummary
           name={user.name}
-          username={user.username}
           avatarUrl={user.avatarUrl}
           homeBase={user.homeBase}
           bio={user.bio}

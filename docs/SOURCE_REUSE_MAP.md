@@ -1,5 +1,8 @@
 # Source reuse map
 
+> **Current state (2026-12-21):** TomTom and OpenTripMap were removed. Google Places API (New) is the only remote paid provider in the Places API service; OpenStreetMap remains the legacy Main API fallback. Catalog and paid-provider caching is disabled; the only Places process cache is the bounded free Wikipedia GeoSearch photo fallback. Android maps use Google Maps through `react-native-maps`; web maps use MapLibre.
+
+
 ## Native motion and discovery
 
 | Feature | Verified source at `ca19ee82ee4ae29da5892f97452ec0b60549d65a` | Destination | Adaptation |
@@ -57,6 +60,7 @@ The Expo itinerary follows the owner's sketch. TREK's `client/src/mobile/compone
 | Spatial canvas | [React Flow](https://reactflow.dev/api-reference/react-flow), npm `@xyflow/react@13.0.3`, MIT | Library dependency in `web/components/travel-workspace/spatial-board.tsx`. Card markup, connectors and ordering are implemented in Outscout. | React, xyflow system. Chrome verified drag persistence and coordinate conflict checks. |
 | Native itinerary PDF | [Expo Print](https://docs.expo.dev/versions/v57.0.0/sdk/print/), npm `expo-print@57.0.2`, `9e5319c0f821a27b7924841903abae50e2b41790`, MIT | Library dependency in `mobile/src/lib/trip-pdf.ts`. Its input is the shared itinerary presentation contract. | Expo SDK 57 and existing Expo Sharing. Expo type check and lint pass. The owner verifies actual file export on-device. |
 | Save place or item to an itinerary | [TravelPlanner AddToItineraryDialog](https://github.com/geopap/travelplanner/blob/af2d6a4f344b4d503444de71922e252bac5690fe/app/src/components/itinerary/AddToItineraryDialog.tsx), `af2d6a4f344b4d503444de71922e252bac5690fe`, MIT | Adapted section selection and submit-state flow into `web/components/save-to-board.tsx`. Reused Radix/shadcn controls and Nest board mutations. | React, existing React Query and component primitives. Local Chrome verified saving a catalog place into a newly created private board and day. Cross-board item copy remains an acceptance check. |
+| Wikipedia GeoSearch photo fallback | [MediaWiki API: Geosearch](https://www.mediawiki.org/wiki/API:Geosearch), free public endpoint; no code copied | Server-side client in `places-api/src/wikipedia.ts` uses `en.wikipedia.org/w/api.php` with `pilicense=free`, title matching, HTTPS thumbnail allowlist, `WIKIMEDIA_USER_AGENT` and a bounded process cache. | No new package dependency. Places API build, three Wikipedia unit tests and the catalog fallback test pass; a live read-only GeoSearch smoke returned expected page thumbnails on 2026-12-21. |
 
 Screen and UI collection selection starts with checked-in shadcn and Shadcn Space. Further registries are evaluated against an actual component gap. Existing third-party artifacts require an inventory before release. See [third-party notices](THIRD_PARTY_NOTICES.md).
 

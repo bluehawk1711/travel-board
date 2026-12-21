@@ -26,11 +26,36 @@ describe('CatalogClient — commercial provider proxy', () => {
       .mockResolvedValue(new Response(null, { status: 404 }));
 
     await expect(
-      client.providerPost('tomtom', 'suggest', 'user-123', {
+      client.providerPost('google', 'suggest', 'user-123', {
         query: 'cafe',
         sessionId: 'session-id',
       }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it('maps an unavailable Places provider route to a provider-unavailable response', async () => {
+    const values: Record<string, string> = {
+      PLACES_API_URL: 'http://localhost:4001',
+      PLACES_API_INTERNAL_KEY: 'internal-test-key',
+      PLACES_API_TIMEOUT_MS: '500',
+      NODE_ENV: 'test',
+    };
+    const config = {
+      get: jest.fn((key: string) => values[key]),
+    } as unknown as ConfigService;
+    const client = new CatalogClient(config);
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 503 }));
+
+    const request = client.providerRoutePost('discover', 'user-123', {
+      query: 'cafe',
+      sessionId: 'session-id',
+    });
+    await expect(request).rejects.toMatchObject({ status: 503 });
+    await expect(request).rejects.toThrow(
+      /provider is temporarily unavailable/i,
+    );
   });
 
   it('proxies Google provider calls only through the configured Places API', async () => {
@@ -96,7 +121,7 @@ describe('CatalogClient — commercial provider proxy', () => {
             ? input.href
             : input.url;
       requestBody = typeof init?.body === 'string' ? init.body : '';
-      return Promise.resolve(Response.json({ provider: 'tomtom', items: [] }));
+      return Promise.resolve(Response.json({ provider: 'google', items: [] }));
     });
 
     await expect(
@@ -104,7 +129,7 @@ describe('CatalogClient — commercial provider proxy', () => {
         query: 'cafe',
         sessionId: 'session-id',
       }),
-    ).resolves.toEqual({ provider: 'tomtom', items: [] });
+    ).resolves.toEqual({ provider: 'google', items: [] });
     expect(requestUrl).toBe(
       'http://localhost:4001/internal/provider-route/discover',
     );

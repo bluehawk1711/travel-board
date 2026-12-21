@@ -1,5 +1,5 @@
 import { LoadingSection } from '@/components/ui/loading-section';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -33,21 +33,47 @@ export default function HomeScreen() {
   const me = meQuery.data?.user;
   const homeBase = me?.homeBase?.trim() ?? '';
   const unread = useQuery({ queryKey: queryKeys.unreadNotifications(), queryFn: api.getUnreadNotificationCount }).data?.unreadCount ?? 0;
-  const places = useQuery({
+  const PAGE_SIZE = 20;
+  const providerQuery = homeBase
+    ? `popular attractions in ${homeBase}`
+    : 'popular places in India';
+  const places = useInfiniteQuery({
     queryKey: ['catalog', 'inspiration', homeBase],
     enabled: meQuery.isSuccess || meQuery.isError,
-    queryFn: async ({ signal }) => {
-      const catalog = await api.getCatalogPlaces({ limit: 50 }, signal);
-      if (catalog.items.length || signal.aborted) return catalog;
-      const query = homeBase
-        ? `popular attractions in ${homeBase}`
-        : 'popular places in India';
-      return api.discoverCatalogPlaces(query, { maxResults: 20 }, signal);
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      if (pageParam) {
+        const page = await api.discoverCatalogPlaces(
+          providerQuery,
+          { maxResults: PAGE_SIZE, pageToken: pageParam },
+          signal,
+        );
+        return { items: page.items, nextPageToken: page.nextPageToken };
+      }
+      const [local, provider] = await Promise.allSettled([
+        api.getCatalogPlaces({ limit: 50 }, signal),
+        api.discoverCatalogPlaces(providerQuery, { maxResults: PAGE_SIZE }, signal),
+      ]);
+      if (signal.aborted) throw new Error('aborted');
+      if (local.status === 'rejected' && provider.status === 'rejected') throw local.reason;
+      const localItems = local.status === 'fulfilled' ? local.value.items : [];
+      const providerItems = provider.status === 'fulfilled' ? provider.value.items : [];
+      const seen = new Set<string>();
+      const items = [...localItems, ...providerItems].filter((item) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      });
+      return {
+        items,
+        nextPageToken: provider.status === 'fulfilled' ? provider.value.nextPageToken : null,
+      };
     },
+    getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
     staleTime: 0,
     gcTime: 0,
   });
-  const all = places.data?.items ?? [];
+  const all = places.data?.pages.flatMap((page) => page.items) ?? [];
   const categories = [...new Map(all.map((place) => [place.category.slug, place.category])).values()];
   const visible = category ? all.filter((place) => place.category.slug === category) : all;
   const openPlaceDetails = (place: CatalogPlace) => {
@@ -74,6 +100,10 @@ export default function HomeScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
+        onEndReached={() => {
+          if (places.hasNextPage && !places.isFetchingNextPage) void places.fetchNextPage();
+        }}
+        onEndReachedThreshold={0.6}
         refreshControl={<RefreshControl refreshing={places.isRefetching} onRefresh={() => { void places.refetch(); }} />}
         ListHeaderComponent={(
           <View style={styles.header}>
@@ -121,6 +151,11 @@ export default function HomeScreen() {
         ListEmptyComponent={places.isError
           ? <PillButton variant="ghost" label="Retry places" onPress={() => void places.refetch()} />
           : places.isPending ? <LoadingSection for={grid ? 'places' : 'feed'} grid={grid} /> : <EmptySection icon="search-outline" title="No matching places" />}
+        ListFooterComponent={places.isFetchingNextPage
+          ? <LoadingSection for="places" />
+          : places.isFetchNextPageError
+            ? <PillButton variant="ghost" label="Load more places" onPress={() => void places.fetchNextPage()} />
+            : null}
       />
       <PlaceFilterSheet
         visible={filtersOpen}

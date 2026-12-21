@@ -234,17 +234,12 @@ export default function UserProfileScreen() {
   const requests: FollowRequestUser[] = requestsQuery.data?.items ?? [];
   const pendingCount = requestsQuery.data?.total ?? requests.length;
   const followersPreview = followersPreviewQuery.data;
-  const handle = profile
-    ? profile.username
-      ? `@${profile.username}`
-      : profile.name
-    : 'Profile';
+  const handle = profile ? profile.name : 'Profile';
 
   const header = profile ? (
     <View style={styles.headerWrap}>
       <ProfileSummary
         name={profile.name}
-        username={profile.username}
         avatarUrl={profile.avatarUrl}
         homeBase={profile.homeBase}
         bio={profile.bio}
@@ -372,7 +367,7 @@ export default function UserProfileScreen() {
               <ProfileUserRow
                 user={item}
                 onPress={() => router.push(`/user/${item.id}` as Href)}
-                subtitle={item.username ? `@${item.username}` : item.bio ?? undefined}
+                subtitle={item.bio ?? undefined}
                 trailing={
                   <>
                     <PillButton
