@@ -188,6 +188,7 @@ test("TomTom activates with enablement and API key and uses default request caps
     "PLACES_API_INTERNAL_KEY",
     "PLACES_SUGGEST_PROVIDER",
     "PLACES_DISCOVER_PROVIDER",
+    "PLACES_DISCOVERY_PROVIDER",
     "TOMTOM_ENABLED",
     "TOMTOM_API_KEY",
     "TOMTOM_MONTHLY_REQUEST_CAP",
@@ -201,9 +202,10 @@ test("TomTom activates with enablement and API key and uses default request caps
     process.env.PLACES_API_INTERNAL_KEY = "gateway-key";
     process.env.PLACES_SUGGEST_PROVIDER = "tomtom";
     process.env.PLACES_DISCOVER_PROVIDER = "tomtom";
+    delete process.env.PLACES_DISCOVERY_PROVIDER;
     process.env.TOMTOM_ENABLED = "true";
     process.env.TOMTOM_API_KEY = "server-only-key";
-    for (const name of names.slice(6)) delete process.env[name];
+    for (const name of names.slice(7)) delete process.env[name];
     const enabled = serviceConfig().tomtom;
     assert.equal(enabled.enabled, true);
     assert.equal(enabled.apiKey, "server-only-key");
@@ -222,6 +224,12 @@ test("TomTom activates with enablement and API key and uses default request caps
       { monthly: 15_000, daily: 500, userMonthly: 3_000, userDaily: 100 },
     );
 
+    delete process.env.PLACES_DISCOVER_PROVIDER;
+    process.env.PLACES_DISCOVERY_PROVIDER = "tomtom";
+    assert.equal(serviceConfig().routing.discover, "tomtom");
+    process.env.PLACES_DISCOVER_PROVIDER = "google";
+    assert.throws(() => serviceConfig(), /conflicts with/i);
+    delete process.env.PLACES_DISCOVERY_PROVIDER;
     delete process.env.PLACES_SUGGEST_PROVIDER;
     delete process.env.PLACES_DISCOVER_PROVIDER;
     process.env.TOMTOM_ENABLED = "false";

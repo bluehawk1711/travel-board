@@ -58,6 +58,20 @@ async function main() {
     providerGateways,
     config.routing,
   );
+  app.log.info(
+    {
+      routing: {
+        suggest: config.routing.suggest ?? null,
+        discover: config.routing.discover ?? null,
+        nearby: config.routing.nearby ?? null,
+      },
+      tomtom: {
+        enabled: config.tomtom.enabled,
+        gatewayReady: Boolean(tomtom),
+      },
+    },
+    "Places provider configuration loaded",
+  );
   if (config.internalKey) {
     registerProviderUsageDiagnostics(app, pool, config.internalKey);
   }

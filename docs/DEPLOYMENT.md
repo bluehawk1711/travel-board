@@ -108,7 +108,7 @@ PLACES_SUGGEST_PROVIDER=tomtom
 PLACES_DISCOVER_PROVIDER=tomtom
 ```
 
-The Places API still needs `PLACES_API_INTERNAL_KEY` for authenticated Main API proxy requests. `PLACES_SUGGEST_PROVIDER` and `PLACES_DISCOVER_PROVIDER` select TomTom for those operations. Leave `PLACES_NEARBY_PROVIDER` unset; the TomTom adapter has no Nearby operation. Application request caps are optional overrides and use defaults when omitted. Apply catalog migrations `0003` and `0004` before enabling (`pnpm --dir places-api build && pnpm --dir places-api db:migrate`, or Render pre-deploy `node dist/migrate.js`). Restart the Places API after changing these values.
+The Places API still needs `PLACES_API_INTERNAL_KEY` for authenticated Main API proxy requests. `PLACES_SUGGEST_PROVIDER` and `PLACES_DISCOVER_PROVIDER` select TomTom for those operations. The legacy alias `PLACES_DISCOVERY_PROVIDER` is also accepted, but the canonical name is `PLACES_DISCOVER_PROVIDER`. Leave `PLACES_NEARBY_PROVIDER` unset; the TomTom adapter has no Nearby operation. Application request caps are optional overrides and use defaults when omitted. Apply catalog migrations `0003` and `0004` before enabling (`pnpm --dir places-api build && pnpm --dir places-api db:migrate`, or Render pre-deploy `node dist/migrate.js`). Restart the Places API after changing these values. Its startup log prints the active `routing` values.
 
 ### 2. Main API (`backend/.env` / `backend/.env.local`, or Render service `outscout-api`)
 
@@ -117,7 +117,7 @@ PLACES_API_URL=http://127.0.0.1:4001
 PLACES_API_INTERNAL_KEY=<same key as the Places API>
 ```
 
-Use the public HTTPS Places API origin for `PLACES_API_URL` in production. Without `PLACES_API_INTERNAL_KEY` (or when the keys differ), `/places/catalog/provider/*` and `/places/catalog/tomtom/*` return HTTP 503. Restart the Main API after changing these values.
+Use the public HTTPS Places API origin for `PLACES_API_URL` in production. Without `PLACES_API_INTERNAL_KEY` (or when the keys differ), `/places/catalog/provider/*` and `/places/catalog/tomtom/*` return HTTP 503. Provider proxy calls use `PLACES_PROVIDER_TIMEOUT_MS` (default 10,000 ms) so a slow TomTom response does not fail as 503. Restart the Main API after changing these values.
 
 ### 3. Web (`web/.env.local`, or the web host environment)
 
@@ -137,7 +137,7 @@ curl -X POST http://127.0.0.1:4001/internal/provider-route/suggest \
 ```
 
 3. Restart the Main API and Places API, then search on the web `/places` page (or a board place picker). Results from TomTom include `Place data: TomTom`; opening one goes to `/places/provider`, which loads provider Details and requires a signed-in web session.
-4. Check the provider usage counter: `GET https://<places-api-host>/internal/usage/providers` with the shared internal key. A 503 from a provider route means a missing gate, wrong shared key, wrong `PLACES_API_URL`, exhausted cap or invalid TomTom key.
+4. Check the provider usage counter: `GET https://<places-api-host>/internal/usage/providers` with the shared internal key. A 503 from a provider route means a missing or unset route (check `PLACES_DISCOVER_PROVIDER`), wrong shared key, wrong `PLACES_API_URL`, exhausted cap, invalid TomTom key or timeout. Check the Places API log lines `Places provider configuration loaded` and `providerFailure` for the exact cause.
 
 ## Trip planning services
 

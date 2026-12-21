@@ -106,9 +106,26 @@ export function serviceConfig() {
   const providerRoute = (
     variable: string,
     allowed: readonly string[],
+    aliases: readonly string[] = [],
   ): string | undefined => {
-    const value = process.env[variable]?.trim().toLowerCase();
-    if (!value) return undefined;
+    const configured = [variable, ...aliases]
+      .map((name) => ({
+        name,
+        value: process.env[name]?.trim().toLowerCase(),
+      }))
+      .filter(
+        (entry): entry is { name: string; value: string } =>
+          Boolean(entry.value),
+      );
+    if (!configured.length) return undefined;
+    if (configured.some((entry) => entry.value !== configured[0].value)) {
+      throw new Error(
+        `${variable} conflicts with ${configured
+          .map((entry) => entry.name)
+          .join(", ")}.`,
+      );
+    }
+    const value = configured[0].value;
     if (!allowed.includes(value)) {
       throw new Error(`${variable} must be one of: ${allowed.join(", ")}.`);
     }
@@ -148,10 +165,11 @@ export function serviceConfig() {
         "google",
         "tomtom",
       ]),
-      discover: providerRoute("PLACES_DISCOVER_PROVIDER", [
-        "google",
-        "tomtom",
-      ]),
+      discover: providerRoute(
+        "PLACES_DISCOVER_PROVIDER",
+        ["google", "tomtom"],
+        ["PLACES_DISCOVERY_PROVIDER"],
+      ),
       // TomTom's current adapter has no Nearby operation.
       nearby: providerRoute("PLACES_NEARBY_PROVIDER", ["google"]),
     },

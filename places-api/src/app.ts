@@ -455,6 +455,10 @@ export function createApp(
       return reply.code(429).send({ message: MESSAGES.PROVIDER_LIMIT });
     }
     if (error instanceof ProviderUnavailableError) {
+      request.log.warn(
+        { providerFailure: error.detail },
+        "Places provider request unavailable",
+      );
       return reply.code(503).send({ message: MESSAGES.PROVIDER_UNAVAILABLE });
     }
     if (error instanceof Error && "validation" in error) {

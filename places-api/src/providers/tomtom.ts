@@ -52,7 +52,7 @@ export class TomTomPlacesProvider implements PlacesProvider {
 
   constructor(private readonly options: TomTomProviderOptions) {
     this.fetcher = options.fetcher ?? fetch;
-    this.timeoutMs = options.timeoutMs ?? 1_500;
+    this.timeoutMs = options.timeoutMs ?? 5_000;
   }
 
   suggest(
@@ -77,7 +77,7 @@ export class TomTomPlacesProvider implements PlacesProvider {
     this.validateFlow(sessionId, userId);
     const pathType = DETAILS_PATH_TYPE[type];
     if (!pathType || !SAFE_ID.test(id)) {
-      throw new ProviderUnavailableError();
+      throw new ProviderUnavailableError("TomTom details input is invalid");
     }
     await this.reserve(userId, "details");
     const payload = await this.request(
@@ -99,7 +99,7 @@ export class TomTomPlacesProvider implements PlacesProvider {
   ): Promise<ProviderSearchResult> {
     this.validateFlow(sessionId, userId);
     if (!query.trim() || query.length > 200) {
-      throw new ProviderUnavailableError();
+      throw new ProviderUnavailableError("TomTom search query is invalid");
     }
     await this.reserve(userId, operation);
     const coordinates =
@@ -158,7 +158,7 @@ export class TomTomPlacesProvider implements PlacesProvider {
     try {
       reserved = await this.options.reserveRequest(userId, operation);
     } catch {
-      throw new ProviderUnavailableError();
+      throw new ProviderUnavailableError("TomTom usage accounting failed");
     }
     if (!reserved) {
       throw new ProviderQuotaExceededError();
@@ -167,7 +167,7 @@ export class TomTomPlacesProvider implements PlacesProvider {
 
   private validateFlow(sessionId: string, userId: string) {
     if (!SESSION_ID.test(sessionId) || !SAFE_ID.test(userId)) {
-      throw new ProviderUnavailableError();
+      throw new ProviderUnavailableError("TomTom session or user is invalid");
     }
   }
 
@@ -207,12 +207,18 @@ export class TomTomPlacesProvider implements PlacesProvider {
       });
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
-        throw new ProviderUnavailableError();
+        throw new ProviderUnavailableError(
+          `TomTom API returned HTTP ${response.status}`,
+        );
       }
       return await response.json();
     } catch (error) {
       if (error instanceof ProviderUnavailableError) throw error;
-      throw new ProviderUnavailableError();
+      throw new ProviderUnavailableError(
+        error instanceof Error && error.name === "TimeoutError"
+          ? "TomTom API request timed out"
+          : "TomTom API request failed",
+      );
     }
   }
 

@@ -33,6 +33,33 @@ describe('CatalogClient — commercial provider proxy', () => {
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
+  it('maps an unavailable Places provider route to a provider-unavailable response', async () => {
+    const values: Record<string, string> = {
+      PLACES_API_URL: 'http://localhost:4001',
+      PLACES_API_INTERNAL_KEY: 'internal-test-key',
+      PLACES_API_TIMEOUT_MS: '500',
+      NODE_ENV: 'test',
+    };
+    const config = {
+      get: jest.fn((key: string) => values[key]),
+    } as unknown as ConfigService;
+    const client = new CatalogClient(config);
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 503 }));
+
+    const request = client.providerRoutePost('discover', 'user-123', {
+      query: 'cafe',
+      sessionId: 'session-id',
+    });
+    await expect(request).rejects.toMatchObject({
+      status: 503,
+      response: {
+        message: expect.stringMatching(/provider is temporarily unavailable/i),
+      },
+    });
+  });
+
   it('proxies Google provider calls only through the configured Places API', async () => {
     const values: Record<string, string> = {
       PLACES_API_URL: 'http://localhost:4001',

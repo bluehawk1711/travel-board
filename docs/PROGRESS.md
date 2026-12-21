@@ -566,3 +566,10 @@
 - The production workflow's six API transport tests failed during module loading because the Node fixture did not supply the API client's new `./device-info` dependency. Added an explicit device metadata fixture and the logger's `warn` method; unknown imports still fail immediately.
 - Added a request-contract regression covering session device metadata on email login, registration and native Google login requests.
 - Ran the exact workflow preflight sequence successfully: `pnpm check:native android`, `pnpm test:pdf` (4 passed), `pnpm test:canvas` (2 passed), `pnpm test:api` (7 passed), and `pnpm test:notifications` (4 passed). Targeted ESLint for both changed scripts passed. No app build or device testing was performed locally; signed AAB generation remains a GitHub Actions step.
+
+## 2026-12-21 - TomTom Discover 503 fix
+
+- Root cause of the production 503: Render sets `PLACES_DISCOVERY_PROVIDER`, but the Places API read only `PLACES_DISCOVER_PROVIDER`. Discover was left unset and failed in about 3 ms before calling TomTom. The API now accepts `PLACES_DISCOVERY_PROVIDER` as a legacy alias, rejects conflicting values, logs active provider routing at startup, and logs safe provider failure details such as TomTom HTTP status or timeout.
+- Raised the TomTom request timeout from 1.5 seconds to 5 seconds and added a 10-second Main API provider timeout (`PLACES_PROVIDER_TIMEOUT_MS`). Live TomTom Discover took up to about 1.8 seconds, which could exceed the old timeout.
+- The Main API now maps an unavailable Places provider route to a provider-unavailable response instead of the generic catalog error.
+- Checks: Places API build and 34 tests passed; backend catalog-client test and build passed. A local Places API run with `PLACES_DISCOVER_PROVIDER` unset and `PLACES_DISCOVERY_PROVIDER=tomtom` returned HTTP 200 from both `/internal/provider-route/discover` and `/suggest` with `provider: "tomtom"` and 3 results. Production Render redeploy and recheck remain pending.

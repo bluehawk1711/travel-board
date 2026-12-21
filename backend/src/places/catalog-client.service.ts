@@ -13,6 +13,7 @@ import { MESSAGES } from '../common/messages';
 export class CatalogClient {
   private readonly baseUrl: URL | null;
   private readonly timeoutMs: number;
+  private readonly providerTimeoutMs: number;
   private readonly internalKey?: string;
   private readonly allowLocalPhotos: boolean;
 
@@ -28,9 +29,18 @@ export class CatalogClient {
       config.get<string>('PLACES_API_INTERNAL_KEY')?.trim() || undefined;
     const timeout = Number(config.get('PLACES_API_TIMEOUT_MS') ?? 1_500);
     this.timeoutMs =
-      Number.isInteger(timeout) && timeout >= 100 && timeout <= 10_000
+      Number.isInteger(timeout) && timeout >= 100 && timeout <= 30_000
         ? timeout
         : 1_500;
+    const providerTimeout = Number(
+      config.get('PLACES_PROVIDER_TIMEOUT_MS') ?? 10_000,
+    );
+    this.providerTimeoutMs =
+      Number.isInteger(providerTimeout) &&
+      providerTimeout >= 500 &&
+      providerTimeout <= 30_000
+        ? providerTimeout
+        : 10_000;
   }
 
   private parseEndpoint(value?: string): URL | null {
@@ -128,9 +138,13 @@ export class CatalogClient {
           },
           body: JSON.stringify(body),
         },
+        this.providerTimeoutMs,
       );
     } catch (error) {
-      if (error instanceof NotFoundException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ServiceUnavailableException
+      ) {
         throw new ServiceUnavailableException(
           MESSAGES.PLACES.PROVIDER_UNAVAILABLE,
         );
@@ -162,9 +176,13 @@ export class CatalogClient {
           },
           body: JSON.stringify(body),
         },
+        this.providerTimeoutMs,
       );
     } catch (error) {
-      if (error instanceof NotFoundException) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ServiceUnavailableException
+      ) {
         throw new ServiceUnavailableException(
           MESSAGES.PLACES.PROVIDER_UNAVAILABLE,
         );
@@ -177,6 +195,7 @@ export class CatalogClient {
     path: string,
     query: object,
     init: RequestInit,
+    timeoutMs = this.timeoutMs,
   ): Promise<unknown> {
     if (!this.baseUrl) {
       throw new ServiceUnavailableException(
@@ -190,7 +209,7 @@ export class CatalogClient {
         url.searchParams.set(key, String(value));
       }
     }
-    const signal = AbortSignal.timeout(this.timeoutMs);
+    const signal = AbortSignal.timeout(timeoutMs);
     const attempts = init.method === 'GET' ? 2 : 1;
     for (let attempt = 0; attempt < attempts; attempt++) {
       let response: Response;

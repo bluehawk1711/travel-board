@@ -120,7 +120,7 @@ Add these in **Environment → Environment Variables**.
 | `PLACES_CACHE_MB` | No | `64` (valid range `1`–`128`) |
 | `PLACES_API_INTERNAL_KEY` | Yes for TomTom and admin | Long random secret, same value on Main API and Places API |
 | `PLACES_SUGGEST_PROVIDER` | Optional | Set to `tomtom` to route Suggest through TomTom |
-| `PLACES_DISCOVER_PROVIDER` | Optional | Set to `tomtom` to route Discover through TomTom |
+| `PLACES_DISCOVER_PROVIDER` | Optional | Set to `tomtom` to route Discover through TomTom. Use this exact name; `PLACES_DISCOVERY_PROVIDER` is accepted as a legacy alias. |
 | `PLACES_NEARBY_PROVIDER` | No | Leave unset. TomTom has no Nearby operation. Only `google` is accepted here. |
 | `TOMTOM_ENABLED` | TomTom | `true` |
 | `TOMTOM_API_KEY` | TomTom | API key from TomTom |
@@ -149,7 +149,7 @@ Do **not** set `PORT` manually. Render assigns it.
 
 ### 3.4 TomTom activation and request limits
 
-TomTom activation requires `TOMTOM_ENABLED=true` and a non-empty `TOMTOM_API_KEY`. The service also needs the shared `PLACES_API_INTERNAL_KEY` so the Main API can call its authenticated provider routes. Set `PLACES_SUGGEST_PROVIDER=tomtom` and/or `PLACES_DISCOVER_PROVIDER=tomtom` for the operations to use TomTom. The TomTom route cannot serve Nearby requests.
+TomTom activation requires `TOMTOM_ENABLED=true` and a non-empty `TOMTOM_API_KEY`. The service also needs the shared `PLACES_API_INTERNAL_KEY` so the Main API can call its authenticated provider routes. Set `PLACES_SUGGEST_PROVIDER=tomtom` and `PLACES_DISCOVER_PROVIDER=tomtom` for the operations to use TomTom. The legacy spelling `PLACES_DISCOVERY_PROVIDER` is also accepted, but do not set both to different values. The TomTom route cannot serve Nearby requests. The Places API startup log line `Places provider configuration loaded` shows the active routing values.
 
 The Places API applies default PostgreSQL request caps of 15,000 monthly and 500 daily across users, plus 3,000 monthly and 100 daily per user. Each cap can be overridden with its matching `TOMTOM_*_REQUEST_CAP` variable; these overrides are optional. This is an application request limit, not a TomTom monetary billing control. Provider usage accounting still requires catalog migrations `0003` and `0004`. A route set while TomTom is disabled or its key is missing causes a clear startup error.
 
@@ -297,6 +297,7 @@ The production database was updated on 2026-12-16 with all 35 migrations and 40 
 | Variable | Example / notes |
 |---|---|
 | `PLACES_API_TIMEOUT_MS` | `5000` (default is `1500` ms) |
+| `PLACES_PROVIDER_TIMEOUT_MS` | `10000` (default is `10000` ms; provider routes need more time than catalog reads) |
 | `LOG_LEVEL` | `info` |
 | `APP_WEB_URL` | Public web origin used in email links. Falls back to `FRONTEND_URL`. |
 | `RESEND_API_KEY` | Resend API key |
@@ -499,7 +500,7 @@ Or run **Build Capacitor Demo** in GitHub Actions with repository secret `CAPACI
 | Cloudflare R2 | Optional / catalog import | Needed for the catalog publishing CLI (`R2_*` variables in `places-api/.env.example`). Optional private `CHAT_R2_*` values are used for retained private chat images when present; Cloudinary is the fallback. |
 | Resend | For email links | Verify the sender domain (SPF and DKIM in DNS), set `RESEND_API_KEY`, `MAIL_FROM`, optional `MAIL_REPLY_TO`, and `APP_WEB_URL`. Confirm password reset and invitation mail arrive in test inboxes. |
 | Google OAuth | For Google sign-in | Web client ID/secret and `GOOGLE_CALLBACK_URL` on the Main API; Web/Android/iOS client IDs in the Expo build; authorized origins/redirect URIs in Google Cloud Console. |
-| TomTom Places Search | Optional | Set the TomTom key, all four request caps and the attestation gates on the Places API. Follow sections 3.4–3.5 and keep `PLACES_NEARBY_PROVIDER` unset. |
+| TomTom Places Search | Optional | Set `TOMTOM_ENABLED=true`, `TOMTOM_API_KEY`, and the Suggest/Discover route variables. Application caps have defaults. Follow sections 3.4–3.5 and keep `PLACES_NEARBY_PROVIDER` unset. |
 | Google Places API (New) | Optional, disabled | Server-only `GOOGLE_PLACES_NEW_*` gates and key on the Places API. It is not connected to client discovery or board saving. |
 | OpenFreeMap / MapLibre | Built-in | No key. Allow HTTPS access to `https://tiles.openfreemap.org` from clients; keep provider attribution visible. |
 | OSRM routing | Optional | Set `ROUTING_API_URL` for driving and optionally `ROUTING_WALKING_API_URL` / `ROUTING_CYCLING_API_URL` on the Main API. Unset modes show schematic connections. |
@@ -587,7 +588,7 @@ The Main API provider proxy was still returning HTTP 503 during the pre-deploy c
 | Browser shows CORS error | `FRONTEND_URL` does not match web origin exactly | Set exact `https://` origin without trailing slash; redeploy |
 | Google login redirects with `redirect_uri_mismatch` | Callback URL differs | Match `GOOGLE_CALLBACK_URL` and Google Console redirect URI exactly |
 | Places API `/ready` returns 503 | Catalog DB unreachable or migrations missing | Check `PLACES_DATABASE_URL`; run `node dist/migrate.js` |
-| TomTom requests return 503 | Key invalid, account lacks Places Search, quota reached or network timeout | Check TomTom key, plan, usage route and Render logs |
+| TomTom requests return 503 | Provider route unset, key invalid, account lacks Places Search, quota reached or network timeout | Check the startup line `Places provider configuration loaded` for `discover`/`suggest` routing. Check the `providerFailure` log detail (TomTom HTTP status or timeout), key, plan, usage route and caps. Make sure `PLACES_DISCOVER_PROVIDER` is spelled correctly. |
 | Places API crashes with `requires the selected provider to be enabled` | A provider route is set while its provider switch is false or the provider API key is missing | Set `TOMTOM_ENABLED=true` and `TOMTOM_API_KEY` for TomTom, or remove the route variable |
 | Upload returns 503 | Cloudinary credentials invalid or file storage failed | Check Cloudinary values and logs; fallback requires complete R2 or Cloudinary config |
 | Uploaded file disappears after deploy | Render local disk is ephemeral | Enable Cloudinary or attach a persistent disk and set `UPLOAD_DIR` |
