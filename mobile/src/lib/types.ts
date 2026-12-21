@@ -254,6 +254,39 @@ export interface CatalogPlace {
   /** Present only for transient, no-store suggestions from a live provider. */
   providerReference?: ProviderPlaceReference & { sessionId: string };
   attribution?: string[];
+  /** Credit for a free Wikipedia image used because the provider had none. */
+  imageAttribution?: string | null;
+  /** Wikipedia article behind `primaryImageUrl`, when the free fallback supplied it. */
+  imageSourceUrl?: string | null;
+  /** Human readable primary type, e.g. "Café" instead of `cafe`. */
+  primaryTypeDisplayName?: string | null;
+  /** Google rating out of 5; provider detail payloads only. */
+  rating?: number | null;
+  userRatingCount?: number | null;
+  /** Google `PRICE_LEVEL_*` enum. */
+  priceLevel?: string | null;
+  websiteUri?: string | null;
+  phone?: string | null;
+  /** Provider's own directions URL; coordinates are the fallback. */
+  googleMapsUri?: string | null;
+  /** Whether the place is open right now, when the provider says so. */
+  openNow?: boolean | null;
+  /** Today's line from `currentOpeningHours`, e.g. "9:00 AM – 11:00 PM". */
+  todayHours?: string | null;
+  /** Every photo the provider returned, in order, for the detail gallery. */
+  photoNames?: string[];
+  /** Photographer credits required whenever a provider photo is rendered. */
+  photoAttribution?: string | null;
+  /** Google review snippets shown in the detail screen's Reviews tab. */
+  reviews?: PlaceReview[];
+}
+
+export interface PlaceReview {
+  text: string;
+  author?: string;
+  rating?: number | null;
+  publishedAt?: string;
+  relativeTime?: string;
 }
 
 export interface ProviderPlaceReference {

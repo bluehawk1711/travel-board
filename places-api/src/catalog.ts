@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import type { CatalogDatabase } from "./db/connection";
 import {
   categories,
@@ -10,11 +10,16 @@ import {
 } from "./db/schema";
 import { CatalogCache } from "./cache";
 import type { WikipediaGeoSearch, WikipediaPhoto } from "./wikipedia";
+import { wikipediaImage, withDeadline } from "./providers/wiki-images";
 
 const SEARCH_TTL = 5 * 60_000;
 const DETAILS_TTL = 30 * 60_000;
 const GEOGRAPHY_TTL = 60 * 60_000;
 const EARTH_RADIUS_METERS = 6_371_008.8;
+/** One feed page never triggers more than this many Wikipedia lookups. */
+const LIST_IMAGE_LOOKUPS = 12;
+const IMAGE_CONCURRENCY = 6;
+const IMAGE_BUDGET_MS = 3_000;
 
 export interface PlaceQuery {
   q?: string;
@@ -36,6 +41,30 @@ export interface PlaceQuery {
 
 type SearchMode = "list" | "autocomplete" | "featured" | "nearby";
 type Geography = "cities" | "states" | "countries" | "categories";
+
+/** Shape the feed image filler needs from a catalog row. */
+interface CatalogFeedRow {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  primaryImageUrl: string | null;
+}
+
+/**
+ * The write half of the catalog connection, declared structurally so both the
+ * node-postgres pool and the test driver satisfy it. Only the image
+ * write-through needs it.
+ */
+type ImageWriter = {
+  update: (table: typeof places) => {
+    set: (values: { primaryImageUrl: string }) => {
+      where: (condition: SQL) => PromiseLike<unknown>;
+    };
+  };
+};
+
+type CatalogStore = Pick<CatalogDatabase, "select"> & ImageWriter;
 
 function asQuery(value?: string) {
   return (
@@ -80,10 +109,15 @@ export class Catalog {
   private readonly cache: CatalogCache;
 
   constructor(
-    private readonly db: Pick<CatalogDatabase, "select">,
+    private readonly db: CatalogStore,
     private readonly wikipedia?: Pick<WikipediaGeoSearch, "photoForPlace">,
   ) {
     this.cache = new CatalogCache();
+  }
+
+  /** Shared free Wikipedia client, reused by the provider image filler. */
+  get imageSource(): Pick<WikipediaGeoSearch, "photoForPlace"> | undefined {
+    return this.wikipedia;
   }
 
   private async wikipediaPhoto(place: {
@@ -97,6 +131,73 @@ export class Catalog {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Feed rows with no photo get a free Wikipedia thumbnail. Resolved URLs are
+   * written back to `places.primary_image_url`, so the external lookup happens
+   * once per place instead of on every page view (the process cache is
+   * cleared on restart, the database is not).
+   */
+  private async fillMissingImages<Row extends CatalogFeedRow>(
+    rows: Row[],
+  ): Promise<Row[]> {
+    if (!this.wikipedia || rows.length === 0) return rows;
+    const targets = rows
+      .filter(
+        (row) =>
+          !row.primaryImageUrl &&
+          row.name.trim() &&
+          Number.isFinite(row.latitude) &&
+          Number.isFinite(row.longitude) &&
+          Math.abs(row.latitude) <= 90 &&
+          Math.abs(row.longitude) <= 180,
+      )
+      .slice(0, LIST_IMAGE_LOOKUPS);
+    if (targets.length === 0) return rows;
+
+    const deadline = Date.now() + IMAGE_BUDGET_MS;
+    const resolved = new Map<string, string>();
+    let cursor = 0;
+    const worker = async (): Promise<void> => {
+      while (cursor < targets.length) {
+        const row = targets[cursor++];
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) return;
+        const photo = await withDeadline(
+          this.wikipediaPhoto({
+            name: row.name,
+            latitude: row.latitude,
+            longitude: row.longitude,
+          }),
+          remaining,
+          null,
+        );
+        if (photo) resolved.set(row.id, wikipediaImage(photo).imageUrl);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(IMAGE_CONCURRENCY, targets.length) }, () =>
+        worker(),
+      ),
+    );
+    if (resolved.size === 0) return rows;
+
+    for (const [id, primaryImageUrl] of resolved) {
+      try {
+        await this.db
+          .update(places)
+          .set({ primaryImageUrl })
+          .where(eq(places.id, id));
+      } catch {
+        // Best effort: a failed write-through only costs the next lookup.
+      }
+    }
+    return rows.map((row) =>
+      resolved.has(row.id)
+        ? { ...row, primaryImageUrl: resolved.get(row.id)! }
+        : row,
+    );
   }
 
   list(input: PlaceQuery, mode: SearchMode) {
@@ -223,7 +324,7 @@ export class Catalog {
         .offset(offset);
 
       return {
-        items: rows.slice(0, limit),
+        items: await this.fillMissingImages(rows.slice(0, limit)),
         nextOffset: rows.length > limit ? offset + limit : null,
       };
     });

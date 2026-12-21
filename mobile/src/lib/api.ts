@@ -38,6 +38,7 @@ import type {
   NotificationListResult,
   PlaceDetails,
   PlaceResult,
+  PlaceReview,
   ProviderPlaceReference,
   PublicProfile,
   SavedPlace,
@@ -99,7 +100,23 @@ export interface ProviderPlaceSuggestion {
   categories: string[];
   attribution: string[];
   photoName?: string | null;
+  photoNames?: string[];
+  photoAttribution?: string | null;
   imageUrl?: string | null;
+  imageAttribution?: string | null;
+  imageSourceUrl?: string | null;
+  primaryTypeDisplayName?: string | null;
+  rating?: number | null;
+  userRatingCount?: number | null;
+  priceLevel?: string | null;
+  websiteUri?: string | null;
+  phone?: string | null;
+  googleMapsUri?: string | null;
+  editorialSummary?: string | null;
+  openingHours?: string | null;
+  openNow?: boolean | null;
+  todayHours?: string | null;
+  reviews?: PlaceReview[];
 }
 
 interface ProviderSearchResponse {
@@ -125,22 +142,42 @@ function placeSlug(value: string): string {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'place';
 }
 
+/** Source credit for a place card: "Google Maps · Wikipedia · <article>". */
+export function placeCredit(place: CatalogPlace): string | undefined {
+  const parts = [
+    ...(place.attribution ?? []),
+    ...(place.imageAttribution ? [place.imageAttribution] : []),
+  ];
+  return [...new Set(parts)].join(' · ') || undefined;
+}
+
 export function providerSuggestionAsCatalogPlace(
   place: ProviderPlaceSuggestion,
   sessionId: string,
-): CatalogPlace {
+): CatalogPlaceDetails {
   const cityName = place.reference.providerType === 'area'
     ? place.name
     : place.locality ?? place.formattedAddress ?? '';
   const categoryName = place.categories[0] ?? (place.reference.providerType === 'area' ? 'City' : 'Place');
   const country = place.country;
+  const todayLine = place.todayHours
+    ? [
+        place.openNow == null ? null : place.openNow ? 'Open' : 'Closed',
+        place.todayHours,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
   return {
     id: `external:${place.reference.provider}:${place.reference.providerType}:${place.reference.providerId}`,
     name: place.name,
     latitude: place.location?.latitude ?? 0,
     longitude: place.location?.longitude ?? 0,
     coordinatesAvailable: place.location !== null,
-    shortDescription: null,
+    shortDescription: place.editorialSummary ?? null,
+    description: place.editorialSummary ?? null,
+    navigationUrl: place.googleMapsUri ?? '',
+    openingHours: todayLine ?? place.openingHours ?? null,
     formattedAddress: place.formattedAddress,
     primaryImageUrl: place.photoName
       ? providerPhotoUrl(place.photoName, 900)
@@ -151,6 +188,22 @@ export function providerSuggestionAsCatalogPlace(
     category: { name: categoryName, slug: placeSlug(categoryName) },
     providerReference: { ...place.reference, sessionId },
     attribution: place.attribution,
+    imageAttribution: place.imageAttribution ?? null,
+    imageSourceUrl: place.imageSourceUrl ?? null,
+    ...(place.primaryTypeDisplayName
+      ? { primaryTypeDisplayName: place.primaryTypeDisplayName }
+      : {}),
+    ...(place.rating != null ? { rating: place.rating } : {}),
+    ...(place.userRatingCount != null ? { userRatingCount: place.userRatingCount } : {}),
+    ...(place.priceLevel ? { priceLevel: place.priceLevel } : {}),
+    ...(place.websiteUri ? { websiteUri: place.websiteUri } : {}),
+    ...(place.phone ? { phone: place.phone } : {}),
+    ...(place.googleMapsUri ? { googleMapsUri: place.googleMapsUri } : {}),
+    ...(place.openNow != null ? { openNow: place.openNow } : {}),
+    ...(place.todayHours ? { todayHours: place.todayHours } : {}),
+    ...(place.photoNames?.length ? { photoNames: place.photoNames } : {}),
+    ...(place.photoAttribution ? { photoAttribution: place.photoAttribution } : {}),
+    ...(place.reviews?.length ? { reviews: place.reviews } : {}),
   };
 }
 

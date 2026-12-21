@@ -5,6 +5,22 @@ const FAILURE_TTL_MS = 10 * 60_000;
 const DEFAULT_MAX_CACHE_ENTRIES = 500;
 const MIN_TITLE_SIMILARITY = 0.55;
 
+/**
+ * Wikimedia asks for a contactable identifier on every request. An empty
+ * user agent is rejected, so this is the floor for both the runtime fallback
+ * and the import CLI — set `WIKIMEDIA_USER_AGENT` with a real contact address.
+ */
+const FALLBACK_USER_AGENT =
+  "OutscoutPlacesCatalog/1.0 (https://outscout.app; wikipedia-photo-fallback)";
+
+export function wikimediaUserAgent(): string {
+  return (
+    process.env.WIKIMEDIA_USER_AGENT?.trim() ||
+    process.env.WIKIPEDIA_USER_AGENT?.trim() ||
+    FALLBACK_USER_AGENT
+  );
+}
+
 export interface WikipediaPhoto {
   pageId: number;
   title: string;
@@ -258,11 +274,7 @@ export class WikipediaGeoSearch {
 
   constructor(options: WikipediaGeoSearchOptions = {}) {
     this.fetcher = options.fetcher ?? fetch;
-    this.userAgent =
-      options.userAgent?.trim() ||
-      process.env.WIKIMEDIA_USER_AGENT?.trim() ||
-      process.env.WIKIPEDIA_USER_AGENT?.trim() ||
-      "OutscoutPlacesCatalog/1.0 (Wikipedia GeoSearch photo fallback)";
+    this.userAgent = options.userAgent?.trim() || wikimediaUserAgent();
     this.timeoutMs = options.timeoutMs ?? 5_000;
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
     this.now = options.now ?? Date.now;

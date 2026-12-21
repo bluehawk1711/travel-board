@@ -629,3 +629,63 @@ test("catalog caching is disabled and every read executes its loader", async () 
   );
   assert.deepEqual(await cache.read("b", 100, load), { count: 3 });
 });
+
+test("fills missing feed photos from Wikipedia and writes them back", async () => {
+  const [city] = await db.select().from(cities).limit(1);
+  const [category] = await db.select().from(categories).limit(1);
+  const [created] = await db
+    .insert(places)
+    .values({
+      countryId: city.countryId,
+      regionId: city.regionId,
+      cityId: city.id,
+      categoryId: category.id,
+      name: "Amber Fort",
+      slug: `amber-feed-${randomUUID().slice(0, 8)}`,
+      latitude: 26.9855,
+      longitude: 75.8513,
+      published: true,
+    })
+    .returning();
+  const thumb = "https://upload.wikimedia.org/wikipedia/commons/thumb/amber-feed.jpg";
+  const requested: string[] = [];
+  const wikiCatalog = new Catalog(db, {
+    photoForPlace: async (target) => {
+      requested.push(target.name);
+      return {
+        pageId: 77,
+        title: target.name,
+        pageUrl: "https://en.wikipedia.org/?curid=77",
+        thumbnailUrl: thumb,
+        width: 800,
+        height: 600,
+        distanceMeters: 10,
+      };
+    },
+  });
+
+  const { items } = await wikiCatalog.list({}, "list");
+  const filled = items.find((item) => item.id === created.id);
+  assert.ok(filled, "the new place is on the feed");
+  assert.equal(filled.primaryImageUrl, thumb);
+  assert.ok(requested.includes("Amber Fort"));
+
+  const [stored] = await db
+    .select()
+    .from(places)
+    .where(eq(places.id, created.id));
+  assert.equal(
+    stored.primaryImageUrl,
+    thumb,
+    "the resolved URL is persisted so later pages skip Wikipedia",
+  );
+
+  // Second read comes straight from the stored column: no further lookup.
+  const before = requested.length;
+  const reread = await wikiCatalog.list({}, "list");
+  assert.equal(
+    reread.items.find((item) => item.id === created.id)?.primaryImageUrl,
+    thumb,
+  );
+  assert.equal(requested.length, before);
+});

@@ -9,11 +9,13 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useHeroStore } from '@/lib/hero-transition';
 
-export function PlacePhotoCard({ title, image, onPress, detail, tall = false, featured = false, compact = false, location, onSave, heroEntityId }: {
+export function PlacePhotoCard({ title, image, onPress, detail, tall = false, featured = false, compact = false, location, onSave, heroEntityId, credit }: {
   title: string; image: string | null; onPress: () => void; detail?: string; tall?: boolean;
   featured?: boolean; compact?: boolean; location?: string; onSave?: () => void;
   /** When set, the card thumbnail expands into that entity's detail hero. */
   heroEntityId?: string;
+  /** Source credit shown under the card copy, e.g. "Google Maps · Wikipedia · Taj Mahal". */
+  credit?: string;
 }) {
   const theme = useTheme();
   const pathname = usePathname();
@@ -65,6 +67,7 @@ export function PlacePhotoCard({ title, image, onPress, detail, tall = false, fe
             <View style={[styles.featureCopy, compact && styles.compactCopy]}>
               <ThemedText type={compact ? 'smallBold' : 'subtitle'} numberOfLines={2} style={styles.label}>{title}</ThemedText>
               {detail || (compact && location) ? <ThemedText type="small" numberOfLines={1} style={styles.label}>{compact ? location ?? detail : detail}</ThemedText> : null}
+              {credit ? <ThemedText type="small" numberOfLines={1} style={[styles.label, styles.credit]}>{credit}</ThemedText> : null}
             </View>
             {!compact ? <View style={styles.arrow}><Ionicons name="arrow-up-outline" size={20} color={theme.onImage} /></View> : null}
           </View>
@@ -74,6 +77,7 @@ export function PlacePhotoCard({ title, image, onPress, detail, tall = false, fe
           <View style={tall ? styles.top : styles.bottom}>
             <ThemedText type={tall ? 'smallBold' : 'default'} numberOfLines={2} style={styles.label}>{title}</ThemedText>
             {detail ? <ThemedText type="small" style={styles.label}>{detail}</ThemedText> : null}
+            {credit ? <ThemedText type="small" numberOfLines={1} style={[styles.label, styles.credit]}>{credit}</ThemedText> : null}
           </View>
           {!tall ? <View style={styles.arrow}><Ionicons name="arrow-up-outline" size={19} color={theme.onImage} /></View> : null}
         </>
@@ -110,6 +114,7 @@ const styles = StyleSheet.create({
   top: { padding: Spacing.two },
   bottom: { padding: Spacing.three, paddingRight: 56, gap: 2 },
   label: { color: '#fff' },
+  credit: { opacity: 0.72 },
   placeholder: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   arrow: { position: 'absolute', bottom: 10, right: 10, width: 35, height: 35, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#151518D9', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF62' },
   featureTop: { zIndex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 },

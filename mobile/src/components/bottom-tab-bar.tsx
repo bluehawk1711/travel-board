@@ -22,10 +22,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Motion } from '@/constants/motion';
 import { Shadows, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
-import { useTheme } from '@/hooks/use-theme';
+import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { hapticFeedback } from '@/lib/haptics';
 import { ThemedText } from '@/components/themed-text';
 import { UI_MESSAGES } from '@travel-board/shared';
+
+/** Pressable that accepts Reanimated styles (used for the menu backdrop). */
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /**
  * Floating bottom navigation. The center Create control is a menu trigger:
@@ -257,11 +260,15 @@ function MenuRow({
   disabled: boolean;
 }) {
   const theme = useTheme();
+  const dark = useResolvedScheme() === 'dark';
   return (
     <Animated.View
       style={[
         styles.menuRow,
-        { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle },
+        {
+          backgroundColor: dark ? theme.backgroundElement : '#FFF1E8',
+          borderColor: dark ? theme.borderSubtle : '#FFE2D1',
+        },
         style,
       ]}
     >
@@ -372,6 +379,7 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
     height: progress.get() * menuHeight,
     opacity: progress.get() > 0 ? 1 : 0,
   }));
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
   const rowOneStyle = useAnimatedStyle(() => {
     const local = clamp01((progress.get() - 0.2) / 0.62);
     return {
@@ -395,14 +403,14 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
       ]}
       pointerEvents="box-none"
     >
-      {menuOpen ? (
-        <Pressable
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          onPress={closeMenu}
-          style={[styles.backdrop, { height }]}
-        />
-      ) : null}
+      {/* Dimmed scrim so the create menu reads as a layer above the screen. */}
+      <AnimatedPressable
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        onPress={closeMenu}
+        pointerEvents={menuOpen ? 'auto' : 'none'}
+        style={[styles.backdrop, backdropStyle, { height }]}
+      />
       <View
         style={[
           styles.bar,
@@ -485,7 +493,7 @@ const styles = StyleSheet.create({
     left: -Spacing.four,
     right: -Spacing.four,
     bottom: 0,
-    backgroundColor: 'transparent',
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
   },
   bar: {
     width: '100%',
@@ -503,15 +511,22 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: Spacing.two,
+    // Wide enough that the row shadows are not clipped by menuClip.
+    paddingHorizontal: Spacing.four,
     paddingTop: Spacing.three,
-    paddingBottom: Spacing.two,
+    // Room for the row shadows so menuClip does not cut them off.
+    paddingBottom: Spacing.five,
     gap: Spacing.two,
   },
   menuRow: {
-    borderRadius: 22,
+    borderRadius: 28,
     borderWidth: StyleSheet.hairlineWidth,
     minHeight: 58,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+    elevation: 5,
   },
   menuRowPress: {
     flexDirection: 'row',

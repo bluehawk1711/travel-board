@@ -41,13 +41,13 @@ const FEATURED_CITIES = new Set([
   "paris-fr",
 ]);
 
-function env(name: string) {
+export function env(name: string) {
   const value = process.env[name];
   if (!value?.trim()) throw new Error(`${name} is required for publishing`);
   return value;
 }
 
-function httpsUrl(name: string) {
+export function httpsUrl(name: string) {
   const url = new URL(env(name));
   if (
     url.protocol !== "https:" ||

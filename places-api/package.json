@@ -11,6 +11,7 @@
     "start": "node --env-file-if-exists=.env dist/main.js",
     "test": "tsx --test test/*.test.ts",
     "import:places": "node --env-file-if-exists=.env --import tsx scripts/import-places.ts",
+    "backfill:images": "node --env-file-if-exists=.env --import tsx scripts/backfill-images.ts",
     "seed:local": "node --env-file-if-exists=.env --import tsx scripts/seed-local.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env dist/migrate.js"

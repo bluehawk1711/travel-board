@@ -6,6 +6,7 @@ import type {
   PlacesSearchOptions,
 } from "./providers/contracts";
 import { ProviderRouter, type ProviderRoutingConfig } from "./providers/router";
+import { withWikipediaImages } from "./providers/wiki-images";
 import { assertProviderCachePolicy } from "./providers/cache-policy";
 import {
   ProviderQuotaExceededError,
@@ -519,8 +520,16 @@ export function createApp(
     : providerGateways
       ? [providerGateways]
       : [];
-  for (const gateway of gateways) registerProviderGateway(app, gateway);
-  registerProviderRouting(app, gateways, providerRouting);
+  // Every provider read is decorated so results the provider had no photo for
+  // carry a free Wikipedia image. Google stays primary; nothing is cached.
+  const enrichedGateways = gateways.map((gateway) => ({
+    ...gateway,
+    provider: withWikipediaImages(gateway.provider, catalog.imageSource),
+  }));
+  for (const gateway of enrichedGateways) {
+    registerProviderGateway(app, gateway);
+  }
+  registerProviderRouting(app, enrichedGateways, providerRouting);
 
   const routes = [
     { path: "/places", mode: "list", properties: filters, required: [] },
