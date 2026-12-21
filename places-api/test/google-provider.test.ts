@@ -203,10 +203,78 @@ test("Google Place Details terminates the scoped Autocomplete session", async ()
   assert.equal(calls[1].url.searchParams.get("sessionToken"), calls[0].token);
   assert.equal(
     calls[1].headers.get("X-Goog-FieldMask"),
-    "id,displayName,formattedAddress,location,primaryType,types,addressComponents,photos",
+    "id,displayName,formattedAddress,location,viewport,primaryType,primaryTypeDisplayName,types,addressComponents,photos,rating,userRatingCount,priceLevel,websiteUri,nationalPhoneNumber,regularOpeningHours,currentOpeningHours,googleMapsUri,editorialSummary,reviews,businessStatus,utcOffsetMinutes",
   );
   assert.equal(details.name, "Hawa Mahal");
   assert.equal(details.reference.providerType, "place");
+});
+
+test("Google Place Details normalizes the full detail payload", async () => {
+  const provider = makeProvider(async () =>
+    Response.json({
+      ...result,
+      primaryTypeDisplayName: { text: "Historic palace", languageCode: "en" },
+      rating: 4.6,
+      userRatingCount: 128_441,
+      priceLevel: "PRICE_LEVEL_MODERATE",
+      websiteUri: "https://example.com/visit",
+      nationalPhoneNumber: "+91 141 220 0000",
+      googleMapsUri: "https://maps.google.com/?cid=123",
+      editorialSummary: { text: "An 18th century palace in Jaipur.", languageCode: "en" },
+      regularOpeningHours: {
+        weekdayDescriptions: [
+          "Monday: 9:00 AM – 4:00 PM",
+          "Tuesday: 9:00 AM – 4:00 PM",
+        ],
+      },
+      currentOpeningHours: { openNow: true, weekdayDescriptions: ["9:00 AM – 4:00 PM"] },
+      photos: [
+        {
+          name: `places/${result.id}/photos/AkPY1h5NqQ`,
+          authorAttributions: [{ displayName: "Traveler One" }],
+        },
+        { name: `places/${result.id}/photos/BkQ91h5NqQ` },
+      ],
+      reviews: [
+        {
+          authorAttribution: { displayName: "Aarav S." },
+          rating: 5,
+          text: { text: "Stunning at sunrise." },
+          relativePublishTimeDescription: "2 months ago",
+          publishTime: "2026-10-01T09:00:00Z",
+        },
+        { authorAttribution: { displayName: "No text" }, rating: 2 },
+      ],
+    }),
+  );
+
+  const details = await provider.details("place", result.id, sessionId, userId);
+
+  assert.equal(details.rating, 4.6);
+  assert.equal(details.userRatingCount, 128_441);
+  assert.equal(details.priceLevel, "PRICE_LEVEL_MODERATE");
+  assert.equal(details.websiteUri, "https://example.com/visit");
+  assert.equal(details.phone, "+91 141 220 0000");
+  assert.equal(details.googleMapsUri, "https://maps.google.com/?cid=123");
+  assert.equal(details.primaryTypeDisplayName, "Historic palace");
+  assert.equal(details.editorialSummary, "An 18th century palace in Jaipur.");
+  assert.equal(details.openingHours, "Monday: 9:00 AM – 4:00 PM\nTuesday: 9:00 AM – 4:00 PM");
+  assert.equal(details.openNow, true);
+  assert.equal(details.todayHours, "9:00 AM – 4:00 PM");
+  assert.equal(details.photoName, `places/${result.id}/photos/AkPY1h5NqQ`);
+  assert.deepEqual(details.photoNames, [
+    `places/${result.id}/photos/AkPY1h5NqQ`,
+    `places/${result.id}/photos/BkQ91h5NqQ`,
+  ]);
+  assert.equal(details.photoAttribution, "Traveler One");
+  assert.equal(details.reviews?.length, 1);
+  assert.deepEqual(details.reviews?.[0], {
+    text: "Stunning at sunrise.",
+    author: "Aarav S.",
+    rating: 5,
+    publishedAt: "2026-10-01T09:00:00Z",
+    relativeTime: "2 months ago",
+  });
 });
 
 test("Google request caps and malformed provider responses fail closed", async () => {

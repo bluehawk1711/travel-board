@@ -26,13 +26,13 @@ import { LoadingSection } from '@/components/ui/loading-section';
 import { PillButton } from '@/components/ui/pill-button';
 import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
-import { api, asPlaceResult } from '@/lib/api';
+import { api, asPlaceResult, providerPhotoUrl, providerSuggestionAsCatalogPlace } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { hapticFeedback } from '@/lib/haptics';
 import { useHeroStore } from '@/lib/hero-transition';
 import { queryKeys } from '@/lib/query-keys';
 import { useToastStore } from '@/lib/toast-store';
-import type { CatalogPhoto, CatalogPlace } from '@/lib/types';
+import type { CatalogPhoto, CatalogPlace, PlaceReview, ProviderPlaceReference } from '@/lib/types';
 import { isUuid } from '@/lib/uuid';
 
 type TabKey = 'overview' | 'reviews' | 'photos' | 'nearby';
@@ -47,6 +47,14 @@ type GalleryPhoto = {
 
 const HERO_HEIGHT = 312;
 
+/** Google `PRICE_LEVEL_*` enums → the rupee glyphs the detail sheet shows. */
+const PRICE_LEVEL_LABELS: Record<string, string> = {
+  PRICE_LEVEL_INEXPENSIVE: '₹',
+  PRICE_LEVEL_MODERATE: '₹₹',
+  PRICE_LEVEL_EXPENSIVE: '₹₹₹',
+  PRICE_LEVEL_VERY_EXPENSIVE: '₹₹₹₹',
+};
+
 function formatCount(value: number): string {
   if (value < 1000) return String(value);
   const thousands = value / 1000;
@@ -57,7 +65,19 @@ function isOpenAllDay(hours?: string | null): boolean {
   return Boolean(hours && /\b24\s*\/\s*7\b|open 24/i.test(hours));
 }
 
-export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
+export function PlaceDetailScreen({
+  id,
+  date,
+  provider,
+}: {
+  id: string;
+  date?: string;
+  /**
+   * Live provider reference (Google). When present the screen renders the same
+   * layout with the full Google detail payload instead of a catalog row.
+   */
+  provider?: ProviderPlaceReference & { sessionId: string };
+}) {
   const theme = useTheme();
   const dark = useResolvedScheme() === 'dark';
   const router = useRouter();
@@ -74,7 +94,7 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
   const chipBorder = dark ? theme.borderSubtle : '#FFE2D1';
   const heroWidth = Math.min(width, MaxContentWidth);
 
-  const validCatalogId = isUuid(id);
+  const validPlaceId = Boolean(provider) || isUuid(id);
   const heroRef = useRef<View>(null);
   const setHeroDestination = useHeroStore((state) => state.setDestination);
   const returnHero = useHeroStore((state) => state.returnHero);
@@ -86,23 +106,42 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
   const [linkFailed, setLinkFailed] = useState(false);
 
   const place = useQuery({
-    queryKey: ['catalog', 'place', id],
-    queryFn: ({ signal }) => api.getCatalogPlace(id, signal),
-    enabled: validCatalogId,
+    queryKey: provider
+      ? ([
+          'catalog',
+          'provider-detail',
+          provider.provider,
+          provider.providerId,
+          provider.sessionId,
+        ] as const)
+      : (['catalog', 'place', id] as const),
+    queryFn: ({ signal }) =>
+      provider
+        ? api
+            .getProviderPlaceDetails(provider, provider.sessionId, signal)
+            .then((suggestion) =>
+              providerSuggestionAsCatalogPlace(suggestion, provider.sessionId),
+            )
+        : api.getCatalogPlace(id, signal),
+    enabled: validPlaceId,
+    // Provider payloads are transient, no-store responses: never reuse them.
+    ...(provider ? { staleTime: 0, gcTime: 0 } : {}),
   });
   const photos = useQuery({
     queryKey: ['catalog', 'photos', id],
     queryFn: ({ signal }) => api.getCatalogPhotos(id, signal),
-    enabled: validCatalogId,
+    // Provider places carry their own gallery and have no catalog rows.
+    enabled: validPlaceId && !provider,
   });
   const item = place.data;
 
   const savedIds = useQuery({
     queryKey: queryKeys.savedPlaceIds(),
     queryFn: ({ signal }) => api.getSavedPlaceIds(signal),
-    enabled: Boolean(viewerId && validCatalogId),
+    // Saving needs a catalog row; provider places are kept via a board instead.
+    enabled: Boolean(viewerId && validPlaceId && !provider),
   });
-  const saved = savedIds.data?.placeIds.includes(id) ?? false;
+  const saved = provider ? false : (savedIds.data?.placeIds.includes(id) ?? false);
   const toggleSaved = useMutation({
     mutationFn: () => (saved ? api.removeSavedPlace(id) : api.savePlace(id)),
     onSuccess: () => {
@@ -121,7 +160,8 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
   const reviews = useQuery({
     queryKey: ['catalog', id, 'reviews', viewerId] as const,
     queryFn: ({ signal }) => api.getPlaceReviews(id, signal),
-    enabled: Boolean(item && validCatalogId),
+    // First-party reviews only exist for catalog rows; providers ship their own.
+    enabled: Boolean(item && validPlaceId && !provider),
   });
 
   const hasCoordinates =
@@ -142,7 +182,7 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
         },
         signal,
       ),
-    enabled: validCatalogId && hasCoordinates,
+    enabled: validPlaceId && hasCoordinates,
     staleTime: 5 * 60_000,
   });
 
@@ -170,6 +210,19 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
   );
 
   const gallery = useMemo<GalleryPhoto[]>(() => {
+    if (provider) {
+      const credit =
+        item?.photoAttribution ?? item?.imageAttribution ?? undefined;
+      const names = item?.photoNames ?? [];
+      const uris = names.map((name) => providerPhotoUrl(name, 1200));
+      if (uris.length === 0 && item?.primaryImageUrl) {
+        uris.push(item.primaryImageUrl);
+      }
+      return [...new Set(uris)].map((uri) => ({
+        uri,
+        ...(credit ? { attribution: credit } : {}),
+      }));
+    }
     const fromCatalog: GalleryPhoto[] = (photos.data ?? []).map((photo: CatalogPhoto) => ({
       uri: photo.publicUrl,
       attribution: photo.attribution,
@@ -188,10 +241,15 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
       combined.unshift({ uri: item.primaryImageUrl });
     }
     return combined;
-  }, [item, photos.data]);
+  }, [item, photos.data, provider]);
 
   const heroSources = gallery.length > 0 ? gallery.map((photo) => photo.uri) : [];
   const primaryPhoto = photos.data?.find((photo) => photo.primary);
+  /** Credit line for provider galleries: Google photographers, else Wikipedia. */
+  const providerCredit = provider
+    ? (item?.photoAttribution ?? item?.imageAttribution ?? null)
+    : null;
+  const providerSourceUrl = provider ? (item?.imageSourceUrl ?? null) : null;
 
   const measureHero = useCallback(() => {
     if (!item?.primaryImageUrl) return;
@@ -279,7 +337,7 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
     setTab('nearby');
   };
 
-  if (!validCatalogId) {
+  if (!validPlaceId) {
     return (
       <View style={[styles.screen, { backgroundColor: pageBackground }]}>
         <ScreenHeader title="Place" onBack={leaveDetail} />
@@ -326,13 +384,16 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
     ? `https://www.google.com/maps/search/?api=1&query=${item.latitude},${item.longitude}`
     : item.navigationUrl || null;
   const directionsUrl = item.navigationUrl || mapsSearchUrl;
-  const reviewCount = reviews.data?.count ?? 0;
-  const reviewAverage = reviews.data?.average ?? null;
+  const reviewCount = provider ? (item.userRatingCount ?? 0) : (reviews.data?.count ?? 0);
+  const reviewAverage = provider ? (item.rating ?? null) : (reviews.data?.average ?? null);
+  const priceLabel = item.priceLevel ? PRICE_LEVEL_LABELS[item.priceLevel] ?? null : null;
   const ratingParts = [
     reviewCount > 0 && reviewAverage != null
       ? `${reviewAverage.toFixed(1)} ★ (${formatCount(reviewCount)})`
       : null,
-    item.category.name,
+    // Google supplies a human readable type ("Castle"); catalog rows keep their slug.
+    item.primaryTypeDisplayName || item.category.name,
+    priceLabel,
     item.city.name,
   ].filter(Boolean);
   const heroButtonStyle = [styles.heroButton, { borderColor: 'rgba(255,255,255,0.3)' }];
@@ -418,15 +479,17 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
                   backgroundColor="rgba(17, 17, 17, 0.42)"
                   style={heroButtonStyle}
                 />
-                <IconButton
-                  icon={saved ? 'bookmark' : 'bookmark-outline'}
-                  label={saved ? 'Remove saved place' : 'Save place'}
-                  onPress={savePlace}
-                  size={42}
-                  color="#FFFFFF"
-                  backgroundColor="rgba(17, 17, 17, 0.42)"
-                  style={heroButtonStyle}
-                />
+                {provider ? null : (
+                  <IconButton
+                    icon={saved ? 'bookmark' : 'bookmark-outline'}
+                    label={saved ? 'Remove saved place' : 'Save place'}
+                    onPress={savePlace}
+                    size={42}
+                    color="#FFFFFF"
+                    backgroundColor="rgba(17, 17, 17, 0.42)"
+                    style={heroButtonStyle}
+                  />
+                )}
               </View>
             </View>
 
@@ -471,13 +534,15 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
                 leadingIcon={<Ionicons name="navigate" size={18} color={onBrand} />}
                 style={[styles.directionsButton, Shadows.fab]}
               />
-              <QuickAction
-                icon={saved ? 'bookmark' : 'bookmark-outline'}
-                label={saved ? 'Saved' : 'Save'}
-                active={saved}
-                onPress={savePlace}
-                loading={toggleSaved.isPending}
-              />
+              {provider ? null : (
+                <QuickAction
+                  icon={saved ? 'bookmark' : 'bookmark-outline'}
+                  label={saved ? 'Saved' : 'Save'}
+                  active={saved}
+                  onPress={savePlace}
+                  loading={toggleSaved.isPending}
+                />
+              )}
               <QuickAction
                 icon="share-social-outline"
                 label="Share"
@@ -535,6 +600,22 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
                     label={hours ?? 'Opening hours unavailable'}
                     tone={openAllDay ? 'open' : undefined}
                   />
+                  {item.phone ? (
+                    <InfoRow
+                      icon="call-outline"
+                      label={item.phone}
+                      onPress={() => void openLink(`tel:${item.phone?.replace(/[^\d+()]/g, '')}`)}
+                      rightIcon="open-outline"
+                    />
+                  ) : null}
+                  {item.websiteUri ? (
+                    <InfoRow
+                      icon="globe-outline"
+                      label="Website"
+                      onPress={() => void openLink(item.websiteUri)}
+                      rightIcon="open-outline"
+                    />
+                  ) : null}
                   <InfoRow
                     icon="navigate-outline"
                     label="View on Google Maps"
@@ -598,7 +679,30 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
 
                 <SectionDivider color={theme.borderSubtle} />
 
-                <PlaceWeather id={id} initialDate={date} />
+                {provider ? null : (
+                  <>
+                    <PlaceWeather id={id} initialDate={date} />
+                    <SectionDivider color={theme.borderSubtle} />
+                  </>
+                )}
+
+                {provider && providerCredit ? (
+                  <View style={styles.creditRow}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Photo: {providerCredit}
+                    </ThemedText>
+                    {providerSourceUrl ? (
+                      <View style={styles.creditLinks}>
+                        <PillButton
+                          compact
+                          variant="ghost"
+                          label="Source"
+                          onPress={() => void openLink(providerSourceUrl)}
+                        />
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
 
                 {primaryPhoto ? (
                   <View style={styles.creditRow}>
@@ -640,7 +744,15 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
 
             {tab === 'reviews' ? (
               <View style={styles.tabContent}>
-                <PlaceReviews id={id} />
+                {provider ? (
+                  <ProviderReviews
+                    reviews={item.reviews ?? []}
+                    rating={reviewAverage}
+                    count={reviewCount}
+                  />
+                ) : (
+                  <PlaceReviews id={id} />
+                )}
               </View>
             ) : null}
 
@@ -664,7 +776,25 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
                         </View>
                       ))}
                     </View>
-                    {primaryPhoto ? (
+                    {provider ? (
+                      providerCredit ? (
+                        <View style={styles.creditRow}>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {providerCredit}
+                          </ThemedText>
+                          {providerSourceUrl ? (
+                            <View style={styles.creditLinks}>
+                              <PillButton
+                                compact
+                                variant="ghost"
+                                label="Source"
+                                onPress={() => void openLink(providerSourceUrl)}
+                              />
+                            </View>
+                          ) : null}
+                        </View>
+                      ) : null
+                    ) : primaryPhoto ? (
                       <View style={styles.creditRow}>
                         <ThemedText type="small" themeColor="textSecondary">
                           {primaryPhoto.attribution}
@@ -753,7 +883,9 @@ export function PlaceDetailScreen({ id, date }: { id: string; date?: string }) {
               <View style={styles.footerCopy}>
                 <ThemedText type="smallBold">Place Details</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  Address, hours, map link, photos, traveler reviews and nearby places.
+                  {provider
+                    ? 'Address, hours, contact details, photos, Google reviews and nearby places.'
+                    : 'Address, hours, map link, photos, traveler reviews and nearby places.'}
                 </ThemedText>
               </View>
             </View>
@@ -861,6 +993,87 @@ function InfoRow({
     >
       {content}
     </Pressable>
+  );
+}
+
+function StarRow({ rating }: { rating: number }) {
+  const rounded = Math.round(rating);
+  return (
+    <View style={styles.reviewStars} accessibilityLabel={`${rounded} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((step) => (
+        <Ionicons
+          key={step}
+          name={step <= rounded ? 'star' : 'star-outline'}
+          size={13}
+          color="#F5A623"
+        />
+      ))}
+    </View>
+  );
+}
+
+/** Google review snippets for provider places; the catalog path uses PlaceReviews. */
+function ProviderReviews({
+  reviews,
+  rating,
+  count,
+}: {
+  reviews: PlaceReview[];
+  rating: number | null;
+  count: number;
+}) {
+  const theme = useTheme();
+  if (reviews.length === 0) {
+    return (
+      <EmptySection
+        icon="star-outline"
+        title={count > 0 ? 'Google reviews are unavailable' : 'No reviews yet'}
+        description={
+          count > 0
+            ? `This place has ${formatCount(count)} Google ratings.`
+            : 'Be the first to share what you found here.'
+        }
+      />
+    );
+  }
+  return (
+    <View style={styles.reviewList}>
+      <View style={styles.reviewSummary}>
+        <ThemedText style={styles.reviewScore}>
+          {rating != null ? rating.toFixed(1) : '—'}
+        </ThemedText>
+        <View style={styles.reviewSummaryCopy}>
+          {rating != null ? <StarRow rating={rating} /> : null}
+          <ThemedText type="small" themeColor="textSecondary">
+            {count > 0 ? `${formatCount(count)} Google ratings` : 'Google ratings'}
+          </ThemedText>
+        </View>
+      </View>
+
+      {reviews.map((review, index) => (
+        <View
+          key={`${review.publishedAt ?? 'review'}-${index}`}
+          style={[styles.reviewCard, { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle }]}
+        >
+          <View style={styles.reviewHead}>
+            <ThemedText type="smallBold" numberOfLines={1} style={styles.reviewAuthor}>
+              {review.author ?? 'Google user'}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {review.relativeTime ?? ''}
+            </ThemedText>
+          </View>
+          {review.rating != null ? <StarRow rating={review.rating} /> : null}
+          <ThemedText type="small" themeColor="textSecondary" style={styles.reviewText}>
+            {review.text}
+          </ThemedText>
+        </View>
+      ))}
+
+      <ThemedText type="small" themeColor="textSecondary">
+        Reviews shown as provided by Google.
+      </ThemedText>
+    </View>
   );
 }
 
@@ -1115,6 +1328,20 @@ const styles = StyleSheet.create({
   nearbyCopy: { flex: 1, minWidth: 0, gap: 2 },
   creditRow: { gap: Spacing.two },
   creditLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  reviewList: { gap: Spacing.three },
+  reviewSummary: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  reviewScore: { fontSize: 40, lineHeight: 44, fontWeight: '700' },
+  reviewSummaryCopy: { gap: 4 },
+  reviewCard: {
+    gap: Spacing.two,
+    padding: Spacing.three,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  reviewHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  reviewAuthor: { flex: 1 },
+  reviewStars: { flexDirection: 'row', gap: 2 },
+  reviewText: { fontSize: 13, lineHeight: 19 },
   photoGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

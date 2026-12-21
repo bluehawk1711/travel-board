@@ -4,6 +4,7 @@ import type {
   PlacesProvider,
   PlacesSearchOptions,
   ProviderPhoto,
+  ProviderReview,
   ProviderSearchResult,
 } from "./contracts";
 import { ProviderQuotaExceededError, ProviderUnavailableError } from "./errors";
@@ -18,8 +19,35 @@ const AUTOCOMPLETE_FIELDS =
 const SEARCH_PLACE_FIELDS =
   "places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.addressComponents,places.photos";
 const SEARCH_TEXT_FIELDS = `${SEARCH_PLACE_FIELDS},nextPageToken`;
-const DETAILS_FIELDS =
-  "id,displayName,formattedAddress,location,primaryType,types,addressComponents,photos";
+/**
+ * Detail reads are billed at the highest SKU any requested field needs, so this
+ * mask is deliberately the full set the detail screen renders: identity,
+ * contact, hours, rating, editorial summary, review snippets and photos.
+ */
+const DETAILS_FIELDS = [
+  "id",
+  "displayName",
+  "formattedAddress",
+  "location",
+  "viewport",
+  "primaryType",
+  "primaryTypeDisplayName",
+  "types",
+  "addressComponents",
+  "photos",
+  "rating",
+  "userRatingCount",
+  "priceLevel",
+  "websiteUri",
+  "nationalPhoneNumber",
+  "regularOpeningHours",
+  "currentOpeningHours",
+  "googleMapsUri",
+  "editorialSummary",
+  "reviews",
+  "businessStatus",
+  "utcOffsetMinutes",
+].join(",");
 
 interface GooglePlace {
   id?: unknown;
@@ -28,9 +56,20 @@ interface GooglePlace {
   formattedAddress?: unknown;
   location?: unknown;
   primaryType?: unknown;
+  primaryTypeDisplayName?: unknown;
   types?: unknown;
   addressComponents?: unknown;
   photos?: unknown;
+  rating?: unknown;
+  userRatingCount?: unknown;
+  priceLevel?: unknown;
+  websiteUri?: unknown;
+  nationalPhoneNumber?: unknown;
+  regularOpeningHours?: unknown;
+  currentOpeningHours?: unknown;
+  googleMapsUri?: unknown;
+  editorialSummary?: unknown;
+  reviews?: unknown;
 }
 
 export interface GooglePlacesProviderOptions {
@@ -367,11 +406,49 @@ export class GooglePlacesProvider implements PlacesProvider {
         : []),
     ];
     const address = addressParts(place.addressComponents);
-    const photo = Array.isArray(place.photos)
-      ? record(place.photos[0])?.name
-      : undefined;
-    const photoName =
-      typeof photo === "string" && SAFE_PHOTO_NAME.test(photo) ? photo : null;
+    const photoNames = Array.isArray(place.photos)
+      ? place.photos
+          .map((photo) => record(photo)?.name)
+          .filter(
+            (photo): photo is string =>
+              typeof photo === "string" && SAFE_PHOTO_NAME.test(photo),
+          )
+          .slice(0, 12)
+      : [];
+    const photoName = photoNames[0] ?? null;
+    const photoCredit = photoAuthors(place.photos);
+    const rating =
+      typeof place.rating === "number" && Number.isFinite(place.rating)
+        ? place.rating
+        : null;
+    const userRatingCount =
+      typeof place.userRatingCount === "number" &&
+      Number.isFinite(place.userRatingCount)
+        ? place.userRatingCount
+        : null;
+    const regularHours = weekdayDescriptions(place.regularOpeningHours);
+    const currentHours = record(place.currentOpeningHours);
+    const todayHours = Array.isArray(currentHours?.weekdayDescriptions)
+      ? (currentHours.weekdayDescriptions.filter(
+          (line): line is string => typeof line === "string",
+        )[0] ?? null)
+      : null;
+    const reviews = Array.isArray(place.reviews)
+      ? place.reviews
+          .map(normalizeReview)
+          .filter((review): review is ProviderReview => review !== null)
+          .slice(0, 5)
+      : [];
+    const price = priceLevel(place.priceLevel);
+    const websiteUri = safeUrl(place.websiteUri);
+    const googleMapsUri = safeUrl(place.googleMapsUri);
+    const phone =
+      typeof place.nationalPhoneNumber === "string" &&
+      place.nationalPhoneNumber.trim()
+        ? place.nationalPhoneNumber.trim()
+        : null;
+    const primaryTypeDisplayName = localizedText(place.primaryTypeDisplayName);
+    const editorialSummary = editorialText(place.editorialSummary);
     return {
       reference: { provider: this.id, providerId: id, providerType: "place" },
       name,
@@ -384,8 +461,101 @@ export class GooglePlacesProvider implements PlacesProvider {
       categories: [...new Set(categories)],
       attribution: ["Google Maps"],
       ...(photoName ? { photoName } : {}),
+      ...(photoNames.length ? { photoNames } : {}),
+      ...(photoCredit ? { photoAttribution: photoCredit } : {}),
+      ...(rating !== null ? { rating } : {}),
+      ...(userRatingCount !== null ? { userRatingCount } : {}),
+      ...(price ? { priceLevel: price } : {}),
+      ...(websiteUri ? { websiteUri } : {}),
+      ...(googleMapsUri ? { googleMapsUri } : {}),
+      ...(phone ? { phone } : {}),
+      ...(primaryTypeDisplayName ? { primaryTypeDisplayName } : {}),
+      ...(editorialSummary ? { editorialSummary } : {}),
+      ...(regularHours.length ? { openingHours: regularHours.join("\n") } : {}),
+      ...(typeof currentHours?.openNow === "boolean"
+        ? { openNow: currentHours.openNow }
+        : {}),
+      ...(todayHours ? { todayHours } : {}),
+      ...(reviews.length ? { reviews } : {}),
     };
   }
+}
+
+/** `regularOpeningHours.weekdayDescriptions` → one line per weekday. */
+function weekdayDescriptions(value: unknown): string[] {
+  const hours = record(value);
+  if (!Array.isArray(hours?.weekdayDescriptions)) return [];
+  return hours.weekdayDescriptions.filter(
+    (line): line is string => typeof line === "string" && line.trim().length > 0,
+  );
+}
+
+function editorialText(value: unknown): string | null {
+  return localizedText(value);
+}
+
+/** Localized text fields arrive as `{ text, languageCode }` or a plain string. */
+function localizedText(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  const text = record(value)?.text;
+  return typeof text === "string" && text.trim() ? text.trim() : null;
+}
+
+function safeUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function priceLevel(value: unknown): string | null {
+  return typeof value === "string" && value.startsWith("PRICE_LEVEL_")
+    ? value
+    : null;
+}
+
+/** Google requires the photographer credit whenever a photo is rendered. */
+function photoAuthors(photos: unknown): string | null {
+  if (!Array.isArray(photos)) return null;
+  const names = photos
+    .flatMap((photo) => {
+      const authors = record(photo)?.authorAttributions;
+      if (!Array.isArray(authors)) return [];
+      return authors
+        .map((author) => record(author)?.displayName)
+        .filter(
+          (displayName): displayName is string =>
+            typeof displayName === "string" && displayName.trim().length > 0,
+        );
+    })
+    .filter((name, index, all) => all.indexOf(name) === index)
+    .slice(0, 3);
+  return names.length ? names.join(" · ") : null;
+}
+
+function normalizeReview(value: unknown): ProviderReview | null {
+  const review = record(value);
+  const text = record(review?.text)?.text;
+  if (typeof text !== "string" || !text.trim()) return null;
+  const author = record(review?.authorAttribution)?.displayName;
+  const rating =
+    typeof review?.rating === "number" && Number.isFinite(review.rating)
+      ? review.rating
+      : null;
+  const publishTime = review?.publishTime;
+  const relative = review?.relativePublishTimeDescription;
+  return {
+    text: text.trim(),
+    ...(typeof author === "string" && author.trim() ? { author } : {}),
+    ...(rating !== null ? { rating } : {}),
+    ...(typeof publishTime === "string" ? { publishedAt: publishTime } : {}),
+    ...(typeof relative === "string" ? { relativeTime: relative } : {}),
+  };
 }
 
 function addressParts(value: unknown): Pick<
