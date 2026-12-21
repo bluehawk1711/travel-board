@@ -80,38 +80,6 @@ export default function ChatListScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.chatBackground }]} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
-        <ThemedText style={styles.title} accessibilityRole="header">Chats</ThemedText>
-        <View style={styles.headerActions}>
-          <ChatInvitations />
-          <IconButton
-            icon="add"
-            label="New chat"
-            onPress={() => setNewChatOpen(true)}
-            size={42}
-            backgroundColor={BRAND_COLORS.terracotta}
-            color={BRAND_COLORS.charcoal}
-          />
-        </View>
-      </View>
-
-      <View style={styles.search}>
-        <SearchField value={search} onChangeText={setSearch} placeholder="Search boards, friends or messages" />
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-        {FILTERS.map((option) => (
-          <Chip
-            key={option.value}
-            label={option.value === 'unread' && unread ? `Unread ${unread}` : option.label}
-            active={filter === option.value}
-            accent={BRAND_COLORS.terracotta}
-            onAccent={BRAND_COLORS.charcoal}
-            onPress={() => setFilter(option.value)}
-          />
-        ))}
-      </ScrollView>
-
       <View style={styles.list}>
         <FlashList
           data={filteredEntries}
@@ -121,6 +89,43 @@ export default function ChatListScreen() {
           onRefresh={() => void query.refetch()}
           refreshing={query.isRefetching}
           contentContainerStyle={{ paddingBottom: Math.max(BottomTabInset, insets.bottom + 100) }}
+          // Title, search and filters live in the list header so the rows start
+          // directly beneath them: no column spacing can open up between them.
+          ListHeaderComponent={(
+            <View style={styles.listHeader}>
+              <View style={styles.header}>
+                <ThemedText style={styles.title} accessibilityRole="header">Chats</ThemedText>
+                <View style={styles.headerActions}>
+                  <ChatInvitations />
+                  <IconButton
+                    icon="add"
+                    label="New chat"
+                    onPress={() => setNewChatOpen(true)}
+                    size={42}
+                    backgroundColor={BRAND_COLORS.terracotta}
+                    color={BRAND_COLORS.charcoal}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.search}>
+                <SearchField value={search} onChangeText={setSearch} placeholder="Search boards, friends or messages" />
+              </View>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+                {FILTERS.map((option) => (
+                  <Chip
+                    key={option.value}
+                    label={option.value === 'unread' && unread ? `Unread ${unread}` : option.label}
+                    active={filter === option.value}
+                    accent={BRAND_COLORS.terracotta}
+                    onAccent={BRAND_COLORS.charcoal}
+                    onPress={() => setFilter(option.value)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          )}
           renderItem={({ item }) => {
             if (item.kind === 'section') {
               return (
@@ -237,12 +242,13 @@ function ConversationRow({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, minHeight: 0, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
-  header: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 10 },
+  list: { flex: 1, minHeight: 0 },
+  listHeader: { gap: 8, paddingBottom: 4 },
+  header: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 6, paddingBottom: 2 },
   title: { fontSize: 30, lineHeight: 38, letterSpacing: -0.7, fontWeight: '800' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   search: { paddingHorizontal: 14 },
-  filters: { alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 4 },
-  list: { flex: 1, minHeight: 0 },
+  filters: { alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingBottom: 6 },
   sectionHeader: { minHeight: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 3, paddingBottom: 5 },
   sectionLabel: { fontSize: 10, letterSpacing: 1.15 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 70, paddingHorizontal: 10, marginHorizontal: 12, marginVertical: 3, borderWidth: StyleSheet.hairlineWidth, borderRadius: 17 },

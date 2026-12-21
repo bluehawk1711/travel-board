@@ -352,6 +352,8 @@ function ConversationScreen({ id }: { id: string }) {
     sendingRef.current = true;
     setSending(true);
     setSendError(false);
+    // Sending must never steal the keyboard: remember whether it was up.
+    const hadFocus = inputFocused;
     try {
       const prior = lastAttempt.current;
       const clientId = prior?.body === body ? prior.clientId : randomUUID();
@@ -382,6 +384,8 @@ function ConversationScreen({ id }: { id: string }) {
     } finally {
       sendingRef.current = false;
       setSending(false);
+      // A send is not a submit: keep the caret where the traveler left it.
+      if (hadFocus) inputRef.current?.focus();
     }
   };
 
@@ -728,7 +732,6 @@ function ConversationScreen({ id }: { id: string }) {
                   value={input}
                   multiline
                   maxLength={2000}
-                  editable={!sending}
                   onFocus={() => setInputFocused(true)}
                   onBlur={() => {
                     setInputFocused(false);
