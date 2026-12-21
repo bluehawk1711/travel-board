@@ -6,6 +6,7 @@ Updated 2026-12-21. Provider-specific agreements override these defaults. Review
 
 - Places API catalog and paid-provider caching is disabled. `CatalogCache` executes every loader and does not store results. `PLACES_CACHE_MB` is no longer used.
 - The only Places API process cache is the free Wikipedia GeoSearch photo fallback (`places-api/src/wikipedia.ts`): up to 500 entries, 24-hour hit TTL, 10-minute miss TTL and in-flight request deduplication. It stores only the selected free thumbnail metadata, never Google responses.
+- That same cache now also fills provider results Google returned without a photo (`imageUrl`/`imageAttribution`/`imageSourceUrl`) and catalog list reads, which write resolved URLs back to `places.primary_image_url`. This adds no cache layer: Google responses stay `no-store` and `cache-policy.ts` still fails closed on any provider cache. Caching Google photo bytes was proposed on 2026-12-21 and deliberately declined by the owner to keep the documented no-cache policy intact (Google currently returns no photos at all).
 - Main API legacy places search, details and photo routes do not use a server-side cache. Provider routes return `Cache-Control: no-store`; photo routes also return `no-store`.
 - Google Places API (New) is the primary provider. OpenStreetMap remains the legacy fallback. TomTom and OpenTripMap were removed.
 - Main API application cache infrastructure (bounded Keyv L1 and Upstash L2) remains for non-places resources such as board data and weather forecasts. Postgres remains authoritative.

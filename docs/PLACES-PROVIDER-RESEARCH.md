@@ -25,7 +25,7 @@ Field masks are explicit and contain no wildcard. Search/Nearby request basic id
 
 Mobile Home and Search now query the first-party catalog first, merge Google Suggest results after a local text-search zero-result query, and use Discover for empty browse. Provider results are transient and attributed; selection resolves Details before saving the user's board snapshot. Provider photos use the server photo proxy. A 2026-12-21 live smoke returned Google suggest, two pages of 20 unique discover results, nearby and details; official demo keys exclude place photos, so live photo media remains unverified.
 
-Published Google policy requires Google Maps when Google results are displayed on a map and requires Google Maps attribution; broad storage/cache of Google Maps Content is prohibited except specific exceptions (for example Place IDs and temporary coordinate retention for applicable services). Android now uses Google Maps; web uses MapLibre and must keep Google attribution where Google results appear. Outscout's display and terms gates remain false by default until the operator verifies account/EEA terms, permitted display/retention, attribution UI and billing controls. [Attribution, maps and storage policy](https://developers.google.com/maps/documentation/places/web-service/policies?hl=en), [Maps terms](https://cloud.google.com/maps-platform/terms/maps-service-terms).
+Published Google policy requires Google Maps when Google results are displayed on a map and requires Google Maps attribution; broad storage/cache of Google Maps Content is prohibited except specific exceptions (for example Place IDs and temporary coordinate retention for applicable services). Android now uses Google Maps; web uses MapLibre and must keep Google attribution where Google results appear. Account/EEA terms, permitted display/retention, attribution UI and billing controls still require operator review. The former attestation environment flags are no longer read by runtime configuration. [Attribution, maps and storage policy](https://developers.google.com/maps/documentation/places/web-service/policies?hl=en), [Maps terms](https://cloud.google.com/maps-platform/terms/maps-service-terms).
 
 Pricing reviewed 2026-12-07: billed Text/Nearby/Details use the highest SKU required by each requested field, and Autocomplete sessions terminated by a Pro-or-higher Details call can be charged at a higher SKU. Account billing controls and caps are the source of truth; public price lists are references only. [India price list](https://developers.google.com/maps/billing-and-pricing/pricing-india?hl=en), [session pricing](https://developers.google.com/maps/documentation/places/web-service/session-pricing?hl=en), [global price list](https://developers.google.com/maps/billing-and-pricing/pricing).
 
@@ -73,4 +73,27 @@ Provider routing uses `PLACES_SUGGEST_PROVIDER`, `PLACES_DISCOVER_PROVIDER` and 
 
 ## Live verification required
 
-Google key, API enablement, account terms/region, permitted display and storage paths, attribution UI, price tier, hard spend limit and request cap remain operator-reviewed items. No live commercial request was made for this documentation review beyond the recorded 2026-12-21 smoke; Google photo media remains unverified with demo keys. Public pricing is a dated reference only. Verify spend limits, product-specific quota accounting and live hosted Wikipedia fallback before enabling broader production traffic.
+Google account terms/region, permitted display and storage paths, attribution UI, pricing and billing controls remain operator-reviewed items. The live production results below verify the exercised search/detail routes. They do not verify photo delivery, native maps, every provider field, or hosted Wikipedia fallback.
+
+## Production verification - 2026-12-21
+
+Local source `10ae9ed` and `prod/main` merge `e033c00` have identical tracked trees. Requests targeted the deployed Main API (`https://outscout-api-server.onrender.com`) and Places API (`https://outscout-places-api.onrender.com`). Provider requests were bounded and used temporary sessions; full provider content was not retained.
+
+| Check | Observed result |
+|---|---|
+| Main root, Places health and readiness | HTTP 200 |
+| Direct Places Suggest / Details / Discover / Nearby | HTTP 200; suggestions and coordinate-bearing results returned |
+| Main API registration, login and authenticated profile | HTTP 201, 201 and 200 with a temporary test account |
+| Main API Suggest / Details / Discover / Nearby | HTTP 201; all four responses `no-store` |
+| Main API Discover pagination | Two pages of three results; six distinct provider IDs with coordinates |
+| Missing authentication | HTTP 401 at both service and application entry points |
+| Invalid coordinate pair / invalid photo name | HTTP 400 before a provider call |
+| Provider usage accounting | Google count 15 to 24, matching nine gateway operations by operation type |
+| Catalog list, search, featured, cities and categories | HTTP 200 with zero items |
+| Temporary account cleanup | Deleted through the API; subsequent authenticated read rejected with 401 |
+
+Observed Main API provider request times were 641 ms for Suggest, 1,109 ms for Details, 731/687 ms for the two Discover pages, and 518 ms for Nearby. These are individual end-to-end observations from the developer workstation, not p50/p95 measurements or a load benchmark.
+
+Production Google results returned no `photoName`, so a valid live photo proxy request could not be made. A separate direct Google request using the local configured key also returned no raw photos; no production-key entitlement conclusion is inferred. Wikipedia's live fallback returned a matching 800 x 600 Wikimedia thumbnail in 877 ms when called from the current local source. That fallback is wired to catalog details/photos only; the empty production catalog prevents hosted fallback verification, and Google results do not receive Wikipedia enrichment.
+
+Configuration accepts `Google` because route values are trimmed and lowercased. A cap of `0` selects built-in request limits rather than unlimited usage. The dedicated service reads `GOOGLE_PLACES_NEW_API_KEY`, not the legacy `GOOGLE_PLACES_API_KEY`. Startup uses the enabled flag, the New API key and the shared internal key; the former terms/display/retention/billing boolean flags are no longer runtime gates.
