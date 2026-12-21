@@ -18,7 +18,7 @@ import { PillButton } from '@/components/ui/pill-button';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
-import { api } from '@/lib/api';
+import { api, placeCredit } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 
 const bannerIcons: Record<DiscoveryBanner['icon'], keyof typeof Ionicons.glyphMap> = {
@@ -164,7 +164,7 @@ export default function SearchScreen() {
             <View style={styles.section}>
               <ThemedText accessibilityRole="header" type="default" style={styles.heading}>Attractions</ThemedText>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
-                {catalog.slice(0, 12).map((item) => <PlacePhotoCard key={item.id} title={item.name} image={item.primaryImageUrl} heroEntityId={item.providerReference ? undefined : item.id} tall onPress={() => openPlaceDetails(item)} />)}
+                {catalog.slice(0, 12).map((item) => <PlacePhotoCard key={item.id} title={item.name} image={item.primaryImageUrl} credit={placeCredit(item)} heroEntityId={item.providerReference ? undefined : item.id} tall onPress={() => openPlaceDetails(item)} />)}
               </ScrollView>
             </View>
             <View style={styles.inset}><PillButton variant="ghost" label="Explore the map" onPress={() => router.push('/(tabs)/explore')} /></View>
@@ -172,7 +172,7 @@ export default function SearchScreen() {
         ) : (
           <View style={styles.results}>
             <ThemedText type="subtitle" accessibilityRole="header">Places</ThemedText>
-            {catalog.map((item) => <PlacePhotoCard key={item.id} title={item.name} detail={item.city.name || item.formattedAddress || item.attribution?.join(', ')} image={item.primaryImageUrl} heroEntityId={item.providerReference ? undefined : item.id} onPress={() => openPlaceDetails(item)} />)}
+            {catalog.map((item) => <PlacePhotoCard key={item.id} title={item.name} detail={item.city.name || item.formattedAddress || item.attribution?.join(', ')} image={item.primaryImageUrl} credit={placeCredit(item)} heroEntityId={item.providerReference ? undefined : item.id} onPress={() => openPlaceDetails(item)} />)}
             {query && !places.isFetching && !places.isError && catalog.length === 0 ? <ThemedText themeColor="textSecondary">No matching places.</ThemedText> : null}
             <ThemedText type="subtitle" accessibilityRole="header">Travelers</ThemedText>
             {travelers.data?.users.map((user) => (

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
+import { wikimediaUserAgent } from "../src/wikipedia";
 import { coordinates, type Coordinates, Wikimedia } from "./wikimedia";
 
 export const reviewDir = resolve(__dirname, "..", "..", "tmp", "places-import");
@@ -146,7 +147,7 @@ async function writeReview(places: PreparedPlace[]) {
 }
 
 export async function preparePlaces() {
-  const wikimedia = new Wikimedia(process.env.WIKIMEDIA_USER_AGENT ?? "");
+  const wikimedia = new Wikimedia(wikimediaUserAgent());
   await mkdir(reviewDir, { recursive: true });
   const results: PreparedPlace[] = [];
   const failures: { article: string; error: string }[] = [];

@@ -16,7 +16,7 @@ import { PillButton } from '@/components/ui/pill-button';
 import { EmptySection } from '@/components/ui/empty-section';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
-import { api, asPlaceResult } from '@/lib/api';
+import { api, asPlaceResult, placeCredit } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import { hapticFeedback } from '@/lib/haptics';
 import type { CatalogPlace } from '@/lib/types';
@@ -42,32 +42,12 @@ export default function HomeScreen() {
     enabled: meQuery.isSuccess || meQuery.isError,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => {
-      if (pageParam) {
-        const page = await api.discoverCatalogPlaces(
-          providerQuery,
-          { maxResults: PAGE_SIZE, pageToken: pageParam },
-          signal,
-        );
-        return { items: page.items, nextPageToken: page.nextPageToken };
-      }
-      const [local, provider] = await Promise.allSettled([
-        api.getCatalogPlaces({ limit: 50 }, signal),
-        api.discoverCatalogPlaces(providerQuery, { maxResults: PAGE_SIZE }, signal),
-      ]);
-      if (signal.aborted) throw new Error('aborted');
-      if (local.status === 'rejected' && provider.status === 'rejected') throw local.reason;
-      const localItems = local.status === 'fulfilled' ? local.value.items : [];
-      const providerItems = provider.status === 'fulfilled' ? provider.value.items : [];
-      const seen = new Set<string>();
-      const items = [...localItems, ...providerItems].filter((item) => {
-        if (seen.has(item.id)) return false;
-        seen.add(item.id);
-        return true;
-      });
-      return {
-        items,
-        nextPageToken: provider.status === 'fulfilled' ? provider.value.nextPageToken : null,
-      };
+      const page = await api.discoverCatalogPlaces(
+        providerQuery,
+        { maxResults: PAGE_SIZE, ...(pageParam ? { pageToken: pageParam } : {}) },
+        signal,
+      );
+      return { items: page.items, nextPageToken: page.nextPageToken };
     },
     getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
     staleTime: 0,
@@ -140,6 +120,7 @@ export default function HomeScreen() {
               detail={item.category.name}
               location={`${item.city.name}${item.region?.name ? `, ${item.region.name}` : ''}`}
               image={item.primaryImageUrl}
+              credit={placeCredit(item)}
               heroEntityId={item.providerReference ? undefined : item.id}
               featured
               compact={grid}
