@@ -45,8 +45,10 @@ import { CreateChatPollSheet } from '@/components/chat/chat-poll';
 import { GroupInviteSheet } from '@/components/chat/chat-invitations';
 import { MessageBubble } from '@/components/chat/message-bubble';
 import { ThemedText } from '@/components/themed-text';
+import { AppSheet } from '@/components/ui/app-sheet';
 import { IconButton } from '@/components/ui/icon-button';
-import { MaxContentWidth } from '@/constants/theme';
+import { PillButton } from '@/components/ui/pill-button';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { markConversationRead } from '@/hooks/use-live-conversations';
 import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
 import { useTheme } from '@/hooks/use-theme';
@@ -87,6 +89,7 @@ function ConversationScreen({ id }: { id: string }) {
   const [requestedCaret, setRequestedCaret] = useState<number>();
   const [inputFocused, setInputFocused] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [attachment, setAttachment] = useState<PickerBoard | null>(null);
@@ -713,10 +716,9 @@ function ConversationScreen({ id }: { id: string }) {
                 disabled={sending}
                 onPress={() => {
                   Keyboard.dismiss();
-                  setMentionOpen(true);
+                  setPlusOpen(true);
                 }}
               />
-              {isGroup && <IconButton icon="stats-chart-outline" label="Create poll" color={theme.chatAccent} onPress={() => { Keyboard.dismiss(); setPollOpen(true); }} />}
               <View
                 style={[
                   styles.inputField,
@@ -799,6 +801,30 @@ function ConversationScreen({ id }: { id: string }) {
             setMentionOpen(false);
           }}
         />
+        <AppSheet visible={plusOpen} title="Add to chat" onClose={() => setPlusOpen(false)}>
+          <View style={{ gap: Spacing.two }}>
+            <PillButton
+              variant="secondary"
+              label="Share a board"
+              leadingIcon={<Ionicons name="map-outline" size={18} color={theme.text} />}
+              onPress={() => {
+                setPlusOpen(false);
+                setMentionOpen(true);
+              }}
+            />
+            {isGroup ? (
+              <PillButton
+                variant="secondary"
+                label="Create poll"
+                leadingIcon={<Ionicons name="stats-chart-outline" size={18} color={theme.text} />}
+                onPress={() => {
+                  setPlusOpen(false);
+                  setPollOpen(true);
+                }}
+              />
+            ) : null}
+          </View>
+        </AppSheet>
         {pollOpen && isGroup && !unavailable && <CreateChatPollSheet conversationId={id} onClose={() => setPollOpen(false)} onCreated={(message) => {
           setLive((current) => ({ conversationId: id, items: mergeChatMessages(current.items, [message]) }));
         }} />}
@@ -821,9 +847,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    minHeight: 68,
+    minHeight: 54,
     paddingHorizontal: 8,
-    paddingVertical: 8,
+    paddingVertical: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexShrink: 0,
   },
@@ -842,11 +868,11 @@ const styles = StyleSheet.create({
   messageList: { flex: 1, minHeight: 0 },
   messageContent: {
     flexGrow: 1,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 20,
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 10,
   },
-  dayRow: { alignItems: 'center', paddingTop: 16, paddingBottom: 8 },
+  dayRow: { alignItems: 'center', paddingTop: 8, paddingBottom: 4 },
   day: {
     paddingHorizontal: 12,
     paddingVertical: 5,
@@ -857,12 +883,12 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   composer: {
-    paddingTop: 8,
+    paddingTop: 4,
     paddingHorizontal: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     flexShrink: 0,
   },
-  mentionPanel: { marginBottom: 8, padding: 4, borderWidth: StyleSheet.hairlineWidth, borderRadius: 20 },
+  mentionPanel: { marginBottom: 4, padding: 4, borderWidth: StyleSheet.hairlineWidth, borderRadius: 20 },
   mentionLabel: { paddingHorizontal: 12, paddingVertical: 6 },
   mentionRow: { minHeight: 46, paddingHorizontal: 10, borderRadius: 14, gap: 10, flexDirection: 'row', alignItems: 'center' },
   mentionName: { flex: 1 },
@@ -875,10 +901,10 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   input: {
-    minHeight: 44,
-    maxHeight: 120,
-    paddingTop: 11,
-    paddingBottom: 11,
+    minHeight: 40,
+    maxHeight: 110,
+    paddingTop: 9,
+    paddingBottom: 9,
     fontSize: 16,
     lineHeight: 22,
     textAlignVertical: 'center',
@@ -890,7 +916,7 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
     paddingVertical: 4,
     marginHorizontal: 4,
-    marginBottom: 8,
+    marginBottom: 4,
     borderRadius: 16,
   },
   attachmentCopy: { flex: 1, minWidth: 0, gap: 2 },

@@ -38,12 +38,12 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#FFFFFF",
-          "image": "./assets/brand/splash-icon.png",
-          "imageWidth": 160,
+          "image": "./assets/brand/logo-outscout.png",
+          "imageWidth": 110,
           "resizeMode": "contain",
           "dark": {
             "backgroundColor": "#121315",
-            "image": "./assets/brand/splash-icon-dark.png"
+            "image": "./assets/brand/logo-outscout-white.png"
           }
         }
       ],

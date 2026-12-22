@@ -124,10 +124,8 @@ export function PlaceMap({ places, selectedId, region, fitPlaces, driveLine, sch
       ) : null}
       {places.map((place) => {
         const selected = place.placeId === selectedId;
-        const pinColor = selected
-          ? scheme === 'dark' ? '#F08A5D' : '#D94E0B'
-          : scheme === 'dark' ? theme.accent : '#F26A1D';
-        const pinText = scheme === 'dark' ? '#141414' : '#FFFFFF';
+        const pinColor = theme.accent;
+        const pinText = '#191919';
         return (
           <Marker
             key={place.placeId}

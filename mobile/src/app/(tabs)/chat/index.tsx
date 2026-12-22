@@ -102,7 +102,7 @@ export default function ChatListScreen() {
                     label="New chat"
                     onPress={() => setNewChatOpen(true)}
                     size={42}
-                    backgroundColor={BRAND_COLORS.terracotta}
+                    backgroundColor={theme.accent}
                     color={BRAND_COLORS.charcoal}
                   />
                 </View>
@@ -118,7 +118,7 @@ export default function ChatListScreen() {
                     key={option.value}
                     label={option.value === 'unread' && unread ? `Unread ${unread}` : option.label}
                     active={filter === option.value}
-                    accent={BRAND_COLORS.terracotta}
+                    accent={theme.accent}
                     onAccent={BRAND_COLORS.charcoal}
                     onPress={() => setFilter(option.value)}
                   />
@@ -214,7 +214,7 @@ function ConversationRow({
         uri={isDirect ? other?.avatarUrl : board?.coverImageUrl}
         group={!isDirect}
         board={conversation.type === 'BOARD'}
-        size={50}
+        size={44}
       />
       <View style={styles.rowContent}>
         <View style={styles.rowTop}>
@@ -224,7 +224,7 @@ function ConversationRow({
               {EXPERIENCE_THEMES[experienceType].label}
             </ThemedText>
           ) : null}
-          <ThemedText style={[styles.time, unread > 0 && { color: BRAND_COLORS.terracotta }]}>
+          <ThemedText style={[styles.time, unread > 0 && { color: theme.accent }]}>
             {conversationTime(conversation.lastMessage?.createdAt)}
           </ThemedText>
         </View>
@@ -233,7 +233,7 @@ function ConversationRow({
           <ThemedText numberOfLines={1} style={[styles.preview, unread > 0 && { color: theme.text }]} themeColor="textSecondary">
             {subtitle}
           </ThemedText>
-          {unread > 0 ? <View style={[styles.unreadDot, { backgroundColor: BRAND_COLORS.terracotta }]} /> : null}
+          {unread > 0 ? <View style={[styles.unreadDot, { backgroundColor: theme.accent }]} /> : null}
         </View>
       </View>
     </Pressable>
@@ -243,16 +243,16 @@ function ConversationRow({
 const styles = StyleSheet.create({
   safe: { flex: 1, minHeight: 0, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
   list: { flex: 1, minHeight: 0 },
-  listHeader: { gap: 8, paddingBottom: 4 },
-  header: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 6, paddingBottom: 2 },
-  title: { fontSize: 30, lineHeight: 38, letterSpacing: -0.7, fontWeight: '800' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  search: { paddingHorizontal: 14 },
-  filters: { alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingBottom: 6 },
-  sectionHeader: { minHeight: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 3, paddingBottom: 5 },
+  listHeader: { gap: 4, paddingBottom: 2 },
+  header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 2, paddingBottom: 0 },
+  title: { fontSize: 22, lineHeight: 28, letterSpacing: -0.4, fontWeight: '800' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  search: { paddingHorizontal: 12 },
+  filters: { alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingBottom: 2 },
+  sectionHeader: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 1, paddingBottom: 2 },
   sectionLabel: { fontSize: 10, letterSpacing: 1.15 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 70, paddingHorizontal: 10, marginHorizontal: 12, marginVertical: 3, borderWidth: StyleSheet.hairlineWidth, borderRadius: 17 },
-  rowContent: { flex: 1, minWidth: 0, gap: 5, paddingVertical: 9 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58, paddingHorizontal: 8, marginHorizontal: 10, marginVertical: 2, borderWidth: StyleSheet.hairlineWidth, borderRadius: 15 },
+  rowContent: { flex: 1, minWidth: 0, gap: 2, paddingVertical: 5 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   name: { flexShrink: 1, minWidth: 0, fontSize: 14, lineHeight: 19, fontWeight: '700' },
   kind: { fontSize: 10, lineHeight: 15 },

@@ -54,8 +54,8 @@ export function AnimatedSplashOverlay({ ready }: { ready: boolean }) {
       accessibilityLabel={APP.name}
       source={
         scheme === 'dark'
-          ? require('@/assets/brand/splash-icon-dark.png')
-          : require('@/assets/brand/splash-icon.png')
+          ? require('@/assets/brand/logo-outscout-white.png')
+          : require('@/assets/brand/logo-outscout.png')
       }
     />
   );
@@ -82,7 +82,7 @@ export function AnimatedSplashOverlay({ ready }: { ready: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  icon: { width: 160, height: 160 },
+  icon: { width: 110, height: 110 },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

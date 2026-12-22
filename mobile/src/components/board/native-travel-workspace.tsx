@@ -10,7 +10,6 @@ import {
   TRAVEL_MODES, UI_MESSAGES, visitingOrder, type TravelMode, type VisitPlacement,
 } from '@travel-board/shared';
 import { AppSheet } from '@/components/ui/app-sheet';
-import { Avatar } from '@/components/avatar';
 import { IconButton } from '@/components/ui/icon-button';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { LoadingSection } from '@/components/ui/loading-section';
@@ -187,25 +186,21 @@ function NativeMap({ board, initialPlaceId, open, openFull }: {
   </View>;
 }
 
-type Traveler = { id: string; name: string; avatarUrl: string | null };
 interface WorkspaceProps {
   board: BoardDetail;
   editable: boolean;
   tab: TravelTab;
   setTab: (tab: TravelTab) => void;
   focusedId: string | null;
-  travelers: Traveler[];
   renderCanvas: () => ReactNode;
   onBack: () => void;
-  onDetails: () => void;
   onMembers: () => void;
   onShare: () => void;
-  onChat: () => void;
   onAdd: (dayId?: string) => void;
   onRecommend: (place: CatalogPlace) => void;
   onAddDay: () => void;
+  onReorderDays: (ids: string[]) => void;
   onReorder: (sectionId: string, ids: string[]) => void;
-  onLegacy: () => void;
   onOpen: (item: BoardItem) => void;
   onFullMap: () => void;
   onOptions: () => void;
@@ -214,8 +209,8 @@ interface WorkspaceProps {
 }
 
 export function NativeTravelWorkspace({
-  board, editable, tab, setTab, focusedId, travelers, renderCanvas, onBack, onDetails, onMembers, onShare,
-  onChat, onAdd, onRecommend, onAddDay, onReorder, onLegacy, onOpen, onFullMap, onOptions, onCopy, copying,
+  board, editable, tab, setTab, focusedId, renderCanvas, onBack, onMembers, onShare,
+  onAdd, onRecommend, onAddDay, onReorderDays, onReorder, onOpen, onFullMap, onOptions, onCopy, copying,
 }: WorkspaceProps) {
   const [full, setFull] = useState(false);
   const [touchingCanvas, setTouchingCanvas] = useState(false);
@@ -251,6 +246,30 @@ export function NativeTravelWorkspace({
     return () => handler.remove();
   }, [full]);
   const active = theme.primary;
+
+  /** Persist a day's place order while keeping non-place stops in their positions. */
+  const reorderVisits = (sectionId: string, visitIds: string[]) => {
+    const section = board.sections.find((entry) => entry.id === sectionId);
+    if (!section) return;
+    const visitSet = new Set(visitIds);
+    let cursor = 0;
+    const ordered = [...section.items]
+      .sort(comparePosition)
+      .map((item) => (visitSet.has(item.id) ? visitIds[cursor++]! : item.id));
+    hapticFeedback('medium');
+    onReorder(sectionId, ordered);
+  };
+
+  /** Reorder the itinerary's trip days without moving the unscheduled section. */
+  const reorderTripDays = (planDayIds: string[]) => {
+    const daySet = new Set(planDayIds);
+    let cursor = 0;
+    const ordered = board.sections.map((section) =>
+      daySet.has(section.id) ? planDayIds[cursor++]! : section.id,
+    );
+    hapticFeedback('medium');
+    onReorderDays(ordered);
+  };
   return <Animated.ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.scrollContent} scrollEventThrottle={16}
     stickyHeaderIndices={full ? [] : [1]} scrollEnabled={!full && !touchingCanvas} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
     <View style={styles.heroWrap}>
@@ -258,10 +277,12 @@ export function NativeTravelWorkspace({
         <View style={tripStyles.split}>
           <IconButton icon="chevron-back" label="Go back" onPress={onBack} />
           <View style={tripStyles.row}>
-            {editable && <IconButton icon="create-outline" label="Edit trip" onPress={onDetails} />}
-            {board.role && <IconButton icon="chatbubble-outline" label="Trip chat" onPress={onChat} />}
-            <IconButton icon="share-outline" label="Share trip" onPress={onShare} />
-            <IconButton icon="ellipsis-horizontal" label="Trip options" onPress={onOptions} />
+            <PillButton compact variant="secondary" label="Share"
+              leadingIcon={<Ionicons name="share-outline" size={16} color={theme.text} />}
+              onPress={onShare} />
+            <PillButton compact variant="secondary" label="Menu"
+              leadingIcon={<Ionicons name="ellipsis-horizontal" size={16} color={theme.text} />}
+              onPress={onOptions} />
           </View>
         </View>
         <View style={tripStyles.split}>
@@ -276,9 +297,12 @@ export function NativeTravelWorkspace({
               </ThemedText>
             ) : null}
           </View>
-          {board.role ? <Pressable style={tripStyles.row} accessibilityRole="button" accessibilityLabel={`Manage ${board.memberCount} travelers`} onPress={onMembers}>
-            {travelers.slice(0, 2).map((person) => <Avatar key={person.id} uri={person.avatarUrl} name={person.name} size={26} />)}
-          </Pressable> : null}
+          {board.role ? (
+            <PillButton compact variant="secondary"
+              label={`${board.memberCount} ${board.memberCount === 1 ? 'traveler' : 'travelers'}`}
+              leadingIcon={<Ionicons name="people-outline" size={16} color={theme.text} />}
+              onPress={onMembers} />
+          ) : null}
         </View>
         {board.completedAt && <TripPanel>
           <ThemedText type="small">{BOARD_READ_ONLY}</ThemedText>
@@ -296,9 +320,14 @@ export function NativeTravelWorkspace({
     </View>
     {tab === 'board' && <View style={tripStyles.stack}>
       <View style={tripStyles.split}>
-        <View style={[tripStyles.row, tripStyles.grow]}>{full && <IconButton icon="chevron-back" label="Back to trip" onPress={() => setFull(false)} />}<ThemedText type="subtitle" numberOfLines={1} style={tripStyles.grow}>{full ? board.title : 'Board canvas'}</ThemedText></View>
-        {full && items.length > 0 && <IconButton icon="list-outline" label="Show canvas destinations" onPress={() => setCanvasPlaces(true)} />}
-        <IconButton icon={full ? 'contract-outline' : 'expand-outline'} label={full ? 'Close fullscreen canvas' : 'Open fullscreen canvas'} onPress={() => { scroll.current?.scrollTo({ y: 0, animated: false }); setFull(!full); }} />
+        <View style={[tripStyles.row, tripStyles.grow]}>
+          {full && <IconButton icon="chevron-back" label="Back to trip" onPress={() => setFull(false)} />}
+          <ThemedText type="subtitle" numberOfLines={1} style={tripStyles.grow}>{full ? board.title : 'Trip canvas'}</ThemedText>
+        </View>
+        {full && items.length > 0 && <PillButton compact variant="secondary" label="Destinations" onPress={() => setCanvasPlaces(true)} />}
+        <PillButton compact variant="ghost" label={full ? 'Exit full screen' : 'Full screen'}
+          leadingIcon={<Ionicons name={full ? 'contract-outline' : 'expand-outline'} size={16} color={theme.text} />}
+          onPress={() => { scroll.current?.scrollTo({ y: 0, animated: false }); setFull(!full); }} />
       </View>
       <View style={[styles.canvas, { borderColor: theme.borderSubtle, height: full ? Math.max(350, height - 90) : 368 }]}
         onTouchStart={() => setTouchingCanvas(true)} onTouchEnd={() => setTouchingCanvas(false)} onTouchCancel={() => setTouchingCanvas(false)}>
@@ -306,63 +335,133 @@ export function NativeTravelWorkspace({
       </View>
       {!full && <>
         {editable && <View style={tripStyles.wrap}>
-          <PillButton label="Add destination" onPress={() => onAdd()} />
-          <PillButton variant="ghost" label="Add day" onPress={onAddDay} />
+          <PillButton label="Add place" leadingIcon={<Ionicons name="add" size={18} color={theme.onPrimary} />} onPress={() => onAdd()} />
+          <PillButton variant="secondary" label="Add day" onPress={onAddDay} />
         </View>}
-        <TripPanel><View style={tripStyles.split}><ThemedText type="subtitle">Visiting order</ThemedText>
-          {editable && order.length > 0 && <ThemedText type="small" themeColor="textSecondary">Drag a handle</ThemedText>}
-        </View>
-          {board.sections.map((section, index) => {
-            const visits = section.items.filter(isDestination).sort(comparePosition);
-            return <View key={section.id} style={tripStyles.field}>
-              <View style={tripStyles.split}>
-                <ThemedText type="smallBold">{section.title}{!section.isUnscheduled && board.startDate ? ' · ' + sectionDate(board.startDate, index) : ''}</ThemedText>
-                {editable && <IconButton size={38} icon="add" label={'Add a place to ' + section.title} onPress={() => onAdd(section.isUnscheduled ? undefined : section.id)} />}
-              </View>
-              {section.isUnscheduled && section.notes && <ThemedText type="small" themeColor="textSecondary">{section.notes}</ThemedText>}
-              {!visits.length && <ThemedText type="small" themeColor="textSecondary">No destinations here yet.</ThemedText>}
-              <Sortable value={visits.map((item) => item.id)} disabled={!editable} scrollRef={scroll}
-                onReorder={(ids) => {
-                  const places = new Set(ids);
-                  let cursor = 0;
-                  const ordered = [...section.items].sort(comparePosition).map((item) => places.has(item.id) ? ids[cursor++]! : item.id);
-                  hapticFeedback('medium');
-                  onReorder(section.id, ordered);
-                }}>
-              {visits.map((item) => <Sortable.Item key={item.id} id={item.id} style={[styles.visitRow, { borderColor: theme.borderSubtle, backgroundColor: theme.surfaceCard }]}>
-                {editable && visits.length > 1 ? <Sortable.Handle accessibilityLabel={`Reorder ${item.title}`} /> : null}
-                <Pressable accessibilityRole="button" onPress={() => onOpen(item)} style={styles.visitPress}>
-                <ThemedText type="smallBold" style={styles.visitNumber}>{numbers.get(item.id) ?? '–'}</ThemedText>
-                {item.imageUrl && <Image source={item.imageUrl} style={styles.thumbnail} recyclingKey={item.id} contentFit="cover" />}
-                <View style={tripStyles.grow}><ThemedText type="smallBold">{item.title}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">{[item.startTime, item.visit?.durationMinutes ? item.visit.durationMinutes + ' min' : item.placeCategory].filter(Boolean).join(' · ')}</ThemedText></View>
-                <Ionicons name="chevron-forward" size={17} color={theme.textSecondary} />
-                </Pressable>
-              </Sortable.Item>)}
-              </Sortable>
-            </View>;
-          })}
-          {board.sections.length === 0 && <EmptySection icon="map-outline" title="No stops yet" description="Add a day to build your visiting order." action={editable ? 'Add day' : undefined} onAction={onAddDay} />}
+        <TripPanel>
+          <View style={tripStyles.split}>
+            <ThemedText type="subtitle">Days & places</ThemedText>
+            {editable && (board.sections.length > 1 || board.sections.some((section) => section.items.filter(isDestination).length > 1)) && (
+              <ThemedText type="small" themeColor="textSecondary">Drag the grip icon to reorder</ThemedText>
+            )}
+          </View>
+          {board.sections.length === 0 ? (
+            <EmptySection icon="map-outline" title="No stops yet" description="Add a day to start building your plan." action={editable ? 'Add day' : undefined} onAction={onAddDay} />
+          ) : (
+            <Sortable
+              value={board.sections.map((section) => section.id)}
+              disabled={!editable || board.sections.length < 2}
+              scrollRef={scroll}
+              gap={Spacing.two}
+              onReorder={(ids) => {
+                hapticFeedback('medium');
+                onReorderDays(ids);
+              }}
+            >
+              {board.sections.map((section, index) => {
+                const visits = section.items.filter(isDestination).sort(comparePosition);
+                const visitIds = visits.map((item) => item.id);
+                const date = !section.isUnscheduled ? sectionDate(board.startDate, index) : null;
+                const meta = [
+                  section.isUnscheduled ? null : `Day ${index + 1}`,
+                  date,
+                  `${visits.length} ${visits.length === 1 ? 'place' : 'places'}`,
+                ].filter(Boolean).join(' · ');
+                return (
+                  <Sortable.Item key={section.id} id={section.id}>
+                    <View style={[styles.dayCard, { borderColor: theme.borderSubtle, backgroundColor: theme.surfaceCard }]}>
+                      <View style={styles.dayHeader}>
+                        {editable && board.sections.length > 1 ? (
+                          <Sortable.Handle accessibilityLabel={`Reorder ${section.title}`} style={styles.dragHandle}>
+                            <Ionicons name="reorder-three-outline" size={22} color={theme.textSecondary} />
+                          </Sortable.Handle>
+                        ) : null}
+                        <View style={tripStyles.grow}>
+                          <ThemedText type="smallBold" numberOfLines={1}>{section.title}</ThemedText>
+                          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{meta}</ThemedText>
+                        </View>
+                        {editable ? (
+                          <PillButton compact variant="secondary" label="Add place"
+                            onPress={() => onAdd(section.isUnscheduled ? undefined : section.id)} />
+                        ) : null}
+                      </View>
+                      {section.isUnscheduled && section.notes ? (
+                        <ThemedText type="small" themeColor="textSecondary">{section.notes}</ThemedText>
+                      ) : null}
+                      {visits.length === 0 ? (
+                        <ThemedText type="small" themeColor="textSecondary">No places here yet.</ThemedText>
+                      ) : (
+                        <Sortable
+                          value={visitIds}
+                          disabled={!editable || visits.length < 2}
+                          scrollRef={scroll}
+                          gap={0}
+                          onReorder={(ids) => reorderVisits(section.id, ids)}
+                        >
+                          {visits.map((item) => (
+                            <Sortable.Item key={item.id} id={item.id} style={[styles.visitRow, { borderColor: theme.borderSubtle }]}>
+                              {editable && visits.length > 1 ? (
+                                <Sortable.Handle accessibilityLabel={`Reorder ${item.title}`} style={styles.dragHandle}>
+                                  <Ionicons name="reorder-three-outline" size={20} color={theme.textSecondary} />
+                                </Sortable.Handle>
+                              ) : null}
+                              <Pressable accessibilityRole="button" accessibilityLabel={`Open ${item.title}`} onPress={() => onOpen(item)} style={styles.visitPress}>
+                                <ThemedText type="smallBold" style={styles.visitNumber}>{numbers.get(item.id) ?? '–'}</ThemedText>
+                                {item.imageUrl && <Image source={item.imageUrl} style={styles.thumbnail} recyclingKey={item.id} contentFit="cover" />}
+                                <View style={tripStyles.grow}>
+                                  <ThemedText type="smallBold" numberOfLines={1}>{item.title}</ThemedText>
+                                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                                    {[item.startTime, item.visit?.durationMinutes ? item.visit.durationMinutes + ' min' : item.placeCategory].filter(Boolean).join(' · ')}
+                                  </ThemedText>
+                                </View>
+                                <Ionicons name="chevron-forward" size={17} color={theme.textSecondary} />
+                              </Pressable>
+                            </Sortable.Item>
+                          ))}
+                        </Sortable>
+                      )}
+                    </View>
+                  </Sortable.Item>
+                );
+              })}
+            </Sortable>
+          )}
         </TripPanel>
         {editable && (suggestions.length > 0 || recommendations.isFetching || recommendations.isError) && <View style={tripStyles.stack}>
-          <ThemedText type="subtitle">Discover more nearby</ThemedText>
-          {groups.length > 1 && <TripChoices label="Nearby categories" value={activeGroup} onChange={setNearbyCategory}
+          <View>
+            <ThemedText type="subtitle">Suggested places</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">Near your trip. Add one to a day or save it for later.</ThemedText>
+          </View>
+          {groups.length > 1 && <TripChoices label="Category" value={activeGroup} onChange={setNearbyCategory}
             options={['All nearby', ...groups].map((value) => ({ value, label: value }))} />}
           {recommendations.isFetching && <LoadingSection for="places" />}
-          {recommendations.isError && <PillButton compact variant="ghost" label="Retry nearby places" onPress={() => void recommendations.refetch()} />}
+          {recommendations.isError && <PillButton compact variant="ghost" label="Try again" onPress={() => void recommendations.refetch()} />}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={tripStyles.row}>
-            {suggestions.map((place) => <View key={place.id} style={[styles.suggestion, { backgroundColor: theme.backgroundElement }]}>
-              {place.primaryImageUrl && <Image style={styles.suggestionImage} source={place.primaryImageUrl} contentFit="cover" recyclingKey={place.id} />}
-              <ThemedText type="smallBold" numberOfLines={1}>{place.name}</ThemedText>
-              <ThemedText type="small" numberOfLines={1} themeColor="textSecondary">{place.city.name} · {place.category.name}</ThemedText>
-              <View style={tripStyles.split}><IconButton icon="bookmark-outline" size={40} label={'Save ' + place.name} onPress={() => setSavePlace(place)} />
-                <IconButton icon="add" size={40} label={'Add ' + place.name} onPress={() => onRecommend(place)} /></View>
-            </View>)}
+            {suggestions.map((place) => (
+              <View key={place.id} style={[styles.suggestion, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+                {place.primaryImageUrl && <Image style={styles.suggestionImage} source={place.primaryImageUrl} contentFit="cover" recyclingKey={place.id} />}
+                <ThemedText type="smallBold" numberOfLines={1}>{place.name}</ThemedText>
+                <ThemedText type="small" numberOfLines={1} themeColor="textSecondary">{place.city.name} · {place.category.name}</ThemedText>
+                <View style={[tripStyles.row, styles.suggestionActions]}>
+                  <PillButton compact label="Add" style={tripStyles.grow} onPress={() => onRecommend(place)} />
+                  <PillButton compact variant="secondary" label="Save" onPress={() => setSavePlace(place)} />
+                </View>
+              </View>
+            ))}
           </ScrollView>
         </View>}
       </>}
     </View>}
-    {tab === 'itinerary' && <TravelItinerary board={board} edit={editable} onItem={onOpen} onLegacy={onLegacy} />}
+    {tab === 'itinerary' && (
+      <TravelItinerary
+        board={board}
+        edit={editable}
+        onItem={onOpen}
+        scrollRef={scroll}
+        onReorderDays={editable ? reorderTripDays : undefined}
+        onReorderItems={editable ? reorderVisits : undefined}
+      />
+    )}
     {tab === 'budget' && <TravelBudget board={board} editable={editable} />}
     {tab === 'map' && <NativeMap key={focusedId ?? 'map'} board={board} initialPlaceId={focusedId} open={onOpen} openFull={onFullMap} />}
     {canvasPlaces && <AppSheet title="Canvas destinations" onClose={() => setCanvasPlaces(false)}>
@@ -384,10 +483,14 @@ const styles = StyleSheet.create({
   canvas: { borderRadius: Radius.xl, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   detailImage: { height: 170, borderRadius: Radius.lg },
   thumbnail: { width: 43, height: 43, borderRadius: Radius.md },
-  visitRow: { minHeight: 48, paddingVertical: Spacing.one, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth },
+  dayCard: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.lg, padding: Spacing.two, gap: Spacing.two },
+  dayHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
+  dragHandle: { paddingHorizontal: 5, paddingVertical: 9 },
+  visitRow: { minHeight: 48, paddingVertical: Spacing.one, flexDirection: 'row', alignItems: 'center', gap: Spacing.one, borderTopWidth: StyleSheet.hairlineWidth },
   visitNumber: { width: 21, textAlign: 'center', fontVariant: ['tabular-nums'] },
   map: { height: 330, borderRadius: Radius.xl, overflow: 'hidden' },
   mapEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.three },
-  suggestion: { width: 147, padding: Spacing.two, gap: Spacing.one, borderRadius: Radius.lg, overflow: 'hidden' },
+  suggestion: { width: 176, padding: Spacing.two, gap: Spacing.one, borderRadius: Radius.lg, borderWidth: StyleSheet.hairlineWidth },
   suggestionImage: { height: 88, borderRadius: Radius.md },
+  suggestionActions: { marginTop: 'auto', paddingTop: Spacing.one },
 });

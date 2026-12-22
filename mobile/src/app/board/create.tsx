@@ -19,6 +19,7 @@ import {
   UI_MESSAGES,
   type ExperienceType,
 } from '@travel-board/shared';
+import { EXPERIENCE_IMAGES } from '@/constants/experience-images';
 
 import { Reveal } from '@/components/premium/motion';
 import { ScreenHeader } from '@/components/premium/screen-header';
@@ -34,15 +35,6 @@ import { track } from '@/lib/analytics';
 import { hapticFeedback } from '@/lib/haptics';
 import { queryKeys } from '@/lib/query-keys';
 import { useAuthStore } from '@/lib/auth-store';
-
-const EXPERIENCE_IMAGES: Record<ExperienceType, number> = {
-  TRIP: require('../../../assets/experience/trip.jpg'),
-  HANGOUT: require('../../../assets/experience/hangout.jpg'),
-  DATE: require('../../../assets/experience/date.jpg'),
-  HIKING: require('../../../assets/experience/hiking.jpg'),
-  NIGHT_OUT: require('../../../assets/experience/night-out.jpg'),
-  CUSTOM: require('../../../assets/experience/custom.jpg'),
-};
 
 type PlanDraft = { experience: ExperienceType; title: string };
 
@@ -202,7 +194,7 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
                       style={({ pressed }) => [
                         styles.experience,
                         {
-                          borderColor: active ? BRAND_COLORS.terracotta : theme.borderSubtle,
+                          borderColor: active ? theme.accent : theme.borderSubtle,
                           backgroundColor: active
                             ? (scheme === 'dark' ? 'rgba(237, 94, 57, 0.15)' : '#FFF2ED')
                             : theme.surfaceCard,
@@ -217,7 +209,7 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
                         transition={160}
                       />
                       {active ? (
-                        <View style={styles.check}>
+                        <View style={[styles.check, { backgroundColor: theme.accent }]}>
                           <Ionicons name="checkmark" size={16} color={BRAND_COLORS.charcoal} />
                         </View>
                       ) : null}
@@ -281,7 +273,7 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
             loading={create.isPending}
             disabled={!trimmedTitle}
             onPress={submit}
-            backgroundColor={BRAND_COLORS.terracotta}
+            backgroundColor={theme.accent}
             textColor={BRAND_COLORS.charcoal}
             icon={<Ionicons name="arrow-forward" size={19} color={BRAND_COLORS.charcoal} />}
           />
@@ -294,15 +286,15 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   safe: { flex: 1, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
-  content: { paddingHorizontal: Spacing.four, paddingTop: Spacing.four, paddingBottom: 32, gap: 28 },
-  section: { gap: 18 },
-  intro: { gap: 7 },
-  headline: { fontSize: 30, lineHeight: 37, fontWeight: '800', letterSpacing: -0.8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  content: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two, paddingBottom: 12, gap: 12 },
+  section: { gap: 10 },
+  intro: { gap: 2 },
+  headline: { fontSize: 22, lineHeight: 27, fontWeight: '800', letterSpacing: -0.5 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   gridItem: { width: '48.5%' },
   experience: { flex: 1, borderRadius: Radius.lg, borderWidth: 2, overflow: 'hidden' },
-  photo: { width: '100%', aspectRatio: 1.85 },
-  cardCopy: { minHeight: 58, paddingHorizontal: 11, paddingVertical: 9, justifyContent: 'center', gap: 3 },
+  photo: { width: '100%', aspectRatio: 1.5 },
+  cardCopy: { minHeight: 40, paddingHorizontal: 9, paddingVertical: 5, justifyContent: 'center', gap: 1 },
   check: {
     position: 'absolute',
     right: 8,
@@ -312,12 +304,11 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: BRAND_COLORS.terracotta,
   },
-  nameSection: { gap: 12 },
-  nameHeading: { gap: 5 },
-  nameTitle: { fontSize: 23, lineHeight: 30, fontWeight: '800', letterSpacing: -0.45 },
-  titleInput: { minHeight: 54, paddingHorizontal: 16, borderRadius: Radius.lg, borderWidth: 1 },
-  footer: { paddingHorizontal: Spacing.four, paddingVertical: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
+  nameSection: { gap: 8 },
+  nameHeading: { gap: 2 },
+  nameTitle: { fontSize: 19, lineHeight: 24, fontWeight: '800', letterSpacing: -0.4 },
+  titleInput: { minHeight: 46, paddingHorizontal: 14, borderRadius: Radius.lg, borderWidth: 1 },
+  footer: { paddingHorizontal: Spacing.four, paddingVertical: Spacing.one + 2, borderTopWidth: StyleSheet.hairlineWidth },
   pressed: { opacity: 0.88, transform: [{ scale: 0.99 }] },
 });

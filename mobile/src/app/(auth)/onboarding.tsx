@@ -88,7 +88,7 @@ export default function OnboardingScreen() {
   const scheme = useResolvedScheme();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const accent = BRAND_COLORS.terracotta;
+  const accent = theme.accent;
   const accentForeground = BRAND_COLORS.charcoal;
   const plan = useOnboardingStore((state) => state.plan);
   const interests = useOnboardingStore((state) => state.interests);
@@ -152,8 +152,8 @@ export default function OnboardingScreen() {
         {step === 0 ? (
           <Image
             source={scheme === 'dark'
-              ? require('@/assets/brand/logo-horizontal-light.png')
-              : require('@/assets/brand/logo-horizontal-dark.png')}
+              ? require('@/assets/brand/outscout-wordmark-white.png')
+              : require('@/assets/brand/outscout-wordmark.png')}
             contentFit="contain"
             style={styles.wordmark}
             accessibilityLabel={APP.name}
@@ -187,6 +187,19 @@ export default function OnboardingScreen() {
         ) : (
           <View style={{ flex: 1 }} />
         )}
+        {step > 0 ? (
+          <Pressable
+            onPress={() => void goToAuth('register')}
+            accessibilityRole="button"
+            accessibilityLabel={UI_MESSAGES.ONBOARDING.SKIP_FOR_NOW}
+            hitSlop={10}
+            style={styles.skipHeader}
+          >
+            <ThemedText type="smallBold" style={{ color: theme.textSecondary }}>
+              {UI_MESSAGES.ONBOARDING.SKIP_FOR_NOW}
+            </ThemedText>
+          </Pressable>
+        ) : null}
       </View>
 
       <Animated.View style={[styles.body, contentMotion]}>
@@ -261,15 +274,6 @@ export default function OnboardingScreen() {
               icon={<Ionicons name="arrow-forward" size={18} color={accentForeground} />}
               style={styles.primaryAction}
             />
-            <Pressable
-              onPress={() => void goToAuth('register')}
-              accessibilityRole="button"
-              style={styles.skipButton}
-            >
-              <ThemedText type="smallBold" style={{ color: theme.textSecondary }}>
-                {UI_MESSAGES.ONBOARDING.SKIP_FOR_NOW}
-              </ThemedText>
-            </Pressable>
             <LogInRow onLogIn={() => void goToAuth('sign-in')} />
           </ScrollView>
         ) : (
@@ -321,15 +325,6 @@ export default function OnboardingScreen() {
               icon={<Ionicons name="arrow-forward" size={18} color={accentForeground} />}
               style={styles.primaryAction}
             />
-            <Pressable
-              onPress={() => void goToAuth('register')}
-              accessibilityRole="button"
-              style={styles.skipButton}
-            >
-              <ThemedText type="smallBold" style={{ color: theme.textSecondary }}>
-                {UI_MESSAGES.ONBOARDING.SKIP_FOR_NOW}
-              </ThemedText>
-            </Pressable>
             <LogInRow onLogIn={() => void goToAuth('sign-in')} />
           </ScrollView>
         )}
@@ -359,6 +354,7 @@ function SelectionCard({
   compact?: boolean;
   onPress: () => void;
 }) {
+  const scheme = useResolvedScheme();
   return (
     <Pressable
       onPress={() => {
@@ -372,7 +368,7 @@ function SelectionCard({
         styles.optionCard,
         {
           width,
-          backgroundColor: selected && !compact ? accent : theme.surfaceCard,
+          backgroundColor: selected && !compact ? accent : scheme === 'dark' ? theme.surfaceCard : '#F9F9F9',
           borderColor: selected ? accent : theme.borderSubtle,
           borderWidth: selected ? 2 : 1,
           flexDirection: compact ? 'column' : 'row',
@@ -386,14 +382,14 @@ function SelectionCard({
           <View
             style={[
               styles.interestLabelBar,
-              { backgroundColor: selected ? accent : 'rgba(28, 28, 30, 0.72)' },
+              { backgroundColor: selected ? accent : '#FFFFFF' },
             ]}
           >
             <ThemedText
               type="smallBold"
               numberOfLines={2}
               style={{
-                color: selected ? BRAND_COLORS.charcoal : '#FFFFFF',
+                color: BRAND_COLORS.charcoal,
                 textAlign: 'center',
               }}
             >
@@ -446,7 +442,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
   },
-  wordmark: { width: 148, height: 34 },
+  wordmark: { width: 126, height: 42 },
   backButton: {
     width: 40,
     height: 40,
@@ -517,6 +513,6 @@ const styles = StyleSheet.create({
   },
   hint: { textAlign: 'center', marginTop: Spacing.one },
   interestMeta: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
-  skipButton: { minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  skipHeader: { minHeight: 40, justifyContent: 'center', paddingLeft: Spacing.one },
   pressed: { transform: [{ scale: 0.985 }], opacity: 0.88 },
 });

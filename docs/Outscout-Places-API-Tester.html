@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Outscout · Places API Lab</title>
+<style>
+:root{--bg:#f5f7f8;--panel:#fff;--ink:#142223;--muted:#637575;--line:#dfe7e5;--accent:#087f66;--accent2:#ddf5ec;--danger:#a93e35;--warn:#895908;--shadow:0 6px 24px rgba(26,53,48,.055);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #82dfba;outline-offset:3px}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}.wrap{max-width:1440px;margin:auto;padding:0 28px 50px}.top{padding:23px 0;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);gap:20px}.brand{display:flex;align-items:center;gap:13px}.logo{width:43px;height:43px;border-radius:14px;background:#173d36;color:white;display:grid;place-items:center;font-size:23px;font-weight:700;letter-spacing:-3px;padding-right:3px}.brand strong{font-size:19px;letter-spacing:-.55px}.sub{font-size:12px;color:var(--muted)}.local{font-size:12px;border:1px solid var(--line);padding:7px 11px;border-radius:999px;white-space:nowrap}.dot{display:inline-block;width:7px;height:7px;border-radius:99px;background:var(--accent);margin-right:6px}.hero{padding:27px 0 18px}.hero h1{margin:0 0 5px;font-size:clamp(26px,4vw,37px);font-weight:680;letter-spacing:-1.35px}.hero p{margin:0;color:var(--muted);max-width:780px}.workspace{display:grid;grid-template-columns:310px minmax(0,1fr);gap:19px;align-items:start}.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;box-shadow:var(--shadow);min-width:0}.sidebar{padding:18px;display:grid;gap:19px;position:sticky;top:16px}.section{display:grid;gap:10px}.section+.section{border-top:1px solid var(--line);padding-top:18px}.section h2{font-size:15px;letter-spacing:-.2px;margin:0}.field{display:grid;gap:6px}.field>label,.label{font-weight:650;font-size:12px;color:#394c4b}.hint{font-size:11px;color:var(--muted);line-height:1.55}.input,.select{width:100%;background:#fff;border:1px solid #ccd9d6;border-radius:9px;padding:10px 11px;color:var(--ink);min-width:0}.input::placeholder{color:#a1aaa8}.keyrow{display:flex;gap:6px}.keyrow>.input{flex:1}.btn{border:1px solid var(--line);background:#fff;border-radius:9px;font-weight:650;color:var(--ink);padding:9px 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}.btn:hover{background:#f2f7f5}.primary{background:var(--accent);color:white;border-color:var(--accent)}.primary:hover{background:#066d58}.small{font-size:12px;padding:7px 10px}.outline{border-color:#b8d1c9}.switchline{display:flex;align-items:center;gap:7px;font-size:12px}.switchline input{accent-color:var(--accent)}.notice{border-radius:10px;background:#fff7e6;border:1px solid #f0dfbb;padding:10px 11px;font-size:12px;color:#786027}.info{background:#eef7f3;border:1px solid #d7e9e1;color:#356358}.content{display:grid;gap:16px;min-width:0}.query{padding:18px}.modebar{display:flex;gap:6px;background:#eef2f1;border-radius:10px;padding:4px;max-width:355px;margin-bottom:15px}.modebar button{flex:1;border:0;border-radius:7px;background:transparent;color:var(--muted);font-weight:650;padding:9px 12px}.modebar button.active{background:white;color:var(--ink);box-shadow:0 1px 5px #173d361b}.searchrow{display:flex;gap:8px;align-items:end}.searchrow>.field{flex:1}.searchrow .btn{min-height:42px;white-space:nowrap}.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin-top:14px}.extra{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:13px}.runrow{margin-top:16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.runrow .primary{min-width:175px}.status{color:var(--muted);font-size:12px}.error{color:var(--danger);background:#fff1ef;border-color:#f5dad4}.hidden{display:none!important}.progress{height:3px;border-radius:30px;background:#deebe6;overflow:hidden;margin-top:14px}.progress:before{content:"";display:block;width:45%;height:100%;background:var(--accent);animation:load 1.2s ease infinite}@keyframes load{from{transform:translateX(-110%)}to{transform:translateX(340%)}}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.toolbar h2{font-size:18px;margin:0;letter-spacing:-.4px}.actions{display:flex;gap:7px;flex-wrap:wrap}.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.provider{overflow:hidden;min-height:300px;align-self:start}.provider-head{padding:15px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}.provider-title{display:flex;gap:8px;align-items:center;font-weight:700}.identity{display:grid;place-items:center;width:27px;height:27px;border-radius:8px;font-weight:800;font-size:15px;background:#edf3ff;color:#3569c8}.identity.wiki{background:#eeeff0;color:#24272a;font-family:Georgia,serif;font-size:17px}.stamp{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 8px;text-align:center}.stamp.good{color:#087f66;background:#e9f8f1;border-color:#cbece0}.stamp.bad{color:var(--danger);background:#fff2ef;border-color:#f2d5cf}.provider-body{padding:12px;display:grid;gap:10px}.empty{color:var(--muted);text-align:center;padding:46px 13px;line-height:1.65}.empty strong{display:block;font-size:14px;color:var(--ink);margin-bottom:4px}.place{border:1px solid var(--line);border-radius:12px;padding:11px;display:grid;gap:9px}.place-top{display:flex;align-items:start;gap:11px}.thumb{width:96px;height:87px;object-fit:cover;border-radius:8px;background:#f1f5f3;flex-shrink:0}.placeholder{width:58px;height:58px;display:grid;place-items:center;border-radius:10px;background:#eef5f2;color:#39806d;font-size:25px;flex-shrink:0}.place-content{min-width:0;flex:1}.place h3{font-size:14px;margin:0 0 3px;line-height:1.35;overflow-wrap:anywhere}.place p{font-size:12px;color:var(--muted);margin:3px 0;overflow-wrap:anywhere}.place .meta{font-size:11px;color:#4f6a62}.tag{display:inline-block;font-size:10.5px;font-weight:650;background:#edf5f1;border:1px solid #dbeae3;color:#356b59;padding:2px 7px;border-radius:999px;max-width:100%;overflow-wrap:anywhere}.tag.no{background:#f1f2f2;color:#62716d;border-color:#e0e5e3}.tags{display:flex;gap:4px;flex-wrap:wrap}.card-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.card-actions .btn{flex:1}.credit{color:var(--muted);font-size:10px;line-height:1.45;overflow-wrap:anywhere}.expand{border-top:1px solid var(--line);padding-top:8px}.expand summary{font-weight:600;color:#395c52;cursor:pointer;font-size:12px}.extract{font-size:12px;color:#435856;white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto}.raw{background:#142522;color:#d6f0e5;border-radius:10px;min-width:0;overflow:auto;max-height:400px;padding:13px;font:11.5px/1.6 ui-monospace,Consolas,"SFMono-Regular",monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;margin:8px 0 0}.detail{padding:17px}.detailtop{display:flex;justify-content:space-between;align-items:start;gap:10px}.detailtop h2{margin:0;font-size:18px}.detailgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-top:14px}.detailgrid>div{min-width:0}.detailgrid h3{font-size:14px;margin:0 0 7px}.detailtext{font-size:12px;color:var(--muted);margin:4px 0}.inspector{overflow:hidden}.inspector>summary{padding:16px 18px;font-weight:700;cursor:pointer;border-radius:17px;list-style:none;display:flex;align-items:center;gap:9px}.inspector>summary:before{content:"›";font-size:20px;line-height:1;color:var(--muted)}.inspector[open]>summary:before{transform:rotate(90deg)}.inspect-body{padding:0 18px 18px}.logrow{border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:10px 12px}.logrow>summary{font-size:12px;cursor:pointer;overflow-wrap:anywhere}.logrow .raw{max-height:330px}.foot{padding-top:14px;color:var(--muted);font-size:11px}.sep{color:#8a9b96}.collapse summary{font-size:12px;font-weight:650;cursor:pointer}.collapse{margin-top:5px}.field-error{font-size:12px;color:var(--danger);margin-top:7px}.source-links{display:flex;gap:7px;flex-wrap:wrap}.source-links a{font-size:11px}
+@media(max-width:1100px){.workspace{grid-template-columns:265px minmax(0,1fr)}.results{grid-template-columns:1fr}.provider{min-height:245px}.provider-body{grid-template-columns:repeat(2,minmax(0,1fr))}.provider-body>.empty,.provider-body>.notice{grid-column:1/-1}}
+@media(max-width:780px){.wrap{padding:0 14px 30px}.top{padding:15px 0}.local{display:none}.workspace{grid-template-columns:1fr}.sidebar{position:static;gap:15px}.hero{padding:22px 0 14px}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}.provider-body{grid-template-columns:1fr}.detailgrid{grid-template-columns:1fr}.extra{grid-template-columns:1fr}.thumb{width:88px;height:78px}.searchrow{align-items:stretch;flex-direction:column}.searchrow .btn{align-self:flex-start}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><div class="brand"><div class="logo" aria-hidden="true">O·</div><div><strong>outscout<span style="color:#087f66">.</span></strong><div class="sub">Places API Lab</div></div></div><div class="local"><span class="dot"></span>Local developer tool</div></header>
+<section class="hero"><h1>Explore. Compare. Inspect.</h1><p>Test live Google Places (New) requests alongside Wikipedia search and freely licensed Wikimedia photographs. Inspect exact payloads, latency, details and source metadata.</p></section>
+<div class="workspace">
+<aside class="panel sidebar">
+  <section class="section"><h2>API credentials</h2>
+    <div class="field"><label for="key">Google Places API key</label><div class="keyrow"><input class="input" id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste demo or regular key"><button class="btn small" id="toggleKey" type="button" aria-label="Show API key">Show</button></div><span class="hint">Only held in this input. Not persisted, logged, or exported.</span></div>
+    <label class="switchline"><input type="checkbox" id="googleOn" checked> Include Google Places</label>
+    <label class="switchline"><input type="checkbox" id="wikiOn" checked> Include Wikipedia</label>
+    <div class="notice">Use a dedicated test key only. Requests run directly in this browser; do not host this file publicly or enter your production server secret. Enable billing only if needed.</div>
+    <a href="https://developers.google.com/maps/demo-key" target="_blank" rel="noopener">Get Google Maps Demo Key ↗</a>
+  </section>
+  <section class="section"><h2>Response configuration</h2>
+    <div class="field"><label for="tier">Google field mask</label><select class="select" id="tier"><option value="basic">Basic · Demo-friendly (default)</option><option value="rich">Rich · ratings, hours, contacts</option><option value="all">All fields · potential highest billing</option><option value="custom">Custom field mask</option></select><span class="hint" id="tierHint">Names, IDs, address, coordinates, type and Maps link. Demo key cannot access photos or reviews.</span></div>
+    <div class="field hidden" id="customWrap"><label for="customMask">Place fields (without places. prefix)</label><input id="customMask" class="input" value="id,displayName,location,formattedAddress"><span class="hint">The search prefix is applied automatically; * requests all fields.</span></div>
+    <div class="field"><label for="limit">Results per provider</label><select id="limit" class="select"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></div>
+    <div class="field"><label for="lang">Language</label><select id="lang" class="select"><option value="en">English</option><option value="hi">Hindi</option><option value="fr">French</option><option value="es">Spanish</option></select></div>
+    <label class="switchline"><input type="checkbox" id="wikiImages" checked> Check Wikimedia photo licenses</label>
+    <span class="hint">Adds one Wikimedia Commons image metadata request for the batch. Unverified images are not displayed.</span>
+    <div class="field"><label for="contact">Wikimedia client contact</label><input id="contact" class="input" value="https://outscout.app" placeholder="Your project URL or email"><span class="hint">Sent as Api-User-Agent for Wikimedia only. Replace with your real contact if needed.</span></div>
+  </section>
+  <section class="section"><h2>Documentation</h2><div class="source-links"><a href="https://developers.google.com/maps/documentation/places/web-service/overview" target="_blank" rel="noopener">Google Places</a><span class="sep">·</span><a href="https://www.mediawiki.org/wiki/API:Geosearch" target="_blank" rel="noopener">GeoSearch</a><span class="sep">·</span><a href="https://commons.wikimedia.org/wiki/Commons:Reuse" target="_blank" rel="noopener">Commons licenses</a></div></section>
+</aside>
+<main class="content">
+<section class="panel query">
+ <div class="modebar" role="tablist" aria-label="Query type"><button type="button" id="textMode" class="active" role="tab" aria-selected="true">Text search</button><button type="button" id="nearMode" role="tab" aria-selected="false">Nearby discovery</button></div>
+ <form id="queryForm">
+ <div id="textFields"><div class="searchrow"><div class="field"><label for="query">Search places</label><input id="query" class="input" value="Tourist attractions in Jodhpur" placeholder="Cafés in Jaipur, Mehrangarh Fort…"></div></div><div class="field" style="margin-top:12px"><label for="wikiQuery">Wikipedia search override (optional)</label><input id="wikiQuery" class="input" placeholder="e.g. Jodhpur, Mehrangarh Fort"><span class="hint">Wikipedia searches articles, not businesses. Use a place name for best results.</span></div><label class="switchline" style="margin-top:11px"><input type="checkbox" id="bias"> Bias Google text search toward coordinates below</label></div>
+ <div id="nearFields" class="hidden"><div class="field"><label for="category">Google place category</label><select class="select" id="category"><option value="tourist_attraction">Tourist attractions</option><option value="restaurant">Restaurants</option><option value="cafe">Cafés</option><option value="hotel">Hotels</option><option value="museum">Museums</option><option value="park">Parks</option><option value="hindu_temple">Hindu temples</option><option value="shopping_mall">Shopping malls</option></select><span class="hint">Wikipedia discovers nearby articles with geographic coordinates; it does not apply the Google category.</span></div></div>
+ <div id="coordFields" class="fields hidden"><div class="field"><label for="lat">Latitude</label><input id="lat" class="input" type="number" step="any" min="-90" max="90" value="26.2389"></div><div class="field"><label for="lon">Longitude</label><input id="lon" class="input" type="number" step="any" min="-180" max="180" value="73.0243"></div><div class="field"><label for="radius">Radius (meters)</label><input id="radius" class="input" type="number" min="10" max="10000" step="1" value="10000"></div></div>
+ <div id="coordPresets" class="hidden" style="margin-top:10px"><div class="actions"><button class="btn small preset" type="button" data-lat="26.2389" data-lon="73.0243">Jodhpur</button><button class="btn small preset" type="button" data-lat="26.9124" data-lon="75.7873">Jaipur</button><button class="btn small preset" type="button" data-lat="28.6139" data-lon="77.2090">Delhi</button></div></div>
+ <div class="runrow"><span class="status" id="runStatus" role="status" aria-live="polite">Ready to make live requests.</span><button class="btn primary" id="run" type="submit">Run both providers →</button></div>
+ <div class="progress hidden" id="progress" aria-hidden="true"></div>
+ <div class="notice error hidden" id="validation" role="alert"></div>
+ </form>
+</section>
+<div class="toolbar"><h2>Provider results</h2><div class="actions"><button class="btn small" id="reset" type="button">Clear results</button><button class="btn small" id="copy" type="button">Copy JSON</button><button class="btn small outline" id="download" type="button">Export JSON ↓</button></div></div>
+<div class="results">
+ <section class="panel provider"><div class="provider-head"><div class="provider-title"><span class="identity" aria-hidden="true">G</span>Google Places</div><span id="gStatus" class="stamp">Not called</span></div><div class="provider-body" id="gResults"><div class="empty"><strong>Search or discover places</strong>Paste your key, then run a request. Select any place to fetch its full details and Wikipedia candidates.</div></div></section>
+ <section class="panel provider"><div class="provider-head"><div class="provider-title"><span class="identity wiki" aria-hidden="true">W</span>Wikipedia &amp; Commons</div><span id="wStatus" class="stamp">Not called</span></div><div class="provider-body" id="wResults"><div class="empty"><strong>Real places, real images</strong>Search articles or discover geographically tagged pages. Licensed photos are shown when matching Commons metadata is available.</div></div></section>
+</div>
+<section id="detailPanel" class="panel detail hidden"><div class="detailtop"><div><h2 id="detailTitle">Place details</h2><p class="detailtext" id="detailSubtitle"></p></div><button id="closeDetail" class="btn small" type="button">Close</button></div><div class="detailgrid"><div><h3>Google Place Details</h3><div id="gDetail"></div></div><div><h3>Wikipedia image candidates</h3><div id="wDetail"></div></div></div></section>
+<details class="panel inspector" id="inspector"><summary>Raw request &amp; response inspector <span class="stamp" id="logCount">0 calls</span></summary><div class="inspect-body"><div class="hint">View exact outgoing request parameters, field masks, status codes, timing and full raw response data. Google key is never included.</div><div id="logs"></div></div></details>
+<div class="foot">Demo requests are limited. Paid Google field masks may incur charges. This tool does not store data after reload; only licensed Wikimedia images should be reused, with the required attribution. It intentionally does not fetch Google photo media or build a persistent Google place catalog.</div>
+</main></div>
+</div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const state={mode:'text',busy:false,logs:[],google:[],wiki:[],detail:null,runId:0,config:null};
+const BASIC='id,displayName,formattedAddress,location,types,primaryType,googleMapsUri,businessStatus';
+const RICH=BASIC+',rating,userRatingCount,regularOpeningHours,internationalPhoneNumber,websiteUri,priceLevel';
+const WEB='https://places.googleapis.com/v1/';
+const EMPTY='No results returned.';
+function el(tag,cls,content){const n=document.createElement(tag);if(cls)n.className=cls;if(content!==undefined)n.textContent=String(content);return n;}
+function add(parent,...children){parent.append(...children.filter(Boolean));return parent;}
+function clear(node){node.replaceChildren();}
+function safeUrl(s){try{const u=new URL(String(s));return u.protocol==='https:' ? u.href : null;}catch{return null;}}
+function link(label,url,cls=''){const href=safeUrl(url);if(!href)return null;const a=el('a',cls,label);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;}
+function btn(text,onClick,cls='btn small'){const b=el('button',cls,text);b.type='button';b.addEventListener('click',onClick);return b;}
+function jsonBlock(value){return el('pre','raw',JSON.stringify(value,null,2));}
+function formatMs(ms){return Math.round(ms)+' ms';}
+function pickTitle(p){return p?.displayName?.text||p?.name||p?.id||'Unnamed place';}
+function norm(s){return String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
+function normFile(s){return String(s||'').replace(/^File:/i,'').replace(/_/g,' ').trim().toLowerCase();}
+function plain(s){return new DOMParser().parseFromString(String(s||''),'text/html').body.textContent.trim();}
+function dist(a,b){if(!a||!b||![a.lat,a.lon,b.lat,b.lon].every(Number.isFinite))return Infinity;const r=x=>x*Math.PI/180,dlat=r(b.lat-a.lat),dlon=r(b.lon-a.lon);return 6371000*2*Math.asin(Math.min(1,Math.sqrt(Math.sin(dlat/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dlon/2)**2)));}
+const gCoord=p=>p?.location?{lat:p.location.latitude,lon:p.location.longitude}:null;
+const wCoord=p=>p?.coordinates?.[0]?{lat:p.coordinates[0].lat,lon:p.coordinates[0].lon}:null;
+function wikiArticle(p){return p.fullurl||'https://'+(p._lang||'en')+'.wikipedia.org/?curid='+encodeURIComponent(p.pageid);}
+function exactMatch(g,p){if(!norm(pickTitle(g))||norm(pickTitle(g))!==norm(p.title))return false;const a=gCoord(g),b=wCoord(p);return !a||!b||dist(a,b)<2000;}
+function describeError(e){return String(e?.message||e||'Request failed');}
+function displayStatus(id,label,type=''){const n=$(id);n.textContent=label;n.className='stamp'+(type?' '+type:'');}
+function empty(parent,title,desc=''){clear(parent);const node=el('div','empty');add(node,el('strong','',title),el('div','',desc));parent.append(node);}
+function statusNote(parent,text,kind=''){const n=el('div','notice '+kind,text);parent.append(n);return n;}
+function setBusy(b,msg=''){state.busy=b;$('run').disabled=b;$('reset').disabled=b;$('progress').classList.toggle('hidden',!b);if(msg)$('runStatus').textContent=msg;document.querySelectorAll('.detail-action').forEach(x=>x.disabled=b);}
+function showMode(mode){state.mode=mode;const nearby=mode==='nearby';$('textMode').classList.toggle('active',!nearby);$('nearMode').classList.toggle('active',nearby);$('textMode').setAttribute('aria-selected',String(!nearby));$('nearMode').setAttribute('aria-selected',String(nearby));$('textFields').classList.toggle('hidden',nearby);$('nearFields').classList.toggle('hidden',!nearby);showCoords();}
+function showCoords(){const active=state.mode==='nearby'||$('bias').checked;$('coordFields').classList.toggle('hidden',!active);$('coordPresets').classList.toggle('hidden',!active);}
+function selectedMask(){const t=$('tier').value;if(t==='basic')return BASIC;if(t==='rich')return RICH;if(t==='all')return '*';const s=$('customMask').value.trim();if(s==='*')return '*';const list=s.split(',').map(x=>x.trim().replace(/^places\./,'')).filter(Boolean);if(!list.length||list.some(x=>!/^\w+(\.\w+)*$/.test(x)))throw new Error('Enter valid comma-separated Google place fields.');return [...new Set(['id',...list])].join(',');}
+function readConfig(){
+ const google=$('googleOn').checked,wiki=$('wikiOn').checked,key=$('key').value.trim(),query=$('query').value.trim(),wikiQuery=$('wikiQuery').value.trim(),near=state.mode==='nearby',bias=$('bias').checked;
+ if(!google&&!wiki)throw new Error('Enable at least one provider.');
+ if(google&&!key)throw new Error('Paste a Google API key, or uncheck Google to test Wikipedia only.');
+ if(!near&&!query&&!(wiki&&!google&&wikiQuery))throw new Error('Enter a search phrase.');
+ const lat=Number($('lat').value),lon=Number($('lon').value),radius=Number($('radius').value);
+ if((near||bias)&&(![$('lat').value,$('lon').value,$('radius').value].every(v=>v.trim()!=='')||!Number.isFinite(lat)||!Number.isFinite(lon)||lat<-90||lat>90||lon<-180||lon>180||!Number.isInteger(radius)||radius<10||radius>10000))throw new Error('Enter valid coordinates and a radius of 10–10,000 meters.');
+ const language=$('lang').value,limit=Number($('limit').value),mask=google?selectedMask():BASIC;
+ const contact=$('contact').value.trim().replace(/[\r\n]/g,' ');
+ if(wiki&&!contact)throw new Error('Enter a Wikimedia contact URL or email.');
+ return {google,wiki,key,query,wikiQuery,near,bias,lat,lon,radius,language,limit,mask,type:$('category').value,images:$('wikiImages').checked,contact};
+}
+function publicConfig(c){const {key,...rest}=c;return rest;}
+function addLog(entry){state.logs.push(entry);renderLogs();}
+function renderLogs(){
+ $('logCount').textContent=state.logs.length+' call'+(state.logs.length===1?'':'s');
+ clear($('logs'));
+ if(!state.logs.length){$('logs').append(el('p','hint','No requests recorded yet.'));return;}
+ for(const e of state.logs.slice().reverse()){
+  const d=el('details','logrow');const title=el('summary','',e.provider+' · '+e.label+' · '+(e.status||'Network error')+' · '+formatMs(e.duration));
+  d.append(title,jsonBlock(e));$('logs').append(d);
+ }
+}
+async function request(provider,label,url,{method='GET',headers={},body,mask,acceptHttpError=false}={}){
+ const sanitized=provider==='Google'?{...Object.fromEntries(Object.entries(headers).filter(([k])=>k.toLowerCase()!=='x-goog-api-key'))}:headers;
+ const start=performance.now();let status=0,response=null,error=null;const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),26000);
+ try{
+  const r=await fetch(url,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:ctrl.signal,credentials:'omit'});
+  status=r.status;const t=await r.text();try{response=JSON.parse(t);}catch{response=t;}
+  if(!r.ok)error=(response?.error?.message||response?.error?.info||response?.detailedError?.message||r.statusText||'HTTP error')+' ('+status+')';
+  else if(response?.error)error=response.error.info||response.error.message||'API error';
+  if(error&&!acceptHttpError)throw new Error(error);
+  return response;
+ }catch(e){error=error||(e.name==='AbortError'?'Request timed out':describeError(e));if(e instanceof TypeError)error+=' — check the network, browser CORS, and API key restrictions (if using Google).';throw new Error(error);}
+ finally{clearTimeout(timer);const secret=headers['X-Goog-Api-Key'];const redact=v=>{if(!secret||v==null)return v;if(typeof v==='string')return v.split(secret).join('[REDACTED]');if(Array.isArray(v))return v.map(redact);if(typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,redact(x)]));return v;};addLog({provider,label,method,url,headers:sanitized,body:body??null,status,duration:performance.now()-start,error:redact(error),response:redact(response)});}
+}
+function googleHeaders(c,mask){return {'Content-Type':'application/json','X-Goog-Api-Key':c.key,'X-Goog-FieldMask':mask};}
+async function googleSearch(c){
+ const mask=c.mask==='*'?'*':c.mask.split(',').map(f=>'places.'+f).join(',')+(c.near?'':',nextPageToken');
+ let body;
+ if(c.near)body={includedTypes:[c.type],maxResultCount:c.limit,rankPreference:'DISTANCE',locationRestriction:{circle:{center:{latitude:c.lat,longitude:c.lon},radius:c.radius}},languageCode:c.language,regionCode:'IN'};
+ else {body={textQuery:c.query,pageSize:c.limit,languageCode:c.language,regionCode:'IN'};if(c.bias)body.locationBias={circle:{center:{latitude:c.lat,longitude:c.lon},radius:c.radius}};}
+ return request('Google',c.near?'Nearby Search':'Text Search',WEB+'places:'+(c.near?'searchNearby':'searchText'),{method:'POST',headers:googleHeaders(c,mask),body});
+}
+async function googleDetails(c,id){return request('Google','Place Details',WEB+'places/'+encodeURIComponent(id),{headers:googleHeaders(c,c.mask)});}
+function wikiUrl(host,params){const u=new URL('https://'+host+'/w/api.php');u.search=new URLSearchParams({...params,format:'json',formatversion:'2',origin:'*',maxage:'3600',smaxage:'3600'});return u.href;}
+function wikiHeaders(c){return {'Api-User-Agent':'OutscoutPlacesLab/1.0 ('+c.contact+')'};}
+async function wikiSearch(c,{query,near,lat,lon,radius,limit,lang}={}){
+ const n=near??c.near,l=limit??c.limit,language=lang??c.language;
+ const params={action:'query',prop:'coordinates|pageimages|extracts|info|pageprops',inprop:'url',piprop:'thumbnail|name',pithumbsize:'800',pilicense:'free',pilimit:String(l),exintro:'1',explaintext:'1',exlimit:String(l),exsentences:'3',ppprop:'wikibase_item',generator:n?'geosearch':'search'};
+ if(n)Object.assign(params,{ggscoord:(lat??c.lat)+'|'+(lon??c.lon),ggsradius:String(radius??c.radius),ggslimit:String(l),ggsnamespace:'0'});
+ else Object.assign(params,{gsrsearch:query??(c.wikiQuery||c.query),gsrlimit:String(l),gsrnamespace:'0'});
+ const raw=await request('Wikipedia',n?'GeoSearch':'Article Search',wikiUrl(language+'.wikipedia.org',params),{headers:wikiHeaders(c)});
+ const pages=(raw.query?.pages||[]).filter(p=>!p.missing).sort((a,b)=>(a.index??0)-(b.index??0)).map(p=>({...p,_lang:language}));
+ if(c.images&&pages.length){try{await getLicenses(c,pages);}catch(e){pages.forEach(p=>p._licenseError=describeError(e));}}
+ return pages;
+}
+async function getLicenses(c,pages){
+ const names=[...new Set(pages.map(p=>p.pageimage).filter(Boolean))];
+ if(!names.length)return;
+ const data=await request('Commons','Photo license & URL metadata',wikiUrl('commons.wikimedia.org',{action:'query',titles:names.map(f=>'File:'+f).join('|'),prop:'imageinfo',iiprop:'url|extmetadata',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|AttributionRequired|Credit|Restrictions',iiextmetadatalanguage:'en',iiurlwidth:'800',iilimit:'1',redirects:'1'}),{headers:wikiHeaders(c)});
+ const map=new Map((data.query?.pages||[]).filter(f=>!f.missing&&f.imageinfo?.[0]).map(f=>[normFile(f.title),f]));
+ const redirects=new Map((data.query?.redirects||[]).map(x=>[normFile(x.from),normFile(x.to)]));
+ for(const p of pages){
+   const k=normFile(p.pageimage);const f=map.get(k)||map.get(redirects.get(k));if(!f)continue;
+   const i=f.imageinfo[0],m=i.extmetadata||{},license=plain(m.LicenseShortName?.value),author=plain(m.Artist?.value),licenseUrl=safeUrl(m.LicenseUrl?.value)||null;
+   const permission=/^(CC BY(?:-SA)?(?:\s|$)|CC0|Public domain|PD(?:\s|$))/i.test(license);
+   if(!permission||!safeUrl(i.descriptionurl)||!safeUrl(i.thumburl||i.url))continue;
+   if(/CC BY/i.test(license)&&(!author||!licenseUrl))continue;
+   p._photo={url:safeUrl(i.thumburl||i.url),originalUrl:safeUrl(i.url),filePage:safeUrl(i.descriptionurl),author,license,licenseUrl,credit:plain(m.Credit?.value),restrictions:plain(m.Restrictions?.value),attributionRequired:plain(m.AttributionRequired?.value)};
+ }
+}
+function imageFor(p){if(!p?._photo)return null;const src=safeUrl(p._photo.url);if(!src)return null;const n=el('img','thumb');n.src=src;n.alt=p.title||'Place photo';n.loading='lazy';n.referrerPolicy='no-referrer';n.addEventListener('error',()=>{n.replaceWith(el('div','placeholder','▧'));});return n;}
+function creditFor(p){const m=p?._photo;if(!m)return null;const d=el('div','credit');d.append(document.createTextNode((m.author||'Author: see source')+' · '+m.license+' · '));add(d,link('Photo source',m.filePage),document.createTextNode(' · '),link('License',m.licenseUrl));if(m.restrictions)d.append(document.createTextNode(' · Additional restrictions: '+m.restrictions));return d;}
+function tagsFor(values){const row=el('div','tags');for(const v of values.filter(Boolean).slice(0,4))row.append(el('span','tag',String(v).replace(/_/g,' ')));return row;}
+function rawDetails(label,value){const d=el('details','expand');add(d,el('summary','',label),jsonBlock(value));return d;}
+function renderGoogle(){
+ const target=$('gResults');clear(target);if(!state.google.length){empty(target,'No Google places',EMPTY);return;}
+ for(const p of state.google){
+  const match=state.wiki.find(w=>w._photo&&exactMatch(p,w));
+  const item=el('article','place'),top=el('div','place-top'),info=el('div','place-content');
+  add(top,imageFor(match)||el('div','placeholder','⌖'),info);
+  add(info,el('h3','',pickTitle(p)),el('p','',p.formattedAddress||'Address not returned'));
+  const coords=gCoord(p);if(coords)add(info,el('p','meta',Number(coords.lat).toFixed(5)+', '+Number(coords.lon).toFixed(5)));
+  if(p.rating!=null)add(info,el('p','meta','★ '+p.rating+(p.userRatingCount!=null?' · '+p.userRatingCount+' ratings':'')));
+  add(item,top,tagsFor([p.primaryType,...(p.types||[]).filter(t=>t!==p.primaryType)]),creditFor(match));
+  if(!match)add(item,el('span','tag no','No verified Wikipedia image in this batch'));
+  const actions=el('div','card-actions');
+  const action=btn('Details + image lookup',()=>inspectPlace(p),'btn small outline detail-action');action.disabled=state.busy;
+  add(actions,action,link('Google Maps ↗',p.googleMapsUri,'btn small'));
+  add(item,actions,rawDetails('View search result JSON',p));target.append(item);
+ }
+}
+function wikiCard(p,{candidateFor=null}={}){
+ const card=el('article','place'),top=el('div','place-top'),content=el('div','place-content');add(top,imageFor(p)||el('div','placeholder','▧'),content);
+ add(content,el('h3','',p.title),el('p','',p.extract?p.extract.slice(0,180)+(p.extract.length>180?'…':''):'No short description returned.'));
+ const coords=wCoord(p);if(coords)add(content,el('p','meta',coords.lat.toFixed(5)+', '+coords.lon.toFixed(5)));
+ const tags=[];if(p.pageprops?.wikibase_item)tags.push(p.pageprops.wikibase_item);
+ tags.push(p._photo?'Licensed Commons photo':'No verified photo');add(card,top,tagsFor(tags),creditFor(p));
+ if(candidateFor){const exact=exactMatch(candidateFor,p),d=dist(gCoord(candidateFor),wCoord(p));add(card,el('div','hint',(exact?'Exact title match':'Candidate — verify manually')+(Number.isFinite(d)?' · '+(d/1000).toFixed(2)+' km away':'')));}
+ const actions=el('div','card-actions');
+ add(actions,link('Wikipedia article ↗',wikiArticle(p),'btn small'),p._photo?link('Open photo ↗',p._photo.url,'btn small'):null);card.append(actions);
+ if(p.extract){const d=el('details','expand');add(d,el('summary','','Read returned description'),el('div','extract',p.extract));card.append(d);}
+ card.append(rawDetails('View article & image JSON',p));return card;
+}
+function renderWiki(){const target=$('wResults');clear(target);if(!state.wiki.length){empty(target,'No Wikipedia pages',EMPTY);return;}for(const p of state.wiki)target.append(wikiCard(p));}
+function errorPanel(node,error){clear(node);statusNote(node,describeError(error),'error');}
+async function runQuery(e){
+ e?.preventDefault();if(state.busy)return;
+ $('validation').classList.add('hidden');let c;try{c=readConfig();}catch(error){$('validation').textContent=describeError(error);$('validation').classList.remove('hidden');return;}
+ state.config=publicConfig(c);state.google=[];state.wiki=[];state.detail=null;state.runId++;$('detailPanel').classList.add('hidden');
+ setBusy(true,'Running live provider requests…');
+ const jobs=[];
+ if(c.google){displayStatus('gStatus','Loading…');empty($('gResults'),'Searching Google…','Waiting for Places API.');jobs.push((async()=>{try{const response=await googleSearch(c);state.google=response.places||[];displayStatus('gStatus',state.google.length+' places','good');renderGoogle();}catch(error){displayStatus('gStatus','Failed','bad');errorPanel($('gResults'),error);}})());}
+ else {displayStatus('gStatus','Disabled');empty($('gResults'),'Google is disabled','Enable the provider and enter a key to call it.');}
+ if(c.wiki){displayStatus('wStatus','Loading…');empty($('wResults'),'Searching Wikipedia…','Looking up geographic data and image licenses.');jobs.push((async()=>{try{state.wiki=await wikiSearch(c);displayStatus('wStatus',state.wiki.length+' articles','good');renderWiki();if(state.google.length)renderGoogle();}catch(error){displayStatus('wStatus','Failed','bad');errorPanel($('wResults'),error);}})());}
+ else {displayStatus('wStatus','Disabled');empty($('wResults'),'Wikipedia is disabled','Enable the provider to enrich places.');}
+ await Promise.allSettled(jobs);setBusy(false,'Complete · '+state.logs.length+' API calls recorded.');
+}
+async function inspectPlace(p){
+ if(state.busy)return;
+ let c;try{c=readConfig();if(!c.google||!c.key)throw new Error('Enable Google and enter your API key before requesting details.');}catch(e){$('runStatus').textContent=describeError(e);return;}
+ const id=p.id||p.name?.replace(/^places\//,'');
+ if(!id)return;
+ const panel=$('detailPanel');panel.classList.remove('hidden');$('detailTitle').textContent=pickTitle(p);$('detailSubtitle').textContent='Google place ID: '+id;$('gDetail').replaceChildren(el('p','hint','Fetching Google details…'));$('wDetail').replaceChildren(el('p','hint','Finding matching Wikipedia pages…'));
+ setBusy(true,'Fetching details for '+pickTitle(p)+'…');panel.scrollIntoView({behavior:'smooth',block:'start'});
+ state.detail={id,google:null,wikipedia:[]};
+ const g=(async()=>{try{const detail=await googleDetails(c,id);state.detail.google=detail;clear($('gDetail'));const h=el('h3','',pickTitle(detail));add($('gDetail'),h,el('p','detailtext',detail.formattedAddress||''));if(detail.rating!=null)add($('gDetail'),el('p','detailtext','★ '+detail.rating+' · '+(detail.userRatingCount??'—')+' ratings'));if(detail.internationalPhoneNumber)add($('gDetail'),el('p','detailtext',detail.internationalPhoneNumber));add($('gDetail'),link('Website ↗',detail.websiteUri),jsonBlock(detail));}catch(error){errorPanel($('gDetail'),error);}})();
+ const w=(async()=>{if(!c.wiki){empty($('wDetail'),'Wikipedia disabled','Enable it to search place photos.');return;}try{let pages=[];const title=pickTitle(p);const coords=gCoord(p);
+ // Name search first. Nearby search only if a geographically plausible exact result was not returned.
+ pages=await wikiSearch(c,{near:false,query:title,limit:5});
+ if(coords&&!pages.some(x=>x._photo&&exactMatch(p,x))){
+ const nearby=await wikiSearch(c,{near:true,lat:coords.lat,lon:coords.lon,radius:750,limit:6});
+ const known=new Set(pages.map(x=>x.pageid));pages.push(...nearby.filter(x=>!known.has(x.pageid)));
+ }
+ pages.sort((a,b)=>Number(exactMatch(p,b))-Number(exactMatch(p,a))||dist(coords,wCoord(a))-dist(coords,wCoord(b)));
+ state.detail.wikipedia=pages;clear($('wDetail'));if(!pages.length){empty($('wDetail'),'No matching pages','Try a manual Wikipedia search.');return;}
+ for(const candidate of pages)$('wDetail').append(wikiCard(candidate,{candidateFor:p}));
+ }catch(error){errorPanel($('wDetail'),error);}})();
+ await Promise.allSettled([g,w]);setBusy(false,'Place detail requests complete.');
+}
+function bundle(){return {generatedAt:new Date().toISOString(),configuration:state.config,results:{google:state.google,wikipedia:state.wiki,detail:state.detail},requests:state.logs};}
+function exportJSON(){const blob=new Blob([JSON.stringify(bundle(),null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download='outscout-places-response-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+async function copyJSON(){const v=JSON.stringify(bundle(),null,2);try{await navigator.clipboard.writeText(v);$('runStatus').textContent='JSON copied (without API key).';}catch{const area=el('textarea');area.value=v;document.body.append(area);area.select();const copied=document.execCommand('copy');area.remove();$('runStatus').textContent=copied?'JSON copied (without API key).':'Clipboard unavailable — use Export JSON.';}}
+$('toggleKey').addEventListener('click',()=>{const show=$('key').type==='password';$('key').type=show?'text':'password';$('toggleKey').textContent=show?'Hide':'Show';$('toggleKey').setAttribute('aria-label',show?'Hide API key':'Show API key');});
+$('textMode').addEventListener('click',()=>showMode('text'));$('nearMode').addEventListener('click',()=>showMode('nearby'));$('bias').addEventListener('change',showCoords);
+document.querySelectorAll('.preset').forEach(b=>b.addEventListener('click',()=>{$('lat').value=b.dataset.lat;$('lon').value=b.dataset.lon;}));
+$('tier').addEventListener('change',()=>{const t=$('tier').value;$('customWrap').classList.toggle('hidden',t!=='custom');$('tierHint').textContent=t==='basic'?'Names, IDs, address, coordinates, type and Maps link. Demo key cannot access photos or reviews.':t==='rich'?'May trigger Enterprise billing on a regular key. Demo key may omit unsupported fields.':t==='all'?'Requests every field including photos metadata and reviews. May trigger the highest billing tier. No photo media request is made.':'Custom fields may affect billing; use the Places field list.';});
+function runLabel(){const g=$('googleOn').checked,w=$('wikiOn').checked;$('run').textContent=g&&w?'Run both providers →':g?'Run Google Places →':w?'Run Wikipedia →':'Run search →';}
+$('googleOn').addEventListener('change',runLabel);$('wikiOn').addEventListener('change',runLabel);
+$('queryForm').addEventListener('submit',runQuery);$('download').addEventListener('click',exportJSON);$('copy').addEventListener('click',copyJSON);
+$('closeDetail').addEventListener('click',()=>$('detailPanel').classList.add('hidden'));
+$('reset').addEventListener('click',()=>{if(state.busy)return;state.google=[];state.wiki=[];state.detail=null;state.logs=[];state.config=null;displayStatus('gStatus','Not called');displayStatus('wStatus','Not called');empty($('gResults'),'Search or discover places','Run a new request.');empty($('wResults'),'Real places, real images','Run a new request.');$('detailPanel').classList.add('hidden');$('validation').classList.add('hidden');$('runStatus').textContent='Ready to make live requests.';renderLogs();});
+renderLogs();showMode('text');runLabel();
+</script>
+</body>
+</html>

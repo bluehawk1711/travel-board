@@ -9,7 +9,7 @@ The supplied mark uses two pebbles around a compass-shaped gap. The client copie
 | Charcoal `#111111` | Ink and mark |
 | Sage `#7A8F7A` | Presence, confirmed state and nature accents |
 | Sand `#EDE6D9` | Muted surfaces |
-| Outscout orange `#ED5E39` / `#F07859` | Brand accent used sparingly: contextual highlights, active selection and confirmations. Prefer charcoal primary buttons with light ink unless an orange confirmation or contextual accent is appropriate. |
+| Outscout orange `#ED5E39` brand, accent `#F58E72` light / `#F7A48C` dark | One mobile accent token (`theme.accent`) for active selections, confirmations, orange actions and highlights so orange stays the same across screens. Prefer charcoal primary buttons with light ink unless an orange confirmation or contextual accent is appropriate. |
 | Parchment `#FAF8F3` / `#121110` | Light/dark page background |
 | Foreground `#111111` / `#F5F1E8` | Light/dark primary text |
 | Danger `#BA1A1A` | Destructive controls with matching semantic foreground |

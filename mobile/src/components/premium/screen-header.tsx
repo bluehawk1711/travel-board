@@ -27,6 +27,8 @@ type ScreenHeaderProps = {
   align?: 'center' | 'left';
   /** Hairline under the bar (bar variant only). */
   divider?: boolean;
+  /** Optional font size override for the large title (defaults to 32). */
+  titleSize?: number;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -44,6 +46,7 @@ export function ScreenHeader({
   actions,
   align = 'center',
   divider = false,
+  titleSize,
   style,
 }: ScreenHeaderProps) {
   const theme = useTheme();
@@ -60,7 +63,13 @@ export function ScreenHeader({
     return (
       <View style={[styles.large, style]}>
         <View style={styles.largeText}>
-          <ThemedText style={styles.largeTitle} numberOfLines={1}>
+          <ThemedText
+            style={[
+              styles.largeTitle,
+              titleSize ? { fontSize: titleSize, lineHeight: Math.round(titleSize * 1.18) } : null,
+            ]}
+            numberOfLines={1}
+          >
             {title}
           </ThemedText>
           {subtitle ? (

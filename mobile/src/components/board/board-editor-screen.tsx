@@ -54,6 +54,7 @@ import { ItemFormModal } from '@/components/item-form-modal';
 import { FloatingActionMenu, type FloatingAction } from '@/components/premium/floating-menu';
 import { GlassButton } from '@/components/premium/glass';
 import { ScreenHeader } from '@/components/premium/screen-header';
+import { ActionRow } from '@/components/ui/action-row';
 import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { useAnimateScrollView } from '@/components/reacticx/parallax-header/hooks/useAnimatedScrollView';
 import { ThemedText } from '@/components/themed-text';
@@ -1943,16 +1944,16 @@ export default function BoardDetailScreen() {
         ) : board ? (
           showTravel ? (
             <NativeTravelWorkspace board={board} editable={!!canEdit} tab={travelTab} setTab={setTravelTab}
-              focusedId={mapFocus} travelers={members.length ? members.map(({ user }) => user) : [board.owner]}
+              focusedId={mapFocus}
               onBack={goBack}
-              onDetails={() => router.push({ pathname: '/board/edit', params: { id: board.id } })}
-              onMembers={() => setShowMembers(true)} onShare={() => setSharing(true)} onChat={() => void handleOpenChat()}
+              onMembers={() => setShowMembers(true)} onShare={() => setSharing(true)}
               onAdd={(sectionId) => {
                 setPlaceAddError(undefined);
                 setPlacePicker({ kind: 'catalog', dayId: sectionId ?? null });
               }}
               onRecommend={(place) => { setPlaceAddError(undefined); setPlacePicker({ kind: 'recommended', place }); }}
-              onAddDay={() => setShowAddSection(true)} onLegacy={() => { setTab('itinerary'); setWorkspaceOpen(true); }}
+              onAddDay={() => setShowAddSection(true)}
+              onReorderDays={(ids) => void handleReorderSections(ids)}
               onReorder={(sectionId, ids) => void handleReorderItems(sectionId, ids)}
               onOpen={(item) => setVisitId(item.id)}
               onOptions={() => setShowTripOptions(true)} onCopy={handleCopy} copying={copyPending}
@@ -2505,15 +2506,50 @@ export default function BoardDetailScreen() {
         completed={Boolean(board.completedAt)}
         onClose={() => setShowNotes(false)}
       /> : null}
-      {board && showTripOptions && <AppSheet title="Trip options" onClose={() => setShowTripOptions(false)}>
+      {board && showTripOptions && <AppSheet expanded title="Board menu" onClose={() => setShowTripOptions(false)}>
         {board.role && viewer ? <BoardNotificationPreference boardId={board.id} viewerId={viewer.id} /> : null}
-        <PillButton variant="secondary" label="Board checklist" onPress={() => { setShowTripOptions(false); setShowChecklists(true); }} />
-        <PillButton variant="secondary" label="Announcements" onPress={() => { setShowTripOptions(false); setShowAnnouncements(true); }} />
-        <PillButton variant="secondary" label="Board notes" onPress={() => { setShowTripOptions(false); setShowNotes(true); }} />
-        <PillButton variant="secondary" label="Board overview" onPress={() => { setShowTripOptions(false); setShowOverview(true); }} />
-        <PillButton variant="ghost" label="Duplicate board" loading={copyPending} onPress={() => { setShowTripOptions(false); handleCopy(); }} />
-        {isAdmin && !board.completedAt && <PillButton variant="ghost" label="Complete trip" loading={completion.isPending} onPress={handleCompleteBoard} />}
-        {isAdmin && <PillButton variant="ghost" label="Delete board" onPress={() => { setShowTripOptions(false); handleDeleteBoard(); }} />}
+        <View style={styles.sheetActions}>
+          {canEdit && (
+            <ActionRow icon="create-outline" label="Edit board details" description="Title, cover, destination and dates"
+              onPress={() => { setShowTripOptions(false); router.push({ pathname: '/board/edit', params: { id: board.id } }); }} />
+          )}
+          {board.role && viewer && (
+            <ActionRow icon="chatbubble-outline" label="Trip chat" description={boardChatUnread ? `${boardChatUnread} unread messages` : 'Talk with travelers on this board'} badge={boardChatUnread}
+              onPress={() => { setShowTripOptions(false); void handleOpenChat(); }} />
+          )}
+          {board.role && (
+            <ActionRow icon="people-outline" label="Travelers" description="Invite people and manage access"
+              onPress={() => { setShowTripOptions(false); setShowMembers(true); }} />
+          )}
+          {canEdit && (
+            <ActionRow icon="list-outline" label="Full editor" description="Manage every day, stop, checklist and note"
+              onPress={() => { setShowTripOptions(false); setTab('itinerary'); setWorkspaceOpen(true); }} />
+          )}
+          {board.role && viewer && (
+            <ActionRow icon="checkmark-done-outline" label="Checklists" description="Packing lists and shared tasks"
+              onPress={() => { setShowTripOptions(false); setShowChecklists(true); }} />
+          )}
+          {board.role && viewer && (
+            <ActionRow icon="megaphone-outline" label="Announcements" description="Post updates for everyone on the board"
+              onPress={() => { setShowTripOptions(false); setShowAnnouncements(true); }} />
+          )}
+          {board.role && viewer && (
+            <ActionRow icon="document-text-outline" label="Board notes" description="Shared notes for the whole trip"
+              onPress={() => { setShowTripOptions(false); setShowNotes(true); }} />
+          )}
+          <ActionRow icon="eye-outline" label="Board overview" description="View the public board page"
+            onPress={() => { setShowTripOptions(false); setShowOverview(true); }} />
+          <ActionRow icon="copy-outline" label="Duplicate board" description="Make a copy you can edit"
+            onPress={() => { setShowTripOptions(false); handleCopy(); }} />
+          {isAdmin && !board.completedAt && (
+            <ActionRow icon="checkmark-circle-outline" label="Complete trip" description="Lock the board, itinerary and budget"
+              onPress={() => { setShowTripOptions(false); handleCompleteBoard(); }} />
+          )}
+          {isAdmin && (
+            <ActionRow icon="trash-outline" label="Delete board" description="Remove the board and its stops" danger
+              onPress={() => { setShowTripOptions(false); handleDeleteBoard(); }} />
+          )}
+        </View>
       </AppSheet>}
       {board && sharing ? <BoardShareSheet id={board.id} title={board.title} onClose={() => setSharing(false)} /> : null}
       {showCoverCredit && board?.coverCredit ? (
@@ -2892,4 +2928,5 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two + Spacing.half,
     fontSize: 16,
   },
+  sheetActions: { gap: Spacing.two },
 });

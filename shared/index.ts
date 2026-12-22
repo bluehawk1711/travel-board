@@ -420,8 +420,8 @@ export const UI_MESSAGES = {
     EMAIL_REQUIRED: 'Enter your email',
     EMAIL_PASSWORD_REQUIRED: 'Enter your email and password',
     HAVE_ACCOUNT: 'Already have an account?',
-    NEW_HERE: 'New to Travel Boards?',
-    JOIN_TAGLINE: 'Join Travel Boards to create, save and share trips.',
+    NEW_HERE: 'New to Outscout?',
+    JOIN_TAGLINE: 'Join Outscout to create, save and share trips.',
     /** Sign-in screen hero. */
     WELCOME_BACK: 'Welcome back',
     /** Primary button labels (sign-in / sign-up forms). */
@@ -442,8 +442,8 @@ export const UI_MESSAGES = {
     /** Divider label between the password form and the Google button. */
     OR: 'or',
     GOOGLE_CONTINUE: 'Continue with Google',
-    SIGN_IN_META: 'Sign in to Travel Boards.',
-    SIGN_UP_META: 'Join Travel Boards and start planning trips with friends.',
+    SIGN_IN_META: 'Sign in to Outscout.',
+    SIGN_UP_META: 'Join Outscout and start planning trips with friends.',
   },
   BOARDS: {
     PDF_REQUIRES_UPDATE: 'PDF export needs the latest Outscout app build. Update the app, or use Share summary for this trip.',

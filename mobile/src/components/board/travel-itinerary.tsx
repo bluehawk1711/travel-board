@@ -3,14 +3,17 @@ import { Image } from 'expo-image';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Linking, Pressable, Share, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import Animated, { type AnimatedRef } from 'react-native-reanimated';
 import {
   DEFAULT_ITINERARY_SETTINGS, ITINERARY_WARNINGS, TRAVEL_MODES, UI_MESSAGES, clockMinutes, clockTime,
   formatMinor, isDestination, itinerarySummary, orderedTripDays, tripDateAt, type ItineraryDocument,
   type ItineraryEntry, type ItineraryEntryEdit, type ItineraryGeneration, type ItineraryPlan,
   type ItinerarySettings, type ItineraryShareOptions, type TripCoverCredit,
 } from '@travel-board/shared';
+import { Ionicons } from '@/components/ui/brand-icons';
 import { AppSheet } from '@/components/ui/app-sheet';
 import { LoadingSection } from '@/components/ui/loading-section';
+import { Sortable } from '@/components/panelui/sortable';
 import { WeekStrip } from '@/components/panelui/week-strip';
 import { calendarValue } from '@/components/ui/calendar-field';
 import { Chip, PillButton } from '@/components/ui/pill-button';
@@ -42,27 +45,81 @@ function nativeSourcePlan(board: BoardDetail): ItineraryPlan {
   })) };
 }
 
-function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onItem }: {
+function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onItem, onReorderDays, onReorderItems, scrollRef }: {
   plan: ItineraryPlan;
   compact?: boolean;
   onDay?: (dayId: string) => void;
   onGenerate?: (dayId: string) => void;
   onEntry?: (dayId: string, entry?: ItineraryEntry) => void;
   onItem?: (id: string) => void;
+  onReorderDays?: (ids: string[]) => void;
+  onReorderItems?: (dayId: string, ids: string[]) => void;
+  scrollRef?: AnimatedRef<Animated.ScrollView>;
 }) {
   const theme = useTheme();
   const [credit, setCredit] = useState<TripCoverCredit>();
-  return <View style={tripStyles.stack}>
-    {plan.days.length === 0 && <TripPanel><ThemedText type="small">Add a trip day and assign destinations to start an itinerary.</ThemedText></TripPanel>}
-    {plan.days.map((day) => {
-      const picture = !compact ? day.entries.find((entry) => entry.imageUrl) : undefined;
-      return <TripPanel key={day.id}>
-        <View style={tripStyles.split}>
-          <View style={tripStyles.grow}>
-            <ThemedText type="subtitle">{day.title}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">{day.date ? sectionDate(day.date, 0) : 'Date open'}</ThemedText>
+  const canReorderDays = Boolean(onReorderDays) && !compact && plan.days.length > 1;
+
+  const renderEntry = (day: ItineraryPlan['days'][number], entry: ItineraryEntry, sortable: boolean, pictureId?: string) => {
+    const open = onEntry ? () => onEntry(day.id, entry) : entry.itemId && onItem ? () => onItem(entry.itemId!) : undefined;
+    const body = (
+      <>
+        <ThemedText type="smallBold" style={styles.time}>{entry.startTime ?? '—'}</ThemedText>
+        {!compact && entry.imageUrl && <Image source={entry.imageUrl} style={styles.thumbnail} contentFit="cover" recyclingKey={entry.id} />}
+        <View style={tripStyles.grow}>
+          <ThemedText type="smallBold">{entry.title}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{[readable(entry.kind),
+            entry.durationMinutes ? entry.durationMinutes + ' min' : '',
+            entry.startTime && entry.durationMinutes && clockMinutes(entry.startTime) + entry.durationMinutes < 1440
+              ? 'Ends ' + clockTime(clockMinutes(entry.startTime) + entry.durationMinutes) : '',
+            entry.locked ? 'Locked' : ''].filter(Boolean).join(' · ')}</ThemedText>
+          {!compact && entry.notes && <ThemedText type="small">{entry.notes}</ThemedText>}
+        </View>
+        {!compact && entry.photoCredit && entry.id !== pictureId && (
+          <PillButton compact variant="ghost" label="Photo credit" onPress={() => setCredit(entry.photoCredit ?? undefined)} />
+        )}
+      </>
+    );
+    if (sortable && entry.itemId) {
+      return (
+        <Sortable.Item key={entry.id} id={entry.itemId}>
+          <View style={[styles.timelineItem, { borderColor: theme.borderSubtle }]}>
+            <Pressable disabled={!open} accessibilityRole={open ? 'button' : undefined} onPress={open} style={styles.timelinePress}>
+              {body}
+            </Pressable>
+            <Sortable.Handle accessibilityLabel={`Reorder ${entry.title}`} style={styles.dragHandle}>
+              <Ionicons name="reorder-three-outline" size={20} color={theme.textSecondary} />
+            </Sortable.Handle>
           </View>
-          {onDay && <PillButton compact variant="ghost" label="Day details" onPress={() => onDay(day.id)} />}
+        </Sortable.Item>
+      );
+    }
+    return (
+      <Pressable key={entry.id} disabled={!open} accessibilityRole={open ? 'button' : undefined} onPress={open}
+        style={[styles.timelineRow, { borderColor: theme.borderSubtle }]}>
+        {body}
+      </Pressable>
+    );
+  };
+
+  const renderDay = (day: ItineraryPlan['days'][number]) => {
+    const picture = !compact ? day.entries.find((entry) => entry.imageUrl) : undefined;
+    const sortableEntries = Boolean(onReorderItems) && !compact && day.entries.length > 1 && day.entries.every((entry) => Boolean(entry.itemId));
+    const card = (
+      <TripPanel>
+        <View style={tripStyles.split}>
+          <View style={[tripStyles.row, tripStyles.grow]}>
+            {canReorderDays ? (
+              <Sortable.Handle accessibilityLabel={`Reorder ${day.title}`} style={styles.dragHandle}>
+                <Ionicons name="reorder-three-outline" size={22} color={theme.textSecondary} />
+              </Sortable.Handle>
+            ) : null}
+            <View style={tripStyles.grow}>
+              <ThemedText type="subtitle">{day.title}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">{day.date ? sectionDate(day.date, 0) : 'Date open'}</ThemedText>
+            </View>
+          </View>
+          {onDay && <PillButton compact variant="ghost" label="Edit day" onPress={() => onDay(day.id)} />}
         </View>
         {picture?.imageUrl && <View>
           <Image source={picture.imageUrl} style={styles.featuredPhoto} contentFit="cover" recyclingKey={picture.id} />
@@ -71,31 +128,33 @@ function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onI
         {day.accommodation && <ThemedText type="small" themeColor="textSecondary">Stay · {day.accommodation}</ThemedText>}
         {day.spendingMinor != null && day.spendingCurrency && <ThemedText type="small" themeColor="textSecondary">{formatMinor(day.spendingMinor, day.spendingCurrency)} planned</ThemedText>}
         {day.notes && <ThemedText type="small">{day.notes}</ThemedText>}
-        {day.entries.length === 0 && <ThemedText type="small" themeColor="textSecondary">No activities for this day yet.</ThemedText>}
-        {day.entries.map((entry) => {
-          const open = onEntry ? () => onEntry(day.id, entry) : entry.itemId && onItem ? () => onItem(entry.itemId!) : undefined;
-          return <Pressable key={entry.id} disabled={!open} accessibilityRole={open ? 'button' : undefined} onPress={open}
-            style={[styles.timelineRow, { borderColor: theme.borderSubtle }]}>
-            <ThemedText type="smallBold" style={styles.time}>{entry.startTime ?? '—'}</ThemedText>
-            {!compact && entry.imageUrl && <Image source={entry.imageUrl} style={styles.thumbnail} contentFit="cover" recyclingKey={entry.id} />}
-            <View style={tripStyles.grow}>
-              <ThemedText type="smallBold">{entry.title}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">{[readable(entry.kind),
-                entry.durationMinutes ? entry.durationMinutes + ' min' : '',
-                entry.startTime && entry.durationMinutes && clockMinutes(entry.startTime) + entry.durationMinutes < 1440
-                  ? 'Ends ' + clockTime(clockMinutes(entry.startTime) + entry.durationMinutes) : '',
-                entry.locked ? 'Locked' : ''].filter(Boolean).join(' · ')}</ThemedText>
-              {!compact && entry.notes && <ThemedText type="small">{entry.notes}</ThemedText>}
-            </View>
-            {!compact && entry.photoCredit && entry.id !== picture?.id && <PillButton compact variant="ghost" label="Photo credit" onPress={() => setCredit(entry.photoCredit ?? undefined)} />}
-          </Pressable>;
-        })}
+        {day.entries.length === 0 && <ThemedText type="small" themeColor="textSecondary">No places for this day yet.</ThemedText>}
+        {sortableEntries ? (
+          <Sortable value={day.entries.map((entry) => entry.itemId!)} scrollRef={scrollRef} gap={0}
+            onReorder={(ids) => onReorderItems?.(day.id, ids)}>
+            {day.entries.map((entry) => renderEntry(day, entry, true, picture?.id))}
+          </Sortable>
+        ) : day.entries.map((entry) => renderEntry(day, entry, false, picture?.id))}
         {(onGenerate || onEntry) && <View style={tripStyles.wrap}>
           {onGenerate && <PillButton compact variant="secondary" label="Generate day" onPress={() => onGenerate(day.id)} />}
           {onEntry && <PillButton compact variant="secondary" label="Add activity" onPress={() => onEntry(day.id)} />}
         </View>}
-      </TripPanel>;
-    })}
+      </TripPanel>
+    );
+    if (onReorderDays && !compact) {
+      return <Sortable.Item key={day.id} id={day.id}>{card}</Sortable.Item>;
+    }
+    return <View key={day.id}>{card}</View>;
+  };
+
+  return <View style={tripStyles.stack}>
+    {plan.days.length === 0 && <TripPanel><ThemedText type="small">Add a trip day and assign destinations to start an itinerary.</ThemedText></TripPanel>}
+    {onReorderDays && !compact && plan.days.length > 0 ? (
+      <Sortable value={plan.days.map((day) => day.id)} scrollRef={scrollRef} gap={Spacing.three}
+        onReorder={(ids) => onReorderDays(ids)}>
+        {plan.days.map(renderDay)}
+      </Sortable>
+    ) : plan.days.map(renderDay)}
     {plan.warnings.length > 0 && <TripPanel><ThemedText type="smallBold">Check these visits</ThemedText>
       {plan.warnings.map((warning, index) => <ThemedText key={index} type="small" themeColor="textSecondary">{warning.title} · {ITINERARY_WARNINGS[warning.code]}</ThemedText>)}
     </TripPanel>}
@@ -246,8 +305,13 @@ function PresentItinerary({ board, close }: { board: BoardDetail; close: () => v
   </AppSheet>;
 }
 
-export function TravelItinerary({ board, edit, onItem, onLegacy }: {
-  board: BoardDetail; edit: boolean; onItem: (item: BoardItem) => void; onLegacy: () => void;
+export function TravelItinerary({ board, edit, onItem, onReorderDays, onReorderItems, scrollRef }: {
+  board: BoardDetail;
+  edit: boolean;
+  onItem: (item: BoardItem) => void;
+  onReorderDays?: (ids: string[]) => void;
+  onReorderItems?: (sectionId: string, ids: string[]) => void;
+  scrollRef?: AnimatedRef<Animated.ScrollView>;
 }) {
   const client = useQueryClient();
   const key = queryKeys.boardItinerary(board.id);
@@ -265,6 +329,12 @@ export function TravelItinerary({ board, edit, onItem, onLegacy }: {
   const close = () => setEditor(undefined);
   const refresh = () => { close(); void client.invalidateQueries({ queryKey: queryKeys.board(board.id) }); };
   const saved = (value: ItineraryDocument) => { client.setQueryData(key, value); refresh(); };
+  const canReorder = edit && !current?.plan && (
+    (Boolean(onReorderDays) && plan.days.length > 1) ||
+    (Boolean(onReorderItems) && plan.days.some((day) =>
+      day.entries.length > 1 && day.entries.every((entry) => Boolean(entry.itemId)),
+    ))
+  );
   const update = useMutation({
     mutationFn: (data: { entry?: ItineraryEntryEdit; removeId?: string }) => workspaceApi.editItinerary(board.id, { revision: current?.revision ?? 0, ...data }),
     onSuccess: saved, onError: () => { void document.refetch(); },
@@ -273,10 +343,14 @@ export function TravelItinerary({ board, edit, onItem, onLegacy }: {
     <View style={tripStyles.split}><ThemedText type="subtitle">Your itinerary</ThemedText>
       {board.role && <PillButton compact variant="ghost" label="Presentation" onPress={() => setEditor({ kind: 'share' })} />}
     </View>
-    {edit && <View style={tripStyles.wrap}>
-      {current && plan.days.length > 0 && <PillButton compact label="Generate itinerary" onPress={() => setEditor({ kind: 'generate' })} />}
-      <PillButton compact variant="secondary" label="Manage days and items" onPress={onLegacy} />
-    </View>}
+    {edit && (
+      <View style={tripStyles.wrap}>
+        {current && plan.days.length > 0 && <PillButton compact label="Generate itinerary" onPress={() => setEditor({ kind: 'generate' })} />}
+        {canReorder && (
+          <ThemedText type="small" themeColor="textSecondary">Hold the grip icon and drag to reorder days or places.</ThemedText>
+        )}
+      </View>
+    )}
     {plan.days.length > 0 && <>
       {firstDate && dated.size === plan.days.length ? (
         <View style={tripStyles.stack}>
@@ -309,7 +383,10 @@ export function TravelItinerary({ board, edit, onItem, onLegacy }: {
     <NativeTimeline plan={displayed} compact={compact} onGenerate={edit && current ? (dayId) => setEditor({ kind: 'generate', dayId }) : undefined}
       onDay={edit ? (id) => { const day = board.sections.find((section) => section.id === id); if (day) setEditor({ kind: 'day', day }); } : undefined}
       onEntry={edit && current?.plan ? (dayId, entry) => { update.reset(); setEditor({ kind: 'entry', dayId, entry }); } : undefined}
-      onItem={(id) => { const item = board.sections.flatMap((section) => section.items).find((candidate) => id === candidate.id); if (item) onItem(item); }} />
+      onItem={(id) => { const item = board.sections.flatMap((section) => section.items).find((candidate) => id === candidate.id); if (item) onItem(item); }}
+      onReorderDays={dayId ? undefined : edit && !current?.plan ? onReorderDays : undefined}
+      onReorderItems={edit && !current?.plan ? onReorderItems : undefined}
+      scrollRef={scrollRef} />
     {editor?.kind === 'generate' && current && <ScheduleSheet document={current} boardId={board.id} dayId={editor.dayId} close={close} saved={saved} />}
     {editor?.kind === 'day' && <DayDetailsSheet board={board} day={editor.day} close={close} saved={refresh} />}
     {editor?.kind === 'entry' && <ActivitySheet key={editor.entry?.id ?? editor.dayId} entry={editor.entry} dayId={editor.dayId} plan={plan}
@@ -321,6 +398,9 @@ export function TravelItinerary({ board, edit, onItem, onLegacy }: {
 
 const styles = StyleSheet.create({
   timelineRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 51, paddingVertical: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
+  timelineItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
+  timelinePress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 51, paddingVertical: Spacing.two },
+  dragHandle: { paddingHorizontal: 5, paddingVertical: 9 },
   time: { minWidth: 42, fontVariant: ['tabular-nums'] },
   thumbnail: { width: 50, height: 45, borderRadius: Radius.md },
   featuredPhoto: { height: 128, borderRadius: Radius.lg },
