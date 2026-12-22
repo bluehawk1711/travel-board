@@ -26,7 +26,9 @@ export const Colors = {
     primaryContainer: '#ECEEF1',
     onPrimary: '#FFFFFF',
     /** Lighter Outscout orange for active selections, confirmations and switches. */
-    accent: '#F07859',
+    accent: '#F58E72',
+    /** Soft orange fill for selected filter chips and cards. */
+    accentSoft: '#FDE3D6',
     tertiary: '#4B5563',
     tertiaryLight: '#F1F2F4',
     success: '#237A4B',
@@ -47,7 +49,7 @@ export const Colors = {
     chatBackground: '#FAFAFA',
     chatSurface: '#FFFFFF',
     chatMuted: '#F1F2F4',
-    chatOutgoing: '#ECEEF1',
+    chatOutgoing: '#E3EEFF',
     chatBorder: '#E3E5E8',
   },
   dark: {
@@ -62,7 +64,9 @@ export const Colors = {
     primaryContainer: '#2B2E34',
     onPrimary: '#121315',
     /** Lighter Outscout orange for active selections, confirmations and switches. */
-    accent: '#F58E72',
+    accent: '#F7A48C',
+    /** Soft orange fill for selected filter chips and cards. */
+    accentSoft: '#3B2A22',
     tertiary: '#C3C7CE',
     tertiaryLight: '#25272C',
     success: '#8BD5AE',
@@ -81,7 +85,7 @@ export const Colors = {
     chatBackground: '#121315',
     chatSurface: '#1B1D21',
     chatMuted: '#24262B',
-    chatOutgoing: '#2B2E34',
+    chatOutgoing: '#1F3554',
     chatBorder: '#393D47',
   },
 } as const;

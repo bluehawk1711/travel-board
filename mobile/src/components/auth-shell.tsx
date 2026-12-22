@@ -37,7 +37,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
       <View style={styles.hero}>
         <Image source={require('@/assets/images/onboarding/discover-coastal.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" />
         <View style={styles.heroShade} />
-        <Image source={require('@/assets/brand/logo-horizontal-white.png')} style={styles.logo} contentFit="contain" accessibilityLabel={APP.name} />
+        <Image source={require('@/assets/brand/outscout-wordmark-white.png')} style={styles.logo} contentFit="contain" accessibilityLabel={APP.name} />
       </View>
       <View style={styles.brand}>
         <ThemedText type="title" style={styles.title} accessibilityRole="header">{title}</ThemedText>
@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
   },
   hero: { minHeight: 142, justifyContent: 'flex-end', borderRadius: Radius.xl, overflow: 'hidden', padding: Spacing.four },
   heroShade: { ...StyleSheet.absoluteFill, backgroundColor: '#11111155' },
-  logo: { width: 138, height: 34 },
+  logo: { width: 124, height: 42 },
   title: { fontSize: 35, lineHeight: 40 },
   card: { gap: Spacing.three },
   footer: {

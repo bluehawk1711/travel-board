@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { DiscoveryBanner } from '@travel-board/shared';
+import { BRAND_COLORS, type DiscoveryBanner } from '@travel-board/shared';
 import type { CatalogPlace } from '@/lib/types';
 
 import { Avatar } from '@/components/avatar';
@@ -15,7 +15,7 @@ import { ScaleCarousel } from '@/shared/components/molecules/scale-carousel';
 import { ThemedText } from '@/components/themed-text';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { PillButton } from '@/components/ui/pill-button';
-import { BottomTabInset, Spacing } from '@/constants/theme';
+import { BottomTabInset, Shadows, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { api, placeCredit } from '@/lib/api';
@@ -31,7 +31,8 @@ export default function SearchScreen() {
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
-  const homeBase = meQuery.data?.user.homeBase?.trim() ?? '';
+  const me = meQuery.data?.user;
+  const homeBase = me?.homeBase?.trim() ?? '';
   useEffect(() => {
     const timer = setTimeout(() => setQuery(input.trim().slice(0, 120)), 280);
     return () => clearTimeout(timer);
@@ -128,6 +129,26 @@ export default function SearchScreen() {
     }] : [];
   }) : [];
   const bannersForDisplay = banners.data?.length ? banners.data : catalogFallback;
+  const interestKeywords: Record<string, string[]> = {
+    CAFE_HIDDEN_GEMS: ['cafe', 'café', 'coffee', 'food', 'restaurant', 'bakery'],
+    OUTDOOR_TRAILS: ['trail', 'trek', 'park', 'nature', 'hike', 'lake'],
+    SCENIC_VIEWPOINTS: ['view', 'point', 'hill', 'sunset', 'lake', 'fort'],
+    ART_DESIGN: ['art', 'museum', 'gallery', 'craft', 'design', 'palace'],
+    ICONIC_LANDMARKS: ['fort', 'palace', 'monument', 'temple', 'landmark', 'tower', 'gate'],
+    LOCAL_STREET_FOOD: ['food', 'market', 'street', 'restaurant', 'cafe', 'snack'],
+  };
+  const interestWords = (me?.onboardingInterests ?? []).flatMap(
+    (interest) => interestKeywords[interest] ?? [],
+  );
+  const recommended = catalog
+    .map((item, index) => {
+      const haystack = `${item.name} ${item.category.name}`.toLowerCase();
+      const score = interestWords.filter((word) => haystack.includes(word)).length;
+      return { item, score, index };
+    })
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .map((entry) => entry.item)
+    .slice(0, 12);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
@@ -161,13 +182,20 @@ export default function SearchScreen() {
                 </ScrollView>
               </View>
             ) : null}
+            {recommended.length > 0 ? (
+              <View style={styles.section}>
+                <ThemedText accessibilityRole="header" type="default" style={styles.heading}>Recommended for you</ThemedText>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
+                  {recommended.map((item) => <PlacePhotoCard key={`recommended-${item.id}`} title={item.name} detail={item.city.name || item.category.name} image={item.primaryImageUrl} credit={placeCredit(item)} heroEntityId={item.providerReference ? undefined : item.id} tall onPress={() => openPlaceDetails(item)} />)}
+                </ScrollView>
+              </View>
+            ) : null}
             <View style={styles.section}>
               <ThemedText accessibilityRole="header" type="default" style={styles.heading}>Attractions</ThemedText>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
                 {catalog.slice(0, 12).map((item) => <PlacePhotoCard key={item.id} title={item.name} image={item.primaryImageUrl} credit={placeCredit(item)} heroEntityId={item.providerReference ? undefined : item.id} tall onPress={() => openPlaceDetails(item)} />)}
               </ScrollView>
             </View>
-            <View style={styles.inset}><PillButton variant="ghost" label="Explore the map" onPress={() => router.push('/(tabs)/explore')} /></View>
           </>
         ) : (
           <View style={styles.results}>
@@ -194,6 +222,14 @@ export default function SearchScreen() {
         {places.isFetchingNextPage ? <View style={styles.inset}><LoadingSection for="places" /></View> : null}
         {places.isFetchNextPageError ? <View style={styles.inset}><PillButton variant="ghost" label="Load more places" onPress={() => void places.fetchNextPage()} /></View> : null}
       </ScrollView>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Explore the map"
+        onPress={() => router.push('/(tabs)/explore')}
+        style={[styles.mapButton, { backgroundColor: theme.accent }, Shadows.fab]}
+      >
+        <Ionicons name="map-outline" size={24} color={BRAND_COLORS.charcoal} />
+      </Pressable>
     </SafeAreaView>
   );
 }
@@ -276,6 +312,16 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   search: { paddingHorizontal: Spacing.three, paddingTop: Spacing.one, paddingBottom: Spacing.two },
   content: { paddingBottom: BottomTabInset + Spacing.four, gap: Spacing.four },
+  mapButton: {
+    position: 'absolute',
+    right: Spacing.four,
+    bottom: BottomTabInset + Spacing.two,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   inset: { paddingHorizontal: 12 },
   section: { gap: Spacing.three },
   heading: { paddingHorizontal: 12, fontWeight: '800', fontSize: 17 },

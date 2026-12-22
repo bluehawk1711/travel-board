@@ -15,6 +15,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 
+import { BRAND_COLORS } from '@travel-board/shared';
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { PlaceReviews, PlaceWeather } from '@/components/catalog/place-planning';
 import { ScreenHeader } from '@/components/premium/screen-header';
@@ -79,19 +80,18 @@ export function PlaceDetailScreen({
   provider?: ProviderPlaceReference & { sessionId: string };
 }) {
   const theme = useTheme();
-  const dark = useResolvedScheme() === 'dark';
   const router = useRouter();
   const queryClient = useQueryClient();
   const { width } = useWindowDimensions();
   const viewerId = useAuthStore((state) => state.user?.id);
   const showToast = useToastStore((state) => state.showToast);
 
-  const brand = dark ? theme.accent : '#F26A1D';
-  const onBrand = dark ? '#141414' : '#FFFFFF';
-  const pageBackground = dark ? theme.background : '#F5F3EF';
-  const sheetColor = dark ? theme.surfaceCard : '#FFFFFF';
-  const chipBackground = dark ? theme.backgroundElement : '#FFF1E8';
-  const chipBorder = dark ? theme.borderSubtle : '#FFE2D1';
+  const brand = theme.accent;
+  const onBrand = BRAND_COLORS.charcoal;
+  const pageBackground = theme.background;
+  const sheetColor = theme.surfaceCard;
+  const chipBackground = theme.backgroundElement;
+  const chipBorder = theme.borderSubtle;
   const heroWidth = Math.min(width, MaxContentWidth);
 
   const validPlaceId = Boolean(provider) || isUuid(id);
@@ -916,8 +916,7 @@ function QuickAction({
   loading?: boolean;
 }) {
   const theme = useTheme();
-  const dark = useResolvedScheme() === 'dark';
-  const brand = dark ? theme.accent : '#F26A1D';
+  const brand = theme.accent;
   return (
     <Pressable
       accessibilityRole="button"
@@ -939,7 +938,7 @@ function QuickAction({
         <Ionicons
           name={icon}
           size={20}
-          color={active ? (dark ? '#141414' : '#FFFFFF') : theme.text}
+          color={active ? BRAND_COLORS.charcoal : theme.text}
         />
       </View>
       <ThemedText
@@ -1089,10 +1088,9 @@ function NearbyChip({
   onPress: () => void;
 }) {
   const theme = useTheme();
-  const dark = useResolvedScheme() === 'dark';
-  const brand = dark ? theme.accent : '#F26A1D';
-  const background = dark ? theme.backgroundElement : '#FFF1E8';
-  const border = dark ? theme.borderSubtle : '#FFE2D1';
+  const brand = theme.accent;
+  const background = theme.backgroundElement;
+  const border = theme.borderSubtle;
   return (
     <Pressable
       accessibilityRole="button"
@@ -1111,11 +1109,11 @@ function NearbyChip({
       <Ionicons
         name="location-sharp"
         size={14}
-        color={selected ? (dark ? '#141414' : '#FFFFFF') : brand}
+        color={selected ? BRAND_COLORS.charcoal : brand}
       />
       <ThemedText
         type="smallBold"
-        style={{ color: selected ? (dark ? '#141414' : '#FFFFFF') : theme.text }}
+        style={{ color: selected ? BRAND_COLORS.charcoal : theme.text }}
       >
         {label}
         {count ? ` · ${count}` : ''}

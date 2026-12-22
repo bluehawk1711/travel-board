@@ -74,7 +74,7 @@ const DESTINATIONS: Destination[] = [
     key: 'boards',
     label: UI_MESSAGES.NAV.BOARDS,
     route: 'boards',
-    icon: { active: 'grid', inactive: 'grid-outline' },
+    icon: { active: 'grid-outline', inactive: 'grid-outline' },
   },
 ];
 
@@ -266,8 +266,8 @@ function MenuRow({
       style={[
         styles.menuRow,
         {
-          backgroundColor: dark ? theme.backgroundElement : '#FFF1E8',
-          borderColor: dark ? theme.borderSubtle : '#FFE2D1',
+          backgroundColor: dark ? theme.backgroundElement : '#F9F9F9',
+          borderColor: dark ? theme.borderSubtle : '#ECECEC',
         },
         style,
       ]}
@@ -411,6 +411,7 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
         pointerEvents={menuOpen ? 'auto' : 'none'}
         style={[styles.backdrop, backdropStyle, { height }]}
       />
+      <View style={[styles.barShadow, Shadows.nav]}>
       <View
         style={[
           styles.bar,
@@ -418,7 +419,6 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
             backgroundColor: theme.background,
             borderColor: theme.borderSubtle,
           },
-          Shadows.nav,
         ]}
       >
         <Animated.View
@@ -435,15 +435,15 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
             }}
           >
             <MenuRow
-              title="Create ScoutBoard"
-              art={require('@/assets/experience/trip.jpg')}
+              title="Create Scoutboard"
+              art={require('@/assets/experience/trip.png')}
               onPress={() => runAction('/board/create')}
               style={rowOneStyle}
               disabled={!menuOpen}
             />
             <MenuRow
               title="Share your experience"
-              art={require('@/assets/experience/hangout.jpg')}
+              art={require('@/assets/experience/hangout.png')}
               onPress={() => runAction('/experience/new')}
               style={rowTwoStyle}
               disabled={!menuOpen}
@@ -474,6 +474,7 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
           ))}
         </View>
       </View>
+      </View>
     </View>
   );
 }
@@ -495,9 +496,17 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
   },
-  bar: {
+  barShadow: {
     width: '100%',
     maxWidth: 560,
+    borderRadius: 34,
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 14,
+  },
+  bar: {
+    width: '100%',
     borderRadius: 34,
     borderWidth: 1,
     overflow: 'hidden',
@@ -520,13 +529,13 @@ const styles = StyleSheet.create({
   },
   menuRow: {
     borderRadius: 28,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     minHeight: 58,
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 14,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    elevation: 7,
   },
   menuRowPress: {
     flexDirection: 'row',

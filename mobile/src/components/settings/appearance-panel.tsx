@@ -2,7 +2,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { ToggleRow } from '@/components/ui/toggle-row';
 import { Radius, Spacing } from '@/constants/theme';
-import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
+import { useTheme } from '@/hooks/use-theme';
 import { hapticFeedback } from '@/lib/haptics';
 import type { ThemeMode } from '@/lib/theme-store';
 import { BRAND_COLORS, UI_MESSAGES } from '@travel-board/shared';
@@ -60,13 +60,13 @@ function ThemePreview({ mode, accent, border }: { mode: ThemeMode; accent: strin
   if (mode === 'SYSTEM') {
     return (
       <View style={[styles.preview, styles.systemPreview, { borderColor: border }]}>
-        <View style={[styles.systemHalf, { backgroundColor: '#F4F0E9' }]}>
+        <View style={[styles.systemHalf, { backgroundColor: '#F3F4F5' }]}>
           <View style={[styles.previewPill, { backgroundColor: '#1D1C1A', width: 18 }]} />
-          <View style={[styles.previewLine, { backgroundColor: '#D7D1C6', width: '72%' }]} />
+          <View style={[styles.previewLine, { backgroundColor: '#CBD0D6', width: '72%' }]} />
         </View>
         <View style={[styles.systemHalf, styles.systemHalfRight, { backgroundColor: '#1D1C1A' }]}>
-          <View style={[styles.previewPill, { backgroundColor: '#F4F0E9', width: 18 }]} />
-          <View style={[styles.previewLine, { backgroundColor: '#3D3A36', width: '72%' }]} />
+          <View style={[styles.previewPill, { backgroundColor: '#F3F4F5', width: 18 }]} />
+          <View style={[styles.previewLine, { backgroundColor: '#3D3D40', width: '72%' }]} />
         </View>
       </View>
     );
@@ -77,7 +77,7 @@ function ThemePreview({ mode, accent, border }: { mode: ThemeMode; accent: strin
       style={[
         styles.preview,
         {
-          backgroundColor: dark ? '#1D1C1A' : '#F5F1EA',
+          backgroundColor: dark ? '#1D1C1A' : '#FFFFFF',
           borderColor: border,
         },
       ]}
@@ -87,16 +87,16 @@ function ThemePreview({ mode, accent, border }: { mode: ThemeMode; accent: strin
           style={[
             styles.previewPill,
             {
-              backgroundColor: dark ? '#F4F0E9' : '#FFFFFF',
-              borderColor: dark ? 'transparent' : '#E7E1D7',
+              backgroundColor: dark ? '#F3F4F5' : '#FFFFFF',
+              borderColor: dark ? 'transparent' : '#DCE0E5',
               borderWidth: dark ? 0 : 1,
             },
           ]}
         />
         <View style={[styles.previewDot, { backgroundColor: accent }]} />
       </View>
-      <View style={[styles.previewLine, { backgroundColor: dark ? '#3D3A36' : '#DAD4C9', width: '46%' }]} />
-      <View style={[styles.previewLine, { backgroundColor: dark ? '#3D3A36' : '#DAD4C9', width: '70%' }]} />
+      <View style={[styles.previewLine, { backgroundColor: dark ? '#3D3D40' : '#DCE0E5', width: '46%' }]} />
+      <View style={[styles.previewLine, { backgroundColor: dark ? '#3D3D40' : '#DCE0E5', width: '70%' }]} />
     </View>
   );
 }
@@ -150,15 +150,14 @@ export function AppearancePanel({
   onReduceMotionChange,
 }: AppearancePanelProps) {
   const theme = useTheme();
-  const dark = useResolvedScheme() === 'dark';
   const palette: Palette = {
     card: theme.surfaceCard,
-    border: dark ? theme.borderSubtle : '#E8E2D8',
-    divider: dark ? theme.borderSubtle : '#EFEAE1',
-    tile: dark ? theme.backgroundElement : '#F1EFEA',
-    selectedRow: dark ? theme.backgroundSelected : '#F5F1EA',
-    radioBorder: dark ? '#4A4E57' : '#DCD5CA',
-    track: dark ? theme.backgroundElement : '#E5E1DA',
+    border: theme.borderSubtle,
+    divider: theme.borderSubtle,
+    tile: theme.backgroundElement,
+    selectedRow: theme.backgroundElement,
+    radioBorder: theme.borderSubtle,
+    track: theme.borderSubtle,
     accent: theme.accent,
   };
   const selectedCurrency = currency || 'USD';

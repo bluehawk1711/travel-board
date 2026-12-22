@@ -253,7 +253,7 @@ export default function ExploreScreen() {
       >
         <View style={styles.searchRow}>
           <View style={styles.searchField}>
-            <DiscoverySearchField value={input} onChangeText={(value) => value ? setInput(value) : clearSearch()} onSubmitEditing={submitSearch} placeholder="Search nearby places" />
+            <DiscoverySearchField value={input} onChangeText={(value) => value ? setInput(value) : clearSearch()} onSubmitEditing={submitSearch} placeholder="Search nearby places" surfaceColor={theme.surfaceCard} />
           </View>
           <Pressable
             onPress={handleLocate}

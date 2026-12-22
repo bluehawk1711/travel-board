@@ -292,8 +292,8 @@ export default function SettingsScreen() {
   const appearance = panel === 'appearance';
   const isProfile = panel === 'profile';
   const isSecurity = panel === 'security';
-  const warmSurface = appearance || isProfile || isSecurity;
-  const screenBackground = warmSurface
+  const warmSurface = isProfile || isSecurity;
+  const screenBackground = warmSurface && !appearance
     ? darkScheme
       ? theme.background
       : BRAND_COLORS.background

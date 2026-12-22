@@ -57,7 +57,7 @@ export default function BoardsScreen() {
       style={[styles.safe, { backgroundColor: theme.background }]}
       edges={['top', 'left', 'right']}
     >
-      <ScreenHeader variant="large" title={UI_MESSAGES.BOARDS.ALL_TITLE} />
+      <ScreenHeader variant="large" title={UI_MESSAGES.BOARDS.ALL_TITLE} titleSize={24} />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -79,7 +79,11 @@ export default function BoardsScreen() {
         ) : (
           <BoardMasonry
             cards={cards}
-            onPress={(id) => router.push(`/board/${id}`)}
+            onPress={(id) => router.push(
+              scope === 'mine'
+                ? { pathname: '/board/[id]', params: { id, entry: 'editor' } }
+                : `/board/${id}`,
+            )}
           />
         )}
 

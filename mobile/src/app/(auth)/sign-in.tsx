@@ -29,7 +29,7 @@ import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
 import { useOnboardingStore } from '@/lib/onboarding-store';
 import { queryClient } from '@/lib/query-client';
-import { APP, UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
+import { APP, BRAND_COLORS, UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
 
 type AuthMode = 'sign-in' | 'register';
 
@@ -206,7 +206,7 @@ export default function AuthScreen() {
                 >
                   <ThemedText
                     type="smallBold"
-                    style={[styles.footerLink, { color: theme.primary }]}
+                    style={[styles.footerLink, { color: theme.accent }]}
                   >
                     {mode === 'sign-in'
                       ? UI_MESSAGES.AUTH.CREATE_ACCOUNT
@@ -241,21 +241,19 @@ export default function AuthScreen() {
                 textContentType={mode === 'register' ? 'newPassword' : 'password'}
                 returnKeyType="go"
                 onSubmitEditing={() => void submit()}
-                rightSlot={
-                  mode === 'sign-in' ? (
-                    <Pressable
-                      onPress={() => router.push('/(auth)/forgot-password')}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel={UI_MESSAGES.AUTH.FORGOT_PASSWORD}
-                    >
-                      <ThemedText type="small" style={[styles.link, { color: theme.primary }]}>
-                        {UI_MESSAGES.AUTH.FORGOT_PASSWORD}
-                      </ThemedText>
-                    </Pressable>
-                  ) : undefined
-                }
               />
+              <View style={styles.forgotRow}>
+                <Pressable
+                  onPress={() => router.push('/(auth)/forgot-password')}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={UI_MESSAGES.AUTH.FORGOT_PASSWORD}
+                >
+                  <ThemedText type="small" style={[styles.link, { color: theme.accent }]}>
+                    {UI_MESSAGES.AUTH.FORGOT_PASSWORD}
+                  </ThemedText>
+                </Pressable>
+              </View>
 
               {error ? <AuthError message={error} /> : null}
 
@@ -268,6 +266,8 @@ export default function AuthScreen() {
                 onPress={() => void submit()}
                 loading={submitting}
                 disabled={submitting}
+                backgroundColor={theme.accent}
+                textColor={BRAND_COLORS.charcoal}
                 style={styles.submitButton}
               />
 
@@ -313,6 +313,10 @@ const styles = StyleSheet.create({
   },
   link: {
     textDecorationLine: 'underline',
+  },
+  forgotRow: {
+    alignItems: 'flex-end',
+    marginTop: -Spacing.one,
   },
   footerRow: {
     flexDirection: 'row',

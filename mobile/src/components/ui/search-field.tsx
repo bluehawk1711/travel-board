@@ -14,6 +14,7 @@ export function SearchField({
   onFocus,
   onBlur,
   onSubmitEditing,
+  surfaceColor,
 }: {
   value: string;
   onChangeText: (value: string) => void;
@@ -22,10 +23,11 @@ export function SearchField({
   onFocus?: TextInputProps['onFocus'];
   onBlur?: TextInputProps['onBlur'];
   onSubmitEditing?: TextInputProps['onSubmitEditing'];
+  surfaceColor?: string;
 }) {
   const theme = useTheme();
   return (
-    <View style={[styles.field, { backgroundColor: theme.backgroundElement, borderColor: theme.borderSubtle }]}>
+    <View style={[styles.field, { backgroundColor: surfaceColor ?? theme.backgroundElement, borderColor: theme.borderSubtle }]}>
       <Ionicons name="search-outline" size={20} color={theme.textSecondary} />
       <ThemedInput
         accessibilityLabel={placeholder}

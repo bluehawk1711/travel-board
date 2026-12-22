@@ -45,7 +45,7 @@ export function MessageBubble({
     <View
       style={[
         styles.row,
-        { marginTop: grouped ? 4 : 12 },
+        { marginTop: grouped ? 2 : 8 },
         mine ? styles.mine : styles.theirs,
       ]}
     >
@@ -160,9 +160,9 @@ const styles = StyleSheet.create({
   theirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   bubble: {
     minWidth: 76,
-    paddingHorizontal: 12,
-    paddingTop: 9,
-    paddingBottom: 6,
+    paddingHorizontal: 11,
+    paddingTop: 7,
+    paddingBottom: 5,
     borderRadius: 18,
   },
   sent: { borderTopRightRadius: 5 },
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     alignItems: 'center',
     gap: 4,
-    marginTop: 3,
+    marginTop: 2,
   },
   time: { fontSize: 10, lineHeight: 14, fontWeight: '400' },
   mention: {

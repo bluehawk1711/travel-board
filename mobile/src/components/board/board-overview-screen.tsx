@@ -13,7 +13,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { isDestination, UI_MESSAGES, type TripCoverCredit } from '@travel-board/shared';
+import { BRAND_COLORS, isDestination, UI_MESSAGES, type TripCoverCredit } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
 import { BoardComments } from '@/components/board-comments';
@@ -21,8 +21,10 @@ import { BoardReportSheet } from '@/components/board/board-report-sheet';
 import { BoardShareSheet } from '@/components/board/board-share-sheet';
 import { TravelPhotoCredit } from '@/components/board/workspace-controls';
 import { boardCoverPlaceholder } from '@/constants/board-cover';
+import { EXPERIENCE_IMAGES } from '@/constants/experience-images';
 import { ThemedText } from '@/components/themed-text';
 import { Ionicons } from '@/components/ui/brand-icons';
+import { ActionRow } from '@/components/ui/action-row';
 import { AppSheet } from '@/components/ui/app-sheet';
 import { EmptySection } from '@/components/ui/empty-section';
 import { IconButton } from '@/components/ui/icon-button';
@@ -30,7 +32,7 @@ import { Chip, PillButton } from '@/components/ui/pill-button';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import { useReactionsMap, useToggleReaction } from '@/hooks/use-reactions';
-import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
+import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import type { BoardItem } from '@/lib/board-types';
@@ -46,7 +48,6 @@ function placeCategory(place: BoardItem): string {
 
 export function BoardOverviewScreen({ id }: { id: string }) {
   const theme = useTheme();
-  const dark = useResolvedScheme() === 'dark';
   const router = useRouter();
   const queryClient = useQueryClient();
   const focused = useIsFocused();
@@ -55,9 +56,9 @@ export function BoardOverviewScreen({ id }: { id: string }) {
   const viewerId = viewer?.id;
   const showToast = useToastStore((state) => state.showToast);
 
-  const brand = dark ? theme.accent : '#F26A1D';
-  const onBrand = dark ? '#141414' : '#FFFFFF';
-  const pageBackground = dark ? theme.background : '#FAF7F2';
+  const brand = theme.accent;
+  const onBrand = BRAND_COLORS.charcoal;
+  const pageBackground = theme.background;
 
   const [credit, setCredit] = useState<TripCoverCredit | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -86,16 +87,6 @@ export function BoardOverviewScreen({ id }: { id: string }) {
     staleTime: 30_000,
   });
   const commentTotal = commentsQuery.data?.total ?? 0;
-
-  const savedIdsQuery = useQuery({
-    queryKey: queryKeys.savedPlaceIds(),
-    queryFn: ({ signal }) => api.getSavedPlaceIds(signal),
-    enabled: Boolean(viewerId) && Boolean(board),
-  });
-  const savedPlaceIds = useMemo(
-    () => new Set(savedIdsQuery.data?.placeIds ?? []),
-    [savedIdsQuery.data],
-  );
 
   const places = useMemo(() => {
     if (!board) return [];
@@ -220,30 +211,6 @@ export function BoardOverviewScreen({ id }: { id: string }) {
     },
   });
 
-  const savedPlaceMutation = useMutation({
-    mutationFn: ({
-      placeId,
-      currentlySaved,
-    }: {
-      placeId: string;
-      currentlySaved: boolean;
-    }) =>
-      currentlySaved ? api.removeSavedPlace(placeId) : api.savePlace(placeId),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.savedPlaceIds() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.savedPlaces() }),
-      ]);
-    },
-    onError: (error) => {
-      if (error instanceof ApiError && error.status === 401) return redirectToSignIn();
-      showToast(
-        error instanceof ApiError ? error.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
-        'error',
-      );
-    },
-  });
-
   const goBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)');
@@ -288,15 +255,6 @@ export function BoardOverviewScreen({ id }: { id: string }) {
     );
   };
 
-  const handleSavePlace = (place: BoardItem) => {
-    if (!place.placeId || savedPlaceMutation.isPending) return;
-    if (!requireAuth()) return;
-    savedPlaceMutation.mutate({
-      placeId: place.placeId,
-      currentlySaved: savedPlaceIds.has(place.placeId),
-    });
-  };
-
   const reactionCount = (placeId: string) =>
     (reactions[placeId]?.counts ?? []).reduce((sum, item) => sum + item.count, 0);
 
@@ -314,7 +272,7 @@ export function BoardOverviewScreen({ id }: { id: string }) {
   const canOpen = Boolean(board?.role);
   const primaryLabel = board
     ? canOpen && !board.completedAt
-      ? 'Open board'
+      ? 'Open editor'
       : 'Add to my boards'
     : '';
 
@@ -331,13 +289,13 @@ export function BoardOverviewScreen({ id }: { id: string }) {
       <View style={styles.topBarSpacer} />
       {board ? (
         <>
-          <IconButton
-            icon="share-outline"
-            label="Share scoutboard"
+          <PillButton
+            compact
+            variant="secondary"
+            label="Share"
+            leadingIcon={<Ionicons name="share-outline" size={17} color={theme.text} />}
             onPress={() => setSharing(true)}
-            size={42}
-            backgroundColor={theme.surfaceCard}
-            style={[styles.topButton, { borderColor: theme.borderSubtle }]}
+            style={{ borderWidth: 1, borderColor: theme.borderSubtle }}
           />
           <IconButton
             icon="ellipsis-horizontal"
@@ -415,7 +373,7 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                 </ScrollView>
               ) : (
                 <Image
-                  source={boardCoverPlaceholder}
+                  source={board.experienceType ? EXPERIENCE_IMAGES[board.experienceType] : boardCoverPlaceholder}
                   style={[styles.slideImage, { width: slideWidth }]}
                   contentFit="cover"
                 />
@@ -494,7 +452,7 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                 textColor={onBrand}
                 leadingIcon={
                   <Ionicons
-                    name={canOpen && !board.completedAt ? 'map-outline' : 'add-circle-outline'}
+                    name={canOpen && !board.completedAt ? 'create-outline' : 'add-circle-outline'}
                     size={19}
                     color={onBrand}
                   />
@@ -529,12 +487,27 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                 icon="people-outline"
                 label={`${board.memberCount} ${board.memberCount === 1 ? 'traveler' : 'collaborators'}`}
               />
-              <FactPill
-                icon="map-outline"
-                label="Map"
+            </View>
+
+            {/* Clear secondary actions */}
+            <View style={styles.utilityRow}>
+              <PillButton
+                compact
+                variant="secondary"
+                label="Open map"
+                leadingIcon={<Ionicons name="map-outline" size={16} color={theme.text} />}
                 onPress={() =>
                   router.push({ pathname: '/board/[id]/map', params: { id: board.id } })
                 }
+                style={styles.utilityButton}
+              />
+              <PillButton
+                compact
+                variant="secondary"
+                label={commentTotal > 0 ? `Comments (${commentTotal})` : 'Comments'}
+                leadingIcon={<Ionicons name="chatbubble-outline" size={16} color={theme.text} />}
+                onPress={() => setCommentsOpen(true)}
+                style={styles.utilityButton}
               />
             </View>
 
@@ -562,7 +535,7 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                 />
               ))}
               <Chip
-                label="More"
+                label="All categories"
                 active={false}
                 onPress={() => setCategoriesOpen(true)}
               />
@@ -577,7 +550,6 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                   const description =
                     place.description?.trim() ||
                     [place.visit?.city, place.visit?.country].filter(Boolean).join(', ');
-                  const placeSaved = Boolean(place.placeId && savedPlaceIds.has(place.placeId));
                   const legLabel = formatStraightLineDistance(
                     orderedLegDistances.get(place.id),
                   );
@@ -590,7 +562,7 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                       style={({ pressed }) => [
                         styles.placeCard,
                         { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
-                        Shadows.card,
+                        styles.placeShadow,
                         pressed && styles.pressed,
                       ]}
                     >
@@ -655,8 +627,9 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={
-                              liked ? 'Remove heart reaction' : 'Add heart reaction'
+                              liked ? 'Remove like' : 'Like this place'
                             }
+                            accessibilityState={{ selected: liked }}
                             hitSlop={8}
                             onPress={(event) => {
                               event.stopPropagation();
@@ -673,51 +646,12 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                               type="smallBold"
                               style={{ color: liked ? brand : theme.textSecondary }}
                             >
-                              {count}
+                              {liked ? 'Liked' : 'Like'} · {count}
                             </ThemedText>
                           </Pressable>
-
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Open comments (${commentTotal} on this scoutboard)`}
-                            hitSlop={8}
-                            onPress={(event) => {
-                              event.stopPropagation();
-                              setCommentsOpen(true);
-                            }}
-                            style={({ pressed }) => [styles.placeAction, pressed && styles.pressed]}
-                          >
-                            <Ionicons
-                              name="chatbubble-outline"
-                              size={17}
-                              color={theme.textSecondary}
-                            />
-                            <ThemedText type="smallBold" themeColor="textSecondary">
-                              {commentTotal}
-                            </ThemedText>
-                          </Pressable>
-
                           <View style={styles.placeActionSpacer} />
-
-                          {place.placeId ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel={placeSaved ? 'Remove saved place' : 'Save place'}
-                              hitSlop={8}
-                              disabled={savedPlaceMutation.isPending}
-                              onPress={(event) => {
-                                event.stopPropagation();
-                                handleSavePlace(place);
-                              }}
-                              style={({ pressed }) => [styles.placeAction, pressed && styles.pressed]}
-                            >
-                              <Ionicons
-                                name={placeSaved ? 'bookmark' : 'bookmark-outline'}
-                                size={19}
-                                color={placeSaved ? brand : theme.textSecondary}
-                              />
-                            </Pressable>
-                          ) : null}
+                          <ThemedText type="smallBold" themeColor="textSecondary">View place</ThemedText>
+                          <Ionicons name="chevron-forward" size={17} color={theme.textSecondary} />
                         </View>
                       </View>
                     </Pressable>
@@ -777,12 +711,13 @@ export function BoardOverviewScreen({ id }: { id: string }) {
       ) : null}
 
       {moreOpen && board ? (
-        <AppSheet title="Scoutboard options" onClose={() => setMoreOpen(false)}>
+        <AppSheet title="Board options" onClose={() => setMoreOpen(false)}>
           <View style={styles.sheetActions}>
             {canOpen && !board.completedAt ? (
-              <PillButton
-                label="Open board"
-                leadingIcon={<Ionicons name="map-outline" size={18} color={theme.onPrimary} />}
+              <ActionRow
+                icon="create-outline"
+                label="Open editor"
+                description="Add days, places and notes"
                 onPress={() => {
                   setMoreOpen(false);
                   open('board');
@@ -790,36 +725,32 @@ export function BoardOverviewScreen({ id }: { id: string }) {
               />
             ) : null}
             {canOpen ? (
-              <PillButton
-                variant="secondary"
-                label="Edit details"
+              <ActionRow
+                icon="settings-outline"
+                label="Edit board details"
+                description="Change title, cover, destination and dates"
                 onPress={() => {
                   setMoreOpen(false);
                   router.push({ pathname: '/board/edit', params: { id: board.id } });
                 }}
               />
             ) : (
-              <PillButton
-                label="Add to my boards"
-                loading={copy.isPending}
+              <ActionRow
+                icon="add-circle-outline"
+                label={copy.isPending ? 'Copying board…' : 'Add to my boards'}
+                description="Save an editable copy of this scoutboard"
+                disabled={copy.isPending}
                 onPress={() => {
                   setMoreOpen(false);
                   handlePrimary();
                 }}
               />
             )}
-            <PillButton
-              variant="secondary"
-              label="Share scoutboard"
-              onPress={() => {
-                setMoreOpen(false);
-                setSharing(true);
-              }}
-            />
             {board.coverCredit ? (
-              <PillButton
-                variant="ghost"
+              <ActionRow
+                icon="information-circle-outline"
                 label="Cover photo credit"
+                description="See where the cover photo comes from"
                 onPress={() => {
                   setMoreOpen(false);
                   setCredit(board.coverCredit ?? null);
@@ -827,9 +758,11 @@ export function BoardOverviewScreen({ id }: { id: string }) {
               />
             ) : null}
             {viewerId && viewerId !== board.ownerId ? (
-              <PillButton
-                variant="ghost"
+              <ActionRow
+                icon="flag-outline"
                 label="Report scoutboard"
+                description="Tell us if this board breaks the rules"
+                danger
                 onPress={() => {
                   setMoreOpen(false);
                   setReportOpen(true);
@@ -1043,6 +976,17 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
+  utilityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    flexWrap: 'wrap',
+  },
+  utilityButton: {
+    flex: 1,
+    minWidth: 130,
+    borderWidth: 1,
+  },
   factPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1050,7 +994,14 @@ const styles = StyleSheet.create({
     minHeight: 36,
     paddingHorizontal: Spacing.three,
     borderRadius: Radius.full,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
+  },
+  placeShadow: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.09,
+    shadowRadius: 10,
+    elevation: 2,
   },
   filterRow: {
     gap: Spacing.two,
@@ -1063,7 +1014,7 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     padding: 10,
     borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1.2,
   },
   placeImageWrap: {
     width: 132,
