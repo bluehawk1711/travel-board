@@ -21,6 +21,7 @@ import { EmptySection } from '@/components/ui/empty-section';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { api, asPlaceResult, placeCredit } from '@/lib/api';
+import { useDeviceLocationStore } from '@/lib/device-location';
 import { queryKeys } from '@/lib/query-keys';
 import { hapticFeedback } from '@/lib/haptics';
 import {
@@ -85,10 +86,31 @@ export default function HomeScreen() {
   const dark = useResolvedScheme() === 'dark';
   const router = useRouter();
   const showToast = useToastStore((state) => state.showToast);
+  const storedLocation = useDeviceLocationStore((state) => state.location);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<ExploreFilters>(DEFAULT_EXPLORE_FILTERS);
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [nearbyCity, setNearbyCity] = useState<string | null>(null);
+  const [whereTouched, setWhereTouched] = useState(false);
+  const [pickedCoords, setPickedCoords] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [pickedCity, setPickedCity] = useState<string | null>(null);
+  const coords = useMemo(
+    () =>
+      pickedCoords ??
+      (storedLocation
+        ? { latitude: storedLocation.latitude, longitude: storedLocation.longitude }
+        : null),
+    [pickedCoords, storedLocation],
+  );
+  const nearbyCity = pickedCity ?? storedLocation?.city ?? null;
+  const activeFilters = useMemo<ExploreFilters>(
+    () =>
+      !whereTouched && filters.where === 'anywhere' && storedLocation
+        ? { ...filters, where: 'nearby' }
+        : filters,
+    [filters, storedLocation, whereTouched],
+  );
   const [grid, setGrid] = useState(false);
   const [saving, setSaving] = useState<CatalogPlace | null>(null);
   const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
@@ -109,12 +131,12 @@ export default function HomeScreen() {
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
       };
-      setCoords(next);
+      setPickedCoords(next);
       try {
         const places = await Location.reverseGeocodeAsync(next);
         const place = places[0];
         const city = place?.city ?? place?.subregion ?? place?.region ?? null;
-        if (city) setNearbyCity(city);
+        if (city) setPickedCity(city);
       } catch {
         // Reverse geocoding is optional — coordinates still drive nearby places.
       }
@@ -129,21 +151,22 @@ export default function HomeScreen() {
       const fix = await resolveNearby();
       if (!fix) showToast(UI_MESSAGES.BOARDS.LOCATION_PERMISSION_NEEDED, 'error');
     }
+    setWhereTouched(true);
     setFilters(next);
     setFiltersOpen(false);
   };
 
-  const vibe = vibeById(filters.vibe);
-  const nearbyActive = filters.where === 'nearby' && coords != null;
+  const vibe = vibeById(activeFilters.vibe);
+  const nearbyActive = activeFilters.where === 'nearby' && coords != null;
   const homeCity = cityFromHomeBase(homeBase);
-  const localCity = filters.where === 'my-city' ? homeCity : filters.where === 'nearby' ? nearbyCity ?? '' : '';
+  const localCity = activeFilters.where === 'my-city' ? homeCity : activeFilters.where === 'nearby' ? nearbyCity ?? '' : '';
 
   const placeQueryText = useMemo(() => {
     const base = vibe ? vibe.query : 'popular attractions';
-    if (filters.where === 'my-city' && homeBase) return `${base} in ${homeBase}`;
+    if (activeFilters.where === 'my-city' && homeBase) return `${base} in ${homeBase}`;
     if (nearbyActive) return `${base} near me`;
     return `${base} in India`;
-  }, [filters.where, homeBase, nearbyActive, vibe]);
+  }, [activeFilters.where, homeBase, nearbyActive, vibe]);
 
   const places = useInfiniteQuery({
     queryKey: [
@@ -153,7 +176,7 @@ export default function HomeScreen() {
       nearbyActive ? coords?.latitude : null,
       nearbyActive ? coords?.longitude : null,
     ],
-    enabled: (meQuery.isSuccess || meQuery.isError) && filters.showMe === 'all',
+    enabled: (meQuery.isSuccess || meQuery.isError) && activeFilters.showMe === 'all',
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => {
       const page = await api.discoverCatalogPlaces(
@@ -178,7 +201,7 @@ export default function HomeScreen() {
     gcTime: 0,
   });
 
-  const experiencesEnabled = filters.showMe !== 'scoutboards';
+  const experiencesEnabled = activeFilters.showMe !== 'scoutboards';
   const experiences = useInfiniteQuery({
     queryKey: ['catalog', 'inspiration-experiences'],
     enabled: experiencesEnabled,
@@ -189,8 +212,8 @@ export default function HomeScreen() {
     staleTime: 30_000,
   });
 
-  const boardsEnabled = filters.showMe !== 'experiences';
-  const boardSort = filters.sort === 'trending' ? 'trending' : 'newest';
+  const boardsEnabled = activeFilters.showMe !== 'experiences';
+  const boardSort = activeFilters.sort === 'trending' ? 'trending' : 'newest';
   const boards = useInfiniteQuery({
     queryKey: ['catalog', 'inspiration-boards', boardSort],
     enabled: boardsEnabled,
@@ -216,54 +239,54 @@ export default function HomeScreen() {
   );
 
   const visiblePlaces = useMemo(() => {
-    if (filters.showMe !== 'all') return [];
+    if (activeFilters.showMe !== 'all') return [];
     let list = allPlaces;
     if (vibe) {
       const matched = list.filter((place) => placeMatchesVibe(place, vibe));
       if (matched.length > 0) list = matched;
     }
-    if (filters.sort === 'for-you') {
+    if (activeFilters.sort === 'for-you') {
       return byScoreThenIndex(list, (place) => interestScore(placeText(place), interests));
     }
-    if (filters.sort === 'trending') {
+    if (activeFilters.sort === 'trending') {
       return byScoreThenIndex(
         list,
         (place) => (place.rating ?? 0) * Math.log10((place.userRatingCount ?? 0) + 10),
       );
     }
     return list;
-  }, [allPlaces, filters.showMe, filters.sort, interests, vibe]);
+  }, [activeFilters.showMe, activeFilters.sort, allPlaces, interests, vibe]);
 
   const visibleExperiences = useMemo(() => {
     if (!experiencesEnabled) return [];
     let list = allExperiences;
     if (vibe) list = list.filter((post) => experienceMatchesVibe(post, vibe));
     if (localCity) list = list.filter((post) => matchesCity(experienceText(post), localCity));
-    if (filters.sort === 'for-you') {
+    if (activeFilters.sort === 'for-you') {
       return byScoreThenIndex(list, (post) => interestScore(experienceText(post), interests));
     }
-    if (filters.sort === 'trending') {
+    if (activeFilters.sort === 'trending') {
       return byScoreThenIndex(
         list,
         (post) => post.media.length * 2 + (post.highlights?.length ?? 0),
       );
     }
     return byScoreThenIndex(list, (post) => new Date(post.createdAt).getTime());
-  }, [allExperiences, experiencesEnabled, filters.sort, interests, localCity, vibe]);
+  }, [activeFilters.sort, allExperiences, experiencesEnabled, interests, localCity, vibe]);
 
   const visibleBoards = useMemo(() => {
     if (!boardsEnabled) return [];
     let list = allBoards;
     if (vibe) list = list.filter((board) => boardMatchesVibe(board, vibe));
     if (localCity) list = list.filter((board) => matchesCity(boardText(board), localCity));
-    if (filters.sort === 'for-you') {
+    if (activeFilters.sort === 'for-you') {
       return byScoreThenIndex(list, (board) => interestScore(boardText(board), interests));
     }
-    if (filters.sort === 'latest') {
+    if (activeFilters.sort === 'latest') {
       return byScoreThenIndex(list, (board) => new Date(board.createdAt).getTime());
     }
     return list;
-  }, [allBoards, boardsEnabled, filters.sort, interests, localCity, vibe]);
+  }, [activeFilters.sort, allBoards, boardsEnabled, interests, localCity, vibe]);
 
   const entries = useMemo<FeedEntry[]>(() => {
     const placeEntries: FeedEntry[] = visiblePlaces.map((place) => ({
@@ -281,13 +304,13 @@ export default function HomeScreen() {
       key: `board-${board.id}`,
       board,
     }));
-    if (filters.showMe === 'scoutboards') return boardEntries;
-    if (filters.showMe === 'experiences') return experienceEntries;
+    if (activeFilters.showMe === 'scoutboards') return boardEntries;
+    if (activeFilters.showMe === 'experiences') return experienceEntries;
     return interleave([experienceEntries, boardEntries, placeEntries]);
-  }, [filters.showMe, visibleBoards, visibleExperiences, visiblePlaces]);
+  }, [activeFilters.showMe, visibleBoards, visibleExperiences, visiblePlaces]);
 
   const activeQueries = [
-    ...(filters.showMe === 'all' ? [places] : []),
+    ...(activeFilters.showMe === 'all' ? [places] : []),
     ...(experiencesEnabled ? [experiences] : []),
     ...(boardsEnabled ? [boards] : []),
   ];
@@ -297,7 +320,7 @@ export default function HomeScreen() {
   const refreshing = activeQueries.some((query) => query.isRefetching);
 
   const loadMore = () => {
-    if (filters.showMe === 'all' && places.hasNextPage && !places.isFetchingNextPage) {
+    if (activeFilters.showMe === 'all' && places.hasNextPage && !places.isFetchingNextPage) {
       void places.fetchNextPage();
     }
     if (experiencesEnabled && experiences.hasNextPage && !experiences.isFetchingNextPage) {
@@ -309,13 +332,13 @@ export default function HomeScreen() {
   };
 
   const refresh = () => {
-    if (filters.showMe === 'all') void places.refetch();
+    if (activeFilters.showMe === 'all') void places.refetch();
     if (experiencesEnabled) void experiences.refetch();
     if (boardsEnabled) void boards.refetch();
   };
 
   const retry = () => {
-    if (filters.showMe === 'all' && places.isError) void places.refetch();
+    if (activeFilters.showMe === 'all' && places.isError) void places.refetch();
     if (experiencesEnabled && experiences.isError) void experiences.refetch();
     if (boardsEnabled && boards.isError) void boards.refetch();
   };
@@ -338,7 +361,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
       <FlatList
-        key={`${grid ? 'grid' : 'single'}-${filters.showMe}`}
+        key={`${grid ? 'grid' : 'single'}-${activeFilters.showMe}`}
         numColumns={grid ? 2 : 1}
         columnWrapperStyle={grid ? styles.columns : undefined}
         data={entries}
@@ -410,7 +433,10 @@ export default function HomeScreen() {
                 title="No matches yet"
                 description="Try another filter combination."
                 action="Reset filters"
-                onAction={() => setFilters({ ...DEFAULT_EXPLORE_FILTERS })}
+                onAction={() => {
+                  setWhereTouched(false);
+                  setFilters({ ...DEFAULT_EXPLORE_FILTERS });
+                }}
               />
             )}
         ListFooterComponent={fetchingMore
@@ -420,7 +446,7 @@ export default function HomeScreen() {
       <ExploreFilterSheet
         key={filtersOpen ? 'open' : 'closed'}
         visible={filtersOpen}
-        filters={filters}
+        filters={activeFilters}
         homeBase={homeBase}
         onApply={(next) => void handleApplyFilters(next)}
         onClose={() => setFiltersOpen(false)}

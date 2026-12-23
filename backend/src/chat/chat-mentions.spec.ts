@@ -3,6 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   canonicalizeUserMentions,
   chatMessagePreview,
+  formatPlaceToken,
   formatUserMentionToken,
   getMentionQuery,
   insertUserMentionToken,
@@ -78,6 +79,26 @@ describe('chat user mentions', () => {
       { kind: 'text', text: ' ' },
       { kind: 'board', boardId: OTHER_USER_ID, title: 'Kyoto' },
     ]);
+  });
+
+  it('round-trips shared place cards with title, subtitle and image', () => {
+    const token = formatPlaceToken({
+      placeId: OTHER_USER_ID,
+      title: 'Tera zikr',
+      subtitle: 'Mumbai · Live music',
+      imageUrl: 'https://example.com/cover.jpg',
+    });
+    expect(splitChatMessageMentions(`Listen ${token}`)).toEqual([
+      { kind: 'text', text: 'Listen ' },
+      {
+        kind: 'place',
+        placeId: OTHER_USER_ID,
+        title: 'Tera zikr',
+        subtitle: 'Mumbai · Live music',
+        imageUrl: 'https://example.com/cover.jpg',
+      },
+    ]);
+    expect(chatMessagePreview(token)).toBe('Tera zikr');
   });
 
   it('replaces supplied display names with verified member names', () => {

@@ -389,6 +389,7 @@ export default function BoardDetailScreen() {
   const [showChecklists, setShowChecklists] = useState(false);
   const [showAnnouncements, setShowAnnouncements] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
+  const [notePlace, setNotePlace] = useState<BoardItem | null>(null);
   const [showTripOptions, setShowTripOptions] = useState(false);
   const [sharing, setSharing] = useState(false);
   /** Multi-select of stops for bulk move/copy/delete (EDITOR_V2_PLAN.md Phase 4.4). */
@@ -724,6 +725,13 @@ export default function BoardDetailScreen() {
     } finally {
       setChatOpening(false);
     }
+  };
+
+  /** Open the catalog page for a place stop (same destination as the stop menu). */
+  const openPlaceDetails = (item: BoardItem) => {
+    if (!board || !item.placeId || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.placeId)) return;
+    const date = sectionDateValue(board.startDate, board.sections.findIndex((section) => section.id === item.sectionId)) ?? item.date?.slice(0, 10);
+    router.push({ pathname: '/catalog', params: { place: item.placeId, ...(date ? { date } : {}) } });
   };
 
   const handleMessageCreator = async () => {
@@ -1944,9 +1952,16 @@ export default function BoardDetailScreen() {
         ) : board ? (
           showTravel ? (
             <NativeTravelWorkspace board={board} editable={!!canEdit} tab={travelTab} setTab={setTravelTab}
+              travelers={[
+                { id: board.owner.id, name: board.owner.name, avatarUrl: board.owner.avatarUrl },
+                ...members
+                  .filter((member) => member.userId !== board.owner.id)
+                  .map((member) => ({ id: member.userId, name: member.user.name, avatarUrl: member.user.avatarUrl })),
+              ]}
               focusedId={mapFocus}
               onBack={goBack}
               onMembers={() => setShowMembers(true)} onShare={() => setSharing(true)}
+              onEditDetails={() => router.push({ pathname: '/board/edit', params: { id: board.id } })}
               onAdd={(sectionId) => {
                 setPlaceAddError(undefined);
                 setPlacePicker({ kind: 'catalog', dayId: sectionId ?? null });
@@ -1956,6 +1971,12 @@ export default function BoardDetailScreen() {
               onReorderDays={(ids) => void handleReorderSections(ids)}
               onReorder={(sectionId, ids) => void handleReorderItems(sectionId, ids)}
               onOpen={(item) => setVisitId(item.id)}
+              onItemMenu={(item) => setActionItem(item)}
+              onRenameDay={(section) => setRenameSection({ id: section.id, title: section.title })}
+              onDeleteDay={(section) => handleDeleteSection(section.id)}
+              onColorDay={(section) => setColorSection(section)}
+              onDuplicateDay={(section) => void handleDuplicateSection(section.id)}
+              onAnnouncements={() => setShowAnnouncements(true)}
               onOptions={() => setShowTripOptions(true)} onCopy={handleCopy} copying={copyPending}
               onFullMap={() => router.push({ pathname: '/board/[id]/map', params: { id: board.id, ...(mapFocus ? { focus: mapFocus } : {}) } })}
               renderCanvas={() => <BoardCanvas items={allItems.filter(isDestination)} sections={board.sections}
@@ -2432,6 +2453,8 @@ export default function BoardDetailScreen() {
             const date = sectionDateValue(board.startDate, board.sections.findIndex((section) => section.id === actionItem.sectionId)) ?? actionItem.date?.slice(0, 10);
             router.push({ pathname: '/catalog', params: { place: placeId, ...(date ? { date } : {}) } });
           } : undefined}
+          onNotes={(item) => { setNotePlace(item); setShowNotes(true); }}
+          onChecklist={() => setShowChecklists(true)}
         />
       ) : null}
       {board && canEdit && placePicker?.kind === 'catalog' && (placeDay || placePicker.dayId === null) && !deleted ? (
@@ -2452,6 +2475,7 @@ export default function BoardDetailScreen() {
       {board && visit && !deleted && <TravelVisitDetails key={visit.id} board={board} item={visit} editable={!!canEdit}
         close={() => setVisitId(null)} saved={() => setVisitId(null)}
         showMap={() => { setMapFocus(visit.id); setTravelTab('map'); setVisitId(null); }}
+        showPlace={() => { setVisitId(null); openPlaceDetails(visit); }}
         remove={() => { setVisitId(null); handleDeleteItem(visit); }} move={handleVisitPlacement} />}
       {board && canEdit && placePicker?.kind === 'recommended' && !deleted ? (
         <BoardPlaceDaySheet
@@ -2499,12 +2523,14 @@ export default function BoardDetailScreen() {
         onClose={() => setShowAnnouncements(false)}
       /> : null}
       {board?.role && viewer?.id && showNotes ? <BoardNotesSheet
+        key={notePlace?.id ?? 'board-notes'}
         boardId={board.id}
         viewerId={viewer.id}
         sections={board.sections}
         editable={canEdit}
         completed={Boolean(board.completedAt)}
-        onClose={() => setShowNotes(false)}
+        initialItemId={notePlace?.id ?? null}
+        onClose={() => { setShowNotes(false); setNotePlace(null); }}
       /> : null}
       {board && showTripOptions && <AppSheet expanded title="Board menu" onClose={() => setShowTripOptions(false)}>
         {board.role && viewer ? <BoardNotificationPreference boardId={board.id} viewerId={viewer.id} /> : null}
@@ -2535,7 +2561,7 @@ export default function BoardDetailScreen() {
           )}
           {board.role && viewer && (
             <ActionRow icon="document-text-outline" label="Board notes" description="Shared notes for the whole trip"
-              onPress={() => { setShowTripOptions(false); setShowNotes(true); }} />
+              onPress={() => { setShowTripOptions(false); setNotePlace(null); setShowNotes(true); }} />
           )}
           <ActionRow icon="eye-outline" label="Board overview" description="View the public board page"
             onPress={() => { setShowTripOptions(false); setShowOverview(true); }} />

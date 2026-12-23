@@ -74,7 +74,7 @@ const DESTINATIONS: Destination[] = [
     key: 'boards',
     label: UI_MESSAGES.NAV.BOARDS,
     route: 'boards',
-    icon: { active: 'grid-outline', inactive: 'grid-outline' },
+    icon: { active: 'grid', inactive: 'grid-outline' },
   },
 ];
 

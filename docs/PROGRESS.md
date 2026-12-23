@@ -677,3 +677,43 @@
 - Owned boards opened from the Boards tab, the active trip card and own-board cards on Profile now open straight into the editor instead of the public-style overview page. Saved boards from other people still open the overview.
 - Added `mobile/src/components/ui/action-row.tsx` for labeled menu rows with icons and descriptions.
 - Checks: mobile `tsc --noEmit` passes; targeted ESLint reports 0 errors and the same 2 pre-existing warnings in `bottom-tab-bar.tsx`. No emulator or device was used - the drag gestures and layout changes are owner-run.
+
+## 2026-12-23 - Board editor layout, day colours, place icons and menus
+
+- Restored the board editor layout from the UI review mock while keeping the existing canvas height: a fixed header with back, labeled "Share", the board menu, board title with a date / "+ Add date" line, traveler avatars with an "Invite" button, and a tab bar for Board, Itinerary, Budget, Map and Updates.
+- Moved the header and tabs outside the scroll view so the tabs stay clickable after scrolling (previously tapping the sticky tabs did nothing until scrolling back to the top). Switching tabs now also resets the scroll position. The Updates tab shows board comments and an Announcements button.
+- Added shared helpers in `mobile/src/lib/place-visuals.ts`: a six-colour day palette (with saved day colour override), tinted day card fills, and a place icon matcher that picks MaterialCommunityIcons artwork from the place category or title (coffee for cafes, temple icons for mandirs/temples/churches/mosques, cutlery for restaurants, bed for stays, tree/park, beach, hiking, shopping, transport, viewpoint and activity icons).
+- Reworked the Board tab lists: each day is a coloured card with its day-number badge, date/place count, drag handle and a 3-dot menu that opens a bottom sheet with Rename day, Day colour, Duplicate day and Delete day. Each place is a rounded card with a day-coloured number badge, title/meta, its place-type icon, a 3-dot menu and a drag handle; an "Add a place" pill sits inside every day card and an accent "Add list" button adds a day.
+- Restyled the Itinerary tab day cards and place rows with the same day colours, number badges, place-type icons and drag handles.
+- Place tap sheet (`TravelVisitDetails`) now has a "Place details" button beside "Show on map" that opens the catalog place page. The place card 3-dot menu reuses `StopActionSheet`, now with "Place notes" (opens `BoardNotesSheet` pre-linked to that place) and "Checklist" rows, plus existing edit/delete/move actions.
+- Checks: mobile `tsc --noEmit` passes; targeted ESLint on changed files reports 0 errors. No emulator or device was used - the layout, colours, icons and drag behavior are owner-run. The layout and navigation are unverified on a device.
+
+## 2026-12-23 - Auth screen photo background and bottom card layout
+
+- Rebuilt `mobile/src/components/auth-shell.tsx` and `mobile/src/app/(auth)/sign-in.tsx` (used for both sign in and create account) to match the auth layout mock: full-screen background photo with no logo overlay, a rounded bottom card with a grabber bar, centered title with accent underline, subtitle, rounded inputs with leading mail and lock icons and inline password show/hide, right-aligned "Forgot password?", a full-width accent submit button, an "or continue with" divider, a circular compact Google button, and the mode-switch footer inside the card.
+- Added `NO_ACCOUNT`, `SIGN_UP` and `CONTINUE_WITH` to `UI_MESSAGES.AUTH` in `shared/index.ts`; existing auth strings are unchanged. `GoogleButton` gained an optional `compact` circular variant on native and web.
+- Checks: mobile `tsc --noEmit` passes; targeted ESLint on changed files reports 0 errors. No emulator or device was used - the auth screen layout is owner-run and unverified on a device.
+
+## 2026-12-23 - Chat restyle, place sharing and standard Google button
+
+- Chat thread (`mobile/src/app/chat/[id].tsx`, `mobile/src/components/chat/message-bubble.tsx`): white light-mode background (`theme.chatBackground` is now `#FFFFFF`, dark mode keeps its dark tokens), square-rounded bubbles (16 px radius, no pill corners), light-gray incoming bubbles on white, colored outgoing bubbles, plain centered day labels, a simplified header with avatar/name and a 3-dot options sheet, and a composer with a circular attach button, bordered input with the "Say something" placeholder, and an accent send button. Earlier thread styling and board/place attachments use the same card surface.
+- Place sharing: added `formatPlaceToken`, `insertPlaceToken` and a `place` part in `shared/chat-mentions.ts` (`[[place:<uuid>:<title>|<subtitle>|<imageUrl>]]`, fields URI-encoded); message tokens carry the title, city/category subtitle and thumbnail URL so bubbles render place cards without extra requests. New `ChatPlacePickerSheet` searches catalog places (`providerFallback: false`) and attaches one to the composer; sent cards open `/catalog?place=<id>`. Web message rendering and inbox previews support the new part. Added chat copy keys to `UI_MESSAGES.CHAT` and updated the API contract.
+- Chat list (`mobile/src/app/(tabs)/chat/index.tsx`): white background in light mode with dark-mode tokens, larger title, clean divider rows instead of bordered cards, 52 px avatars, stronger names/previews, and an accent unread count badge.
+- Auth Google button: removed the compact circular variant; `GoogleButton` (native and web) is now a full-width standard Google button with a white fill, neutral border, four-color Google "G" (`mobile/src/components/google-glyph.tsx`), dark text and the existing "Continue with Google" label. Works on the photo-backed auth card in light and dark themes.
+- Checks: mobile `tsc --noEmit` passes; targeted ESLint on changed mobile files reports 0 errors; backend `pnpm build` and `chat-mentions.spec.ts` pass (10 tests, including place token round-trip); web `tsc --noEmit` passes. No emulator or device was used - chat layout, place picker, Google button appearance and dark mode are owner-run and unverified on a device.
+
+## 2026-12-23 - Review fixes: Boards tab fill icon and place hero shade
+
+- Mobile bottom tab bar: the Boards tab now shows the filled board icon (`grid` -> `mobile/assets/icons/board fill.svg`) when active and the outline icon when inactive.
+- Place detail hero: replaced the flat black top strip with a top-to-bottom gradient (`mobile/src/components/catalog/place-detail-screen.tsx`), so the dark shade fades to transparent at the bottom.
+- Review fix: the board workspace traveler avatar stack no longer lists the owner twice when the owner is also in the members list (`mobile/src/components/board/board-editor-screen.tsx`).
+- Review checks: mobile `tsc --noEmit` passes; targeted ESLint reports 0 errors (2 pre-existing hook dependency warnings in `bottom-tab-bar.tsx`); backend `pnpm build`, unit tests (30 suites, 169 tests) and e2e tests (7 suites, 44 tests) pass; web `tsc --noEmit` passes.
+- Places API logs: `/internal/provider-route/discover` returned 503 because Google Places API `searchText` returned HTTP 429 (`SearchTextRequest per day` quota of 100 reached). This is a Google project daily quota, not a code regression; no local catalog fallback was added. Mobile UI checks remain owner-run.
+
+## 2026-12-23 - Pre-login location permission prompt
+
+- Added a location prompt card at the top of the auth form (`mobile/src/components/auth-location-prompt.tsx`) shown before login/signup. It explains why location is needed, asks for foreground permission only when the user taps "Allow location", offers "Not now", and shows an "Open settings" state when permission is denied.
+- Added `mobile/src/lib/device-location.ts`: a persisted device location store (`device.location.v1`) that saves coordinates and an optional reverse-geocoded city. The root layout hydrates it on launch.
+- Home and Search now use the saved device location automatically for nearby place discovery when the user has not picked another location filter: Home defaults to Nearby with a 30 km bias, and Search starts with "popular places near me" plus coordinates.
+- Added `UI_MESSAGES.LOCATION` copy in `shared/index.ts`.
+- Checks: mobile `tsc --noEmit` passes; targeted ESLint reports 0 errors and 0 warnings. No device/emulator was used - the permission prompt and nearby discovery are owner-run and unverified on a device.

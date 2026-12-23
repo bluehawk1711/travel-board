@@ -24,6 +24,7 @@ import { useAuthGuard } from '@/hooks/use-auth-guard';
 import { usePushRegistration } from '@/hooks/use-push-registration';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
 import { useAuthStore } from '@/lib/auth-store';
+import { useDeviceLocationStore } from '@/lib/device-location';
 import { installLogger } from '@/lib/logger';
 import { useMotionPreferenceStore } from '@/lib/motion-preference';
 import { useOnboardingStore } from '@/lib/onboarding-store';
@@ -60,6 +61,7 @@ export default function RootLayout() {
   const hydrateTheme = useThemeStore((state) => state.hydrate);
   const hydrateMotion = useMotionPreferenceStore((state) => state.hydrate);
   const hydrateTips = useTipsStore((state) => state.hydrate);
+  const hydrateLocation = useDeviceLocationStore((state) => state.hydrate);
 
   useEffect(() => {
     void hydrate();
@@ -67,7 +69,8 @@ export default function RootLayout() {
     void hydrateTheme();
     void hydrateMotion();
     void hydrateTips();
-  }, [hydrate, hydrateOnboarding, hydrateTheme, hydrateMotion, hydrateTips]);
+    void hydrateLocation();
+  }, [hydrate, hydrateOnboarding, hydrateTheme, hydrateMotion, hydrateTips, hydrateLocation]);
 
   useEffect(() => {
     Uniwind.setTheme(themeMode === 'SYSTEM' ? 'system' : colorScheme);

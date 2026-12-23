@@ -1,15 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Animated,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
 
 import {
@@ -19,6 +10,7 @@ import {
   AuthShell,
 } from '@/components/auth-shell';
 import { ApiUrlButton } from '@/components/api-url-button';
+import { AuthLocationPrompt } from '@/components/auth-location-prompt';
 import { GoogleButton } from '@/components/google-button';
 import { ThemedText } from '@/components/themed-text';
 import { PillButton } from '@/components/ui/pill-button';
@@ -163,129 +155,113 @@ export default function AuthScreen() {
 
   return (
     <View style={styles.screen}>
-      <SafeAreaView
-        style={[styles.screen, { backgroundColor: theme.background }]}
-        edges={['top', 'bottom']}
+      <AuthShell
+        title={
+          mode === 'sign-in'
+            ? `${UI_MESSAGES.AUTH.WELCOME_BACK}!`
+            : UI_MESSAGES.AUTH.CREATE_ACCOUNT
+        }
+        subtitle={
+          mode === 'sign-in' ? APP.tagline : UI_MESSAGES.AUTH.JOIN_TAGLINE
+        }
+        footer={
+          <View style={styles.footerRow}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {mode === 'sign-in'
+                ? UI_MESSAGES.AUTH.NO_ACCOUNT
+                : UI_MESSAGES.AUTH.HAVE_ACCOUNT}
+            </ThemedText>
+            <Pressable
+              onPress={() => switchMode(mode === 'sign-in' ? 'register' : 'sign-in')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={
+                mode === 'sign-in'
+                  ? UI_MESSAGES.AUTH.SIGN_UP
+                  : UI_MESSAGES.AUTH.SIGN_IN
+              }
+            >
+              <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                {mode === 'sign-in'
+                  ? UI_MESSAGES.AUTH.SIGN_UP
+                  : UI_MESSAGES.AUTH.SIGN_IN}
+              </ThemedText>
+            </Pressable>
+          </View>
+        }
       >
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <ScrollView
-            contentContainerStyle={styles.scroll}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <AuthShell
-            title={
+        <Animated.View style={[styles.form, animatedForm]}>
+          <AuthLocationPrompt />
+          <AuthField
+            label={UI_MESSAGES.AUTH.EMAIL_LABEL}
+            icon="mail-outline"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="you@example.com"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            keyboardType="email-address"
+            returnKeyType="next"
+          />
+          <AuthField
+            label={UI_MESSAGES.AUTH.PASSWORD_LABEL}
+            icon="lock-outline"
+            value={password}
+            onChangeText={setPassword}
+            placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete={mode === 'register' ? 'new-password' : 'password'}
+            textContentType={mode === 'register' ? 'newPassword' : 'password'}
+            returnKeyType="go"
+            onSubmitEditing={() => void submit()}
+          />
+          <View style={styles.forgotRow}>
+            <Pressable
+              onPress={() => router.push('/(auth)/forgot-password')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={UI_MESSAGES.AUTH.FORGOT_PASSWORD}
+            >
+              <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                {UI_MESSAGES.AUTH.FORGOT_PASSWORD}
+              </ThemedText>
+            </Pressable>
+          </View>
+
+          {error ? <AuthError message={error} /> : null}
+
+          <PillButton
+            label={
               mode === 'sign-in'
-                ? UI_MESSAGES.AUTH.WELCOME_BACK
+                ? UI_MESSAGES.AUTH.SIGN_IN
                 : UI_MESSAGES.AUTH.CREATE_ACCOUNT
             }
-            subtitle={
-              mode === 'sign-in' ? APP.tagline : UI_MESSAGES.AUTH.JOIN_TAGLINE
-            }
-            footer={
-              <View style={styles.footerRow}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {mode === 'sign-in'
-                    ? UI_MESSAGES.AUTH.NEW_HERE
-                    : UI_MESSAGES.AUTH.HAVE_ACCOUNT}
-                </ThemedText>
-                <Pressable
-                  onPress={() =>
-                    switchMode(mode === 'sign-in' ? 'register' : 'sign-in')
-                  }
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    mode === 'sign-in'
-                      ? UI_MESSAGES.AUTH.CREATE_ACCOUNT
-                      : UI_MESSAGES.AUTH.SIGN_IN
-                  }
-                >
-                  <ThemedText
-                    type="smallBold"
-                    style={[styles.footerLink, { color: theme.accent }]}
-                  >
-                    {mode === 'sign-in'
-                      ? UI_MESSAGES.AUTH.CREATE_ACCOUNT
-                      : UI_MESSAGES.AUTH.SIGN_IN}
-                  </ThemedText>
-                </Pressable>
-              </View>
-            }
-          >
-            <Animated.View style={[styles.form, animatedForm]}>
-              <AuthField
-                label={UI_MESSAGES.AUTH.EMAIL_LABEL}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="you@example.com"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                textContentType="emailAddress"
-                keyboardType="email-address"
-                returnKeyType="next"
-              />
-              <AuthField
-                label={UI_MESSAGES.AUTH.PASSWORD_LABEL}
-                value={password}
-                onChangeText={setPassword}
-                placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'}
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete={mode === 'register' ? 'new-password' : 'password'}
-                textContentType={mode === 'register' ? 'newPassword' : 'password'}
-                returnKeyType="go"
-                onSubmitEditing={() => void submit()}
-              />
-              <View style={styles.forgotRow}>
-                <Pressable
-                  onPress={() => router.push('/(auth)/forgot-password')}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={UI_MESSAGES.AUTH.FORGOT_PASSWORD}
-                >
-                  <ThemedText type="small" style={[styles.link, { color: theme.accent }]}>
-                    {UI_MESSAGES.AUTH.FORGOT_PASSWORD}
-                  </ThemedText>
-                </Pressable>
-              </View>
+            onPress={() => void submit()}
+            loading={submitting}
+            disabled={submitting}
+            backgroundColor={theme.accent}
+            textColor={BRAND_COLORS.charcoal}
+            style={styles.submitButton}
+          />
 
-              {error ? <AuthError message={error} /> : null}
+          <AuthDivider label={UI_MESSAGES.AUTH.CONTINUE_WITH} />
 
-              <PillButton
-                label={
-                  mode === 'sign-in'
-                    ? UI_MESSAGES.AUTH.SIGN_IN
-                    : UI_MESSAGES.AUTH.CREATE_ACCOUNT
-                }
-                onPress={() => void submit()}
-                loading={submitting}
-                disabled={submitting}
-                backgroundColor={theme.accent}
-                textColor={BRAND_COLORS.charcoal}
-                style={styles.submitButton}
-              />
-
-              <AuthDivider label={UI_MESSAGES.AUTH.OR} />
-
-              <GoogleButton
-                onboardingProfile={
-                  mode === 'register'
-                    ? { onboardingPlan, onboardingInterests }
-                    : undefined
-                }
-                onAccountCreated={mode === 'register' ? clearOnboardingProfile : undefined}
-              />
-            </Animated.View>
-            </AuthShell>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+          <View style={styles.socialRow}>
+            <GoogleButton
+              onboardingProfile={
+                mode === 'register'
+                  ? { onboardingPlan, onboardingInterests }
+                  : undefined
+              }
+              onAccountCreated={mode === 'register' ? clearOnboardingProfile : undefined}
+            />
+          </View>
+        </Animated.View>
+      </AuthShell>
       {mode === 'sign-in' ? <ApiUrlButton /> : null}
     </View>
   );
@@ -295,28 +271,19 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
-  flex: {
-    flex: 1,
-  },
-  scroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.five,
-    gap: Spacing.four,
-  },
   form: {
     gap: Spacing.three,
   },
   submitButton: {
     alignSelf: 'stretch',
-  },
-  link: {
-    textDecorationLine: 'underline',
+    minHeight: 52,
   },
   forgotRow: {
     alignItems: 'flex-end',
     marginTop: -Spacing.one,
+  },
+  socialRow: {
+    alignSelf: 'stretch',
   },
   footerRow: {
     flexDirection: 'row',
@@ -324,8 +291,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     minHeight: 32,
-  },
-  footerLink: {
-    textDecorationLine: 'underline',
   },
 });

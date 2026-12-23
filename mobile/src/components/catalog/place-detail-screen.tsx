@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
@@ -457,7 +458,18 @@ export function PlaceDetailScreen({
               </View>
             )}
 
-            <View pointerEvents="none" style={styles.heroTopShade} />
+            <View pointerEvents="none" style={styles.heroTopShade}>
+              <Svg width="100%" height="100%">
+                <Defs>
+                  <LinearGradient id="place-hero-top-shade" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#000000" stopOpacity="0.55" />
+                    <Stop offset="0.5" stopColor="#000000" stopOpacity="0.2" />
+                    <Stop offset="1" stopColor="#000000" stopOpacity="0" />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill="url(#place-hero-top-shade)" />
+              </Svg>
+            </View>
 
             <View style={styles.heroControls}>
               <IconButton
@@ -1179,8 +1191,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 104,
-    backgroundColor: 'rgba(10, 10, 10, 0.28)',
+    height: 128,
   },
   heroControls: {
     position: 'absolute',

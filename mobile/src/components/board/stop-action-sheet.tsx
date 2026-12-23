@@ -33,6 +33,8 @@ export function StopActionSheet({
   onDelete,
   onShowOnMap,
   onOpenPlace,
+  onNotes,
+  onChecklist,
   myBoards = [],
   onSaveToBoard,
 }: {
@@ -50,6 +52,10 @@ export function StopActionSheet({
   /** Center the board map on this stop (map ↔ day navigation). */
   onShowOnMap?: (item: BoardItem) => void;
   onOpenPlace?: (placeId: string) => void;
+  /** Open board notes linked to this place. */
+  onNotes?: (item: BoardItem) => void;
+  /** Open the board checklist. */
+  onChecklist?: (item: BoardItem) => void;
   /** Boards the viewer can save this stop into. */
   myBoards?: { id: string; title: string }[];
   /** Copy this stop into one of my boards (features.md §4). */
@@ -188,6 +194,26 @@ export function StopActionSheet({
                 }}
               />
             </>
+          ) : null}
+          {onNotes ? (
+            <Action
+              icon="document-text-outline"
+              label="Place notes"
+              onPress={() => {
+                onNotes(item);
+                onClose();
+              }}
+            />
+          ) : null}
+          {onChecklist ? (
+            <Action
+              icon="checkmark-done-outline"
+              label="Checklist"
+              onPress={() => {
+                onChecklist(item);
+                onClose();
+              }}
+            />
           ) : null}
           {onSaveToBoard ? (
             <Action

@@ -42,16 +42,21 @@ function NoteContent({ value }: { value: string }) {
   })}</ThemedText>;
 }
 
-export function BoardNotesSheet({ boardId, viewerId, sections, editable, completed, onClose }: {
+export function BoardNotesSheet({ boardId, viewerId, sections, editable, completed, initialItemId, onClose }: {
   boardId: string;
   viewerId: string;
   sections: BoardSection[];
   editable: boolean;
   completed: boolean;
+  initialItemId?: string | null;
   onClose: () => void;
 }) {
   const client = useQueryClient();
-  const [draft, setDraft] = useState<NoteDraft>(emptyDraft);
+  const [draft, setDraft] = useState<NoteDraft>(() => {
+    if (!initialItemId) return emptyDraft();
+    const item = sections.flatMap((section) => section.items).find((entry) => entry.id === initialItemId);
+    return { ...emptyDraft(), relatedItemId: item?.id ?? null, sectionId: item?.sectionId ?? null };
+  });
   const [savedSignature, setSavedSignature] = useState('');
   const lastAttemptedSignature = useRef('');
   const key = useMemo(() => queryKeys.boardNotes(boardId, viewerId), [boardId, viewerId]);
