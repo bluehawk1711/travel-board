@@ -1,71 +1,110 @@
 import { ThemedInput } from '@/components/ui/themed-input';
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Image } from 'expo-image';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import type { TextInputProps } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
+import { Radius, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { APP, UI_MESSAGES } from '@travel-board/shared';
+import { UI_MESSAGES } from '@travel-board/shared';
 
 /**
  * Shared building blocks for the (auth) screens (sign-in / sign-up).
  *
- * Terra Nova layout: centered brand header on the warm parchment canvas, form
- * fields inside a raised surface card, optional footer row underneath.
- * Screens compose these instead of hand-rolling their own layout (AGENTS §4).
+ * Full-screen photo background with a rounded bottom card that holds the
+ * heading, form fields, actions and footer. The photo is the only thing in the
+ * top area — no logo is drawn over it.
  */
-
-/** Compact form column so fields stay comfortable on tablets. */
-const FORM_MAX_WIDTH = 440;
 
 export interface AuthShellProps {
   title: string;
   subtitle?: string;
-  /** Fields + actions rendered inside the surface card. */
+  /** Fields + actions rendered inside the card. */
   children: ReactNode;
-  /** Optional row rendered under the card (e.g. "New here? Create account"). */
+  /** Optional row rendered under the form (e.g. "New here? Create account"). */
   footer?: ReactNode;
 }
 
 export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   return (
     <View style={styles.shell}>
-      <View style={styles.hero}>
-        <Image source={require('@/assets/images/onboarding/discover-coastal.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" />
-        <View style={styles.heroShade} />
-        <Image source={require('@/assets/brand/outscout-wordmark-white.png')} style={styles.logo} contentFit="contain" accessibilityLabel={APP.name} />
-      </View>
-      <View style={styles.brand}>
-        <ThemedText type="title" style={styles.title} accessibilityRole="header">{title}</ThemedText>
-        {subtitle ? <ThemedText themeColor="textSecondary">{subtitle}</ThemedText> : null}
-      </View>
-      <View style={styles.card}>{children}</View>
-
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      <Image
+        source={require('@/assets/images/onboarding/discover-coastal.jpg')}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+      />
+      <View style={styles.imageShade} />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={styles.topSpace} pointerEvents="none" />
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.background,
+              paddingBottom: insets.bottom + Spacing.four,
+            },
+            Shadows.card,
+          ]}
+        >
+          <View style={[styles.grabber, { backgroundColor: theme.backgroundSelected }]} />
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.heading}>
+              <ThemedText type="subtitle" style={styles.title} accessibilityRole="header">
+                {title}
+              </ThemedText>
+              <View style={[styles.titleUnderline, { backgroundColor: theme.accent }]} />
+              {subtitle ? (
+                <ThemedText type="small" themeColor="textSecondary" style={styles.subtitle}>
+                  {subtitle}
+                </ThemedText>
+              ) : null}
+            </View>
+            <View style={styles.cardBody}>{children}</View>
+            {footer ? <View style={styles.footer}>{footer}</View> : null}
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
 
 export interface AuthFieldProps extends TextInputProps {
-  /** Persistent label above the input (placeholders are examples only). */
+  /** Used as the accessibility label (placeholders are examples only). */
   label: string;
-  /** Trailing slot on the label row (e.g. the "Forgot password?" link). */
-  rightSlot?: ReactNode;
+  /** Leading icon inside the field (e.g. mail, lock). */
+  icon?: ComponentProps<typeof MaterialIcons>['name'];
 }
 
 type FieldFocusEvent = Parameters<NonNullable<TextInputProps['onFocus']>>[0];
 type FieldBlurEvent = Parameters<NonNullable<TextInputProps['onBlur']>>[0];
 
-/** Labeled text input with a terracotta focus ring.
+/** Rounded text field with a leading icon and an accent focus ring.
  * Password fields (`secureTextEntry`) render an inline eye toggle that
  * reveals/hides the value. */
 export function AuthField({
   label,
-  rightSlot,
+  icon,
   style,
   onFocus,
   onBlur,
@@ -85,61 +124,46 @@ export function AuthField({
     onBlur?.(e);
   };
 
-  const shell = {
-    backgroundColor: theme.backgroundElement,
-    borderColor: focused ? theme.primary : theme.borderSubtle,
-  };
-
   return (
-    <View style={styles.field}>
-      <View style={styles.labelRow}>
-        <ThemedText type="smallBold" themeColor="textSecondary">
-          {label}
-        </ThemedText>
-        {rightSlot}
-      </View>
+    <View
+      style={[
+        styles.inputShell,
+        {
+          backgroundColor: theme.surfaceCard,
+          borderColor: focused ? theme.accent : theme.borderSubtle,
+        },
+      ]}
+    >
+      {icon ? (
+        <MaterialIcons name={icon} size={20} color={theme.textSecondary} style={styles.leadingIcon} />
+      ) : null}
+      <ThemedInput
+        placeholderTextColor={theme.textSecondary}
+        selectionColor={theme.accent}
+        accessibilityLabel={label}
+        {...rest}
+        secureTextEntry={secureTextEntry ? !revealed : false}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        style={[styles.inputText, { color: theme.text }, style]}
+      />
       {secureTextEntry ? (
-        <View style={[styles.input, styles.passwordRow, shell]}>
-          <ThemedInput
-            placeholderTextColor={theme.textSecondary}
-            selectionColor={theme.primary}
-            {...rest}
-            secureTextEntry={!revealed}
-            onFocus={handleFocus}
-            onBlur={handleBlur}
-            style={[styles.passwordInput, { color: theme.text }, style]}
+        <Pressable
+          onPress={() => setRevealed((value) => !value)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={
+            revealed ? UI_MESSAGES.AUTH.HIDE_PASSWORD : UI_MESSAGES.AUTH.SHOW_PASSWORD
+          }
+          style={styles.eye}
+        >
+          <MaterialIcons
+            name={revealed ? 'visibility-off' : 'visibility'}
+            size={20}
+            color={theme.textSecondary}
           />
-          <Pressable
-            onPress={() => setRevealed((value) => !value)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={
-              revealed ? UI_MESSAGES.AUTH.HIDE_PASSWORD : UI_MESSAGES.AUTH.SHOW_PASSWORD
-            }
-            style={styles.eye}
-          >
-            <MaterialIcons
-              name={revealed ? 'visibility-off' : 'visibility'}
-              size={20}
-              color={theme.textSecondary}
-            />
-          </Pressable>
-        </View>
-      ) : (
-        <ThemedInput
-          placeholderTextColor={theme.textSecondary}
-          selectionColor={theme.primary}
-          {...rest}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
-          style={[
-            styles.input,
-            shell,
-            { color: theme.text },
-            style,
-          ]}
-        />
-      )}
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -172,7 +196,7 @@ export function AuthError({ message }: { message: string }) {
   );
 }
 
-/** "— or —" separator between the form and the Google button. */
+/** "— or continue with —" separator between the form and the social buttons. */
 export function AuthDivider({ label }: { label: string }) {
   const theme = useTheme();
 
@@ -188,53 +212,67 @@ export function AuthDivider({ label }: { label: string }) {
 }
 
 const styles = StyleSheet.create({
-  shell: {
-    width: '100%',
-    maxWidth: FORM_MAX_WIDTH,
-    alignSelf: 'center',
-    gap: Spacing.four,
-  },
-  brand: {
-    alignItems: 'flex-start',
+  shell: { flex: 1, backgroundColor: '#111111' },
+  flex: { flex: 1 },
+  imageShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(17, 17, 17, 0.06)' },
+  topSpace: { height: '33%', minHeight: 150 },
+  card: {
+    flex: 1,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.two,
     gap: Spacing.two,
   },
-  hero: { minHeight: 142, justifyContent: 'flex-end', borderRadius: Radius.xl, overflow: 'hidden', padding: Spacing.four },
-  heroShade: { ...StyleSheet.absoluteFill, backgroundColor: '#11111155' },
-  logo: { width: 124, height: 42 },
-  title: { fontSize: 35, lineHeight: 40 },
-  card: { gap: Spacing.three },
+  grabber: {
+    width: 44,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: Spacing.one,
+  },
+  scrollContent: {
+    gap: Spacing.four,
+    paddingTop: Spacing.one,
+    paddingBottom: Spacing.two,
+  },
+  heading: { alignItems: 'center', gap: Spacing.two },
+  title: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  titleUnderline: {
+    width: 38,
+    height: 3,
+    borderRadius: 2,
+  },
+  subtitle: { textAlign: 'center' },
+  cardBody: { gap: Spacing.three },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     flexWrap: 'wrap',
+    paddingTop: Spacing.one,
   },
-  field: {
-    gap: 6,
-  },
-  labelRow: {
+  inputShell: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: Spacing.two,
-    minHeight: 20,
-  },
-  input: {
+    minHeight: 54,
     borderWidth: 1.5,
     borderRadius: Radius.lg,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two + Spacing.half,
-    fontSize: 16,
   },
-  passwordRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.half,
+  leadingIcon: {
+    marginTop: 1,
   },
-  passwordInput: {
+  inputText: {
     flex: 1,
-    padding: 0,
+    paddingVertical: Spacing.two + Spacing.half,
     fontSize: 16,
   },
   eye: {

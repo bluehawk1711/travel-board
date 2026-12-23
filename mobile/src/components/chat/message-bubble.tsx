@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -5,10 +6,9 @@ import { ChatPhoto } from '@/components/chat/chat-photo';
 import { ChatPollCard } from '@/components/chat/chat-poll';
 import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { messageTime } from '@/lib/chat-display';
-import { splitChatMessageMentions } from '@travel-board/shared';
+import { splitChatMessageMentions, UI_MESSAGES } from '@travel-board/shared';
 import type { ChatMessage, ReactionSummary } from '@/lib/types';
 
 export function MessageBubble({
@@ -22,6 +22,7 @@ export function MessageBubble({
   onReact,
   onOpenBoard,
   onOpenUser,
+  onOpenPlace,
   reacting,
   onToggleReactions,
   onCloseReactions,
@@ -36,6 +37,7 @@ export function MessageBubble({
   onReact: (emoji: string) => void;
   onOpenBoard: (id: string) => void;
   onOpenUser: (id: string) => void;
+  onOpenPlace: (id: string) => void;
   reacting: boolean;
   onToggleReactions: () => void;
   onCloseReactions: () => void;
@@ -45,7 +47,7 @@ export function MessageBubble({
     <View
       style={[
         styles.row,
-        { marginTop: grouped ? 2 : 8 },
+        { marginTop: grouped ? 4 : 10 },
         mine ? styles.mine : styles.theirs,
       ]}
     >
@@ -63,9 +65,7 @@ export function MessageBubble({
         }}
         style={[
           styles.bubble,
-          { backgroundColor: mine ? theme.chatOutgoing : theme.chatSurface },
-          mine ? styles.sent : styles.received,
-          grouped && styles.grouped,
+          { backgroundColor: mine ? theme.chatOutgoing : theme.chatMuted },
         ]}
       >
         {showSender ? (
@@ -78,52 +78,155 @@ export function MessageBubble({
         ) : null}
         <View style={styles.body}>
           {message.hasImage ? <ChatPhoto conversationId={conversationId} messageId={message.id} /> : null}
-          {message.poll ? <ChatPollCard conversationId={conversationId} message={message} initialPoll={message.poll} /> : splitChatMessageMentions(message.body).map((part, index) =>
-            part.kind === 'text' ? (
-              <ThemedText key={index} style={styles.messageText}>
-                {part.text}
-              </ThemedText>
-            ) : part.kind === 'user' ? (
-              <Pressable
-                key={index}
-                accessibilityRole="link"
-                accessibilityLabel={`Mentioned ${part.name}`}
-                onPress={() => onOpenUser(part.userId)}
-              >
-                <ThemedText
-                  style={[styles.messageText, { color: theme.chatAccent, fontWeight: '700' }]}
+          {message.poll ? (
+            <ChatPollCard
+              conversationId={conversationId}
+              message={message}
+              initialPoll={message.poll}
+            />
+          ) : (
+            splitChatMessageMentions(message.body).map((part, index) => {
+              if (part.kind === 'text') {
+                return (
+                  <ThemedText key={index} style={styles.messageText}>
+                    {part.text}
+                  </ThemedText>
+                );
+              }
+              if (part.kind === 'user') {
+                return (
+                  <Pressable
+                    key={index}
+                    accessibilityRole="link"
+                    accessibilityLabel={`Mentioned ${part.name}`}
+                    onPress={() => onOpenUser(part.userId)}
+                  >
+                    <ThemedText
+                      style={[
+                        styles.messageText,
+                        { color: theme.chatAccent, fontWeight: '700' },
+                      ]}
+                    >
+                      @{part.name}
+                    </ThemedText>
+                  </Pressable>
+                );
+              }
+              if (part.kind === 'board') {
+                return (
+                  <Pressable
+                    key={index}
+                    accessibilityRole="link"
+                    accessibilityLabel={`Open board ${part.title}`}
+                    onPress={() => onOpenBoard(part.boardId)}
+                    style={({ pressed }) => [
+                      styles.shareCard,
+                      {
+                        backgroundColor: theme.chatSurface,
+                        borderColor: theme.chatBorder,
+                      },
+                      pressed && styles.shareCardPressed,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.shareImage,
+                        styles.sharePlaceholder,
+                        { backgroundColor: theme.chatOutgoing },
+                      ]}
+                    >
+                      <Ionicons
+                        name="map-outline"
+                        size={20}
+                        color={theme.chatAccent}
+                      />
+                    </View>
+                    <View style={styles.shareCopy}>
+                      <ThemedText
+                        type="small"
+                        themeColor="textSecondary"
+                        style={styles.shareEyebrow}
+                      >
+                        {UI_MESSAGES.CHAT.BOARD_LABEL}
+                      </ThemedText>
+                      <ThemedText type="smallBold" numberOfLines={2}>
+                        {part.title}
+                      </ThemedText>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={15}
+                      color={theme.chatAccent}
+                    />
+                  </Pressable>
+                );
+              }
+              return (
+                <Pressable
+                  key={index}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Open place ${part.title}`}
+                  onPress={() => onOpenPlace(part.placeId)}
+                  style={({ pressed }) => [
+                    styles.shareCard,
+                    {
+                      backgroundColor: theme.chatSurface,
+                      borderColor: theme.chatBorder,
+                    },
+                    pressed && styles.shareCardPressed,
+                  ]}
                 >
-                  @{part.name}
-                </ThemedText>
-              </Pressable>
-            ) : (
-              <Pressable
-                key={index}
-                accessibilityRole="link"
-                accessibilityLabel={`Open board ${part.title}`}
-                onPress={() => onOpenBoard(part.boardId)}
-                style={[styles.mention, { backgroundColor: theme.chatMuted }]}
-              >
-                <Ionicons
-                  name="map-outline"
-                  size={19}
-                  color={theme.chatAccent}
-                />
-                <View style={styles.mentionCopy}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    TRAVEL BOARD
-                  </ThemedText>
-                  <ThemedText type="smallBold" numberOfLines={2}>
-                    {part.title}
-                  </ThemedText>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={15}
-                  color={theme.chatAccent}
-                />
-              </Pressable>
-            ),
+                  {part.imageUrl ? (
+                    <Image
+                      source={part.imageUrl}
+                      style={styles.shareImage}
+                      contentFit="cover"
+                      transition={150}
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.shareImage,
+                        styles.sharePlaceholder,
+                        { backgroundColor: theme.chatOutgoing },
+                      ]}
+                    >
+                      <Ionicons
+                        name="location-outline"
+                        size={20}
+                        color={theme.chatAccent}
+                      />
+                    </View>
+                  )}
+                  <View style={styles.shareCopy}>
+                    <ThemedText
+                      type="small"
+                      themeColor="textSecondary"
+                      style={styles.shareEyebrow}
+                    >
+                      {UI_MESSAGES.CHAT.PLACE_LABEL}
+                    </ThemedText>
+                    <ThemedText type="smallBold" numberOfLines={1}>
+                      {part.title}
+                    </ThemedText>
+                    {part.subtitle ? (
+                      <ThemedText
+                        type="small"
+                        themeColor="textSecondary"
+                        numberOfLines={1}
+                      >
+                        {part.subtitle}
+                      </ThemedText>
+                    ) : null}
+                  </View>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={15}
+                    color={theme.chatAccent}
+                  />
+                </Pressable>
+              );
+            })
           )}
         </View>
         <View style={styles.metadata}>
@@ -160,14 +263,11 @@ const styles = StyleSheet.create({
   theirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   bubble: {
     minWidth: 76,
-    paddingHorizontal: 11,
-    paddingTop: 7,
-    paddingBottom: 5,
-    borderRadius: 18,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 6,
+    borderRadius: 16,
   },
-  sent: { borderTopRightRadius: 5 },
-  received: { borderTopLeftRadius: 5 },
-  grouped: { borderRadius: 18 },
   sender: { marginBottom: 4 },
   body: { gap: 6 },
   messageText: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
@@ -176,17 +276,22 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     alignItems: 'center',
     gap: 4,
-    marginTop: 2,
+    marginTop: 3,
   },
   time: { fontSize: 10, lineHeight: 14, fontWeight: '400' },
-  mention: {
+  shareCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
-    padding: 12,
+    gap: 10,
+    padding: 8,
     borderRadius: 12,
-    minWidth: 190,
+    borderWidth: StyleSheet.hairlineWidth,
+    minWidth: 210,
     maxWidth: '100%',
   },
-  mentionCopy: { flexShrink: 1, gap: 2 },
+  shareCardPressed: { opacity: 0.78 },
+  shareImage: { width: 42, height: 42, borderRadius: 9 },
+  sharePlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  shareCopy: { flex: 1, minWidth: 0, gap: 1 },
+  shareEyebrow: { fontSize: 9, lineHeight: 13, fontWeight: '700', letterSpacing: 0.8 },
 });

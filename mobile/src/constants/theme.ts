@@ -46,7 +46,7 @@ export const Colors = {
     danger: '#A8232C',
     chatAccent: '#18191B',
     chatOnAccent: '#FFFFFF',
-    chatBackground: '#FAFAFA',
+    chatBackground: '#FFFFFF',
     chatSurface: '#FFFFFF',
     chatMuted: '#F1F2F4',
     chatOutgoing: '#E3EEFF',

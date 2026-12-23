@@ -15,11 +15,22 @@ export function ChatMessageBody({ body }: { body: string }) {
         </Link>
       );
     }
+    if (part.kind === 'board') {
+      return (
+        <Link
+          key={index}
+          href={`/boards/${part.boardId}`}
+          className="rounded bg-primary/10 px-1 font-medium text-primary hover:underline"
+        >
+          {part.title}
+        </Link>
+      );
+    }
     return (
       <Link
         key={index}
-        href={`/boards/${part.boardId}`}
-        className="rounded bg-primary/10 px-1 font-medium text-primary hover:underline"
+        href={`/places/${part.placeId}`}
+        className="inline-flex items-center gap-1 rounded bg-primary/10 px-1 font-medium text-primary hover:underline"
       >
         {part.title}
       </Link>

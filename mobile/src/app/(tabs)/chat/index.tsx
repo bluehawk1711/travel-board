@@ -205,7 +205,7 @@ function ConversationRow({
       accessibilityLabel={`${title}${unread ? `, ${unread} unread messages` : ''}`}
       style={({ pressed }) => [
         styles.row,
-        { borderColor: theme.chatBorder, backgroundColor: theme.chatSurface },
+        { borderBottomColor: theme.chatBorder },
         pressed && { backgroundColor: theme.chatMuted },
       ]}
     >
@@ -214,7 +214,7 @@ function ConversationRow({
         uri={isDirect ? other?.avatarUrl : board?.coverImageUrl}
         group={!isDirect}
         board={conversation.type === 'BOARD'}
-        size={44}
+        size={52}
       />
       <View style={styles.rowContent}>
         <View style={styles.rowTop}>
@@ -230,10 +230,23 @@ function ConversationRow({
         </View>
         <View style={styles.previewRow}>
           {mine ? <ThemedText type="smallBold" style={{ color: theme.textSecondary }}>✓</ThemedText> : null}
-          <ThemedText numberOfLines={1} style={[styles.preview, unread > 0 && { color: theme.text }]} themeColor="textSecondary">
+          <ThemedText
+            numberOfLines={1}
+            style={[
+              styles.preview,
+              unread > 0 && { color: theme.text, fontWeight: '600' },
+            ]}
+            themeColor="textSecondary"
+          >
             {subtitle}
           </ThemedText>
-          {unread > 0 ? <View style={[styles.unreadDot, { backgroundColor: theme.accent }]} /> : null}
+          {unread > 0 ? (
+            <View style={[styles.unreadBadge, { backgroundColor: theme.accent }]}>
+              <ThemedText style={[styles.unreadCount, { color: BRAND_COLORS.charcoal }]}>
+                {unread > 99 ? '99+' : unread}
+              </ThemedText>
+            </View>
+          ) : null}
         </View>
       </View>
     </Pressable>
@@ -243,21 +256,22 @@ function ConversationRow({
 const styles = StyleSheet.create({
   safe: { flex: 1, minHeight: 0, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth },
   list: { flex: 1, minHeight: 0 },
-  listHeader: { gap: 4, paddingBottom: 2 },
-  header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 2, paddingBottom: 0 },
-  title: { fontSize: 22, lineHeight: 28, letterSpacing: -0.4, fontWeight: '800' },
+  listHeader: { gap: 6, paddingBottom: 4 },
+  header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 2 },
+  title: { fontSize: 26, lineHeight: 32, letterSpacing: -0.6, fontWeight: '800' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  search: { paddingHorizontal: 12 },
-  filters: { alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingBottom: 2 },
-  sectionHeader: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 1, paddingBottom: 2 },
-  sectionLabel: { fontSize: 10, letterSpacing: 1.15 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58, paddingHorizontal: 8, marginHorizontal: 10, marginVertical: 2, borderWidth: StyleSheet.hairlineWidth, borderRadius: 15 },
-  rowContent: { flex: 1, minWidth: 0, gap: 2, paddingVertical: 5 },
+  search: { paddingHorizontal: 16 },
+  filters: { alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 4 },
+  sectionHeader: { minHeight: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  sectionLabel: { fontSize: 11, letterSpacing: 0.9 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  rowContent: { flex: 1, minWidth: 0, gap: 3 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  name: { flexShrink: 1, minWidth: 0, fontSize: 14, lineHeight: 19, fontWeight: '700' },
+  name: { flexShrink: 1, minWidth: 0, fontSize: 16, lineHeight: 21, fontWeight: '700' },
   kind: { fontSize: 10, lineHeight: 15 },
-  time: { marginLeft: 'auto', fontSize: 10, lineHeight: 15 },
-  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 18 },
-  preview: { flex: 1, fontSize: 12, lineHeight: 17 },
-  unreadDot: { width: 7, height: 7, borderRadius: 4, marginLeft: 4 },
+  time: { marginLeft: 'auto', fontSize: 11, lineHeight: 15, fontWeight: '500' },
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20 },
+  preview: { flex: 1, fontSize: 13, lineHeight: 18 },
+  unreadBadge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  unreadCount: { fontSize: 11, lineHeight: 14, fontWeight: '700' },
 });

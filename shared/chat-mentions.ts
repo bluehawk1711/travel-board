@@ -1,7 +1,7 @@
 const UUID_PATTERN =
   '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
-const MESSAGE_TOKEN_SOURCE = String.raw`\[\[(board|user):(${UUID_PATTERN}):([^\]]{0,120})\]\]`;
 const USER_TOKEN_SOURCE = String.raw`\[\[user:(${UUID_PATTERN}):([^\]]{0,120})\]\]`;
+const CHAT_TOKEN_SOURCE = String.raw`\[\[(?:(board|user):(${UUID_PATTERN}):([^\]]{0,120})|place:(${UUID_PATTERN}):([^\]]{0,1800}))\]\]`;
 
 export const MAX_CHAT_MENTIONS = 20;
 
@@ -97,7 +97,70 @@ export function serializeDraftMentions(input: string, mentions: readonly DraftMe
 export type ChatMessagePart =
   | { kind: 'text'; text: string }
   | { kind: 'board'; boardId: string; title: string }
-  | { kind: 'user'; userId: string; name: string };
+  | { kind: 'user'; userId: string; name: string }
+  | {
+      kind: 'place';
+      placeId: string;
+      title: string;
+      subtitle: string;
+      imageUrl: string | null;
+    };
+
+export interface ChatPlaceShare {
+  placeId: string;
+  title: string;
+  subtitle?: string | null;
+  imageUrl?: string | null;
+}
+
+const PLACE_FIELD_LIMITS = { title: 80, subtitle: 60, imageUrl: 240 } as const;
+
+function encodePlaceField(value: string | null | undefined, limit: number): string {
+  const clean = (value ?? '')
+    .replace(/[\[\]|\r\n\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, limit);
+  return clean ? encodeURIComponent(clean) : '';
+}
+
+function decodePlaceField(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/** Place cards carry their display data in the token so no extra lookup is needed. */
+export function formatPlaceToken(place: ChatPlaceShare): string {
+  const label = [
+    encodePlaceField(place.title, PLACE_FIELD_LIMITS.title),
+    encodePlaceField(place.subtitle, PLACE_FIELD_LIMITS.subtitle),
+    encodePlaceField(place.imageUrl, PLACE_FIELD_LIMITS.imageUrl),
+  ].join('|');
+  return `[[place:${place.placeId.toLowerCase()}:${label}]]`;
+}
+
+export function insertPlaceToken(draft: string, place: ChatPlaceShare): string {
+  const token = formatPlaceToken(place);
+  const trimmed = draft.replace(/\s+$/, '');
+  return trimmed ? `${trimmed} ${token} ` : `${token} `;
+}
+
+function parsePlaceToken(placeId: string, label: string): ChatMessagePart {
+  const [rawTitle = '', rawSubtitle = '', rawImage = ''] = label.split('|');
+  const title = safeMentionLabel(decodePlaceField(rawTitle)) || 'Place';
+  const subtitle = safeMentionLabel(decodePlaceField(rawSubtitle));
+  const image = decodePlaceField(rawImage).trim();
+  return {
+    kind: 'place',
+    placeId: placeId.toLowerCase(),
+    title,
+    subtitle,
+    imageUrl: /^https?:\/\//i.test(image) ? image.slice(0, 500) : null,
+  };
+}
 
 export function safeMentionLabel(value: string): string {
   return value.replace(/[\[\]\r\n\u0000-\u001f]/g, '').trim().slice(0, 120);
@@ -139,20 +202,24 @@ export function canonicalizeUserMentions(
   );
 }
 
-/** Split stored board and user mention tokens for rich message rendering. */
+/** Split stored board, user and place tokens for rich message rendering. */
 export function splitChatMessageMentions(body: string): ChatMessagePart[] {
   const parts: ChatMessagePart[] = [];
   let cursor = 0;
-  for (const match of body.matchAll(new RegExp(MESSAGE_TOKEN_SOURCE, 'g'))) {
+  for (const match of body.matchAll(new RegExp(CHAT_TOKEN_SOURCE, 'g'))) {
     const index = match.index ?? 0;
     if (index > cursor) parts.push({ kind: 'text', text: body.slice(cursor, index) });
     const kind = match[1];
-    const id = match[2]!;
-    const label = safeMentionLabel(match[3]!);
-    if (kind === 'user') {
-      parts.push({ kind: 'user', userId: id.toLowerCase(), name: label || 'Traveler' });
+    if (kind) {
+      const id = match[2]!;
+      const label = safeMentionLabel(match[3]!);
+      if (kind === 'user') {
+        parts.push({ kind: 'user', userId: id.toLowerCase(), name: label || 'Traveler' });
+      } else {
+        parts.push({ kind: 'board', boardId: id, title: label || 'Board' });
+      }
     } else {
-      parts.push({ kind: 'board', boardId: id, title: label || 'Board' });
+      parts.push(parsePlaceToken(match[4]!, match[5]!));
     }
     cursor = index + match[0].length;
   }

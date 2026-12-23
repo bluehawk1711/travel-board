@@ -3,12 +3,11 @@ import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
-import { Ionicons } from '@/components/ui/brand-icons';
 
 import { AuthError } from '@/components/auth-shell';
+import { GoogleGlyph } from '@/components/google-glyph';
 import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing, TouchTarget } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { TouchTarget } from '@/constants/theme';
 import { api, ApiError } from '@/lib/api';
 import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
@@ -32,7 +31,6 @@ export function GoogleButton({
   onboardingProfile?: OnboardingProfileInput;
   onAccountCreated?: () => Promise<void>;
 } = {}) {
-  const theme = useTheme();
   const router = useRouter();
   const setSession = useAuthStore((state) => state.setSession);
   const [error, setError] = useState<string | null>(null);
@@ -78,21 +76,19 @@ export function GoogleButton({
         accessibilityLabel={UI_MESSAGES.AUTH.GOOGLE_CONTINUE}
         style={({ pressed }) => [
           styles.button,
-          {
-            backgroundColor: theme.surfaceCard,
-            borderColor: theme.borderSubtle,
-          },
           pressed && styles.pressed,
           !request && styles.disabled,
           style,
         ]}
       >
         {request ? (
-          <Ionicons name="logo-google" size={18} color={theme.primary} />
+          <GoogleGlyph size={20} />
         ) : (
-          <ActivityIndicator size="small" color={theme.textSecondary} />
+          <ActivityIndicator size="small" color="#4285F4" />
         )}
-        <ThemedText type="smallBold">{UI_MESSAGES.AUTH.GOOGLE_CONTINUE}</ThemedText>
+        <ThemedText type="smallBold" style={styles.label}>
+          {UI_MESSAGES.AUTH.GOOGLE_CONTINUE}
+        </ThemedText>
       </Pressable>
       {error ? <AuthError message={error} /> : null}
     </>
@@ -104,15 +100,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.two,
+    gap: 12,
     width: '100%',
-    minHeight: TouchTarget,
-    borderRadius: Radius.full,
-    borderWidth: 1.5,
+    minHeight: Math.max(TouchTarget, 52),
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    borderWidth: 1,
+    backgroundColor: '#FFFFFF',
+    borderColor: '#747775',
+  },
+  label: {
+    color: '#1F1F1F',
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+    letterSpacing: 0.1,
   },
   pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.99 }],
+    backgroundColor: '#F2F3F4',
   },
   disabled: {
     opacity: 0.6,

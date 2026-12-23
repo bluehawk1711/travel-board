@@ -19,6 +19,7 @@ import { BottomTabInset, Shadows, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { api, placeCredit } from '@/lib/api';
+import { useDeviceLocationStore } from '@/lib/device-location';
 import { queryKeys } from '@/lib/query-keys';
 
 const bannerIcons: Record<DiscoveryBanner['icon'], keyof typeof Ionicons.glyphMap> = {
@@ -33,34 +34,66 @@ export default function SearchScreen() {
   const meQuery = useQuery({ queryKey: queryKeys.me(), queryFn: api.me });
   const me = meQuery.data?.user;
   const homeBase = me?.homeBase?.trim() ?? '';
+  const storedLocation = useDeviceLocationStore((state) => state.location);
+  const nearby: {
+    latitude?: number;
+    longitude?: number;
+    radiusMeters?: number;
+  } = storedLocation && !query && !homeBase
+    ? {
+        latitude: storedLocation.latitude,
+        longitude: storedLocation.longitude,
+        radiusMeters: 30_000,
+      }
+    : {};
   useEffect(() => {
     const timer = setTimeout(() => setQuery(input.trim().slice(0, 120)), 280);
     return () => clearTimeout(timer);
   }, [input]);
 
   const PAGE_SIZE = 20;
-  const providerQuery = query || (homeBase ? `popular attractions in ${homeBase}` : 'popular places in India');
+  const providerQuery = query || (homeBase
+    ? `popular attractions in ${homeBase}`
+    : storedLocation
+      ? 'popular places near me'
+      : 'popular places in India');
   const places = useInfiniteQuery({
     queryKey: query
       ? ['catalog', 'mobile-search', query]
-      : ['catalog', 'inspiration', homeBase],
+      : ['catalog', 'inspiration', homeBase, storedLocation?.latitude ?? null, storedLocation?.longitude ?? null],
     enabled: Boolean(query) || meQuery.isSuccess || meQuery.isError,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => {
       if (pageParam) {
         const page = await api.discoverCatalogPlaces(
           providerQuery,
-          { maxResults: PAGE_SIZE, pageToken: pageParam },
+          { maxResults: PAGE_SIZE, pageToken: pageParam, ...nearby },
           signal,
         );
         return { items: page.items, nextPageToken: page.nextPageToken };
       }
       const localRequest = query
         ? api.getCatalogPlaces({ q: query, limit: 24 }, signal)
-        : api.getCatalogPlaces({ limit: 50 }, signal);
+        : api.getCatalogPlaces(
+            {
+              limit: 50,
+              ...(nearby.latitude != null
+                ? {
+                    lat: nearby.latitude,
+                    lng: nearby.longitude,
+                    radius: nearby.radiusMeters,
+                  }
+                : {}),
+            },
+            signal,
+          );
       const [local, provider] = await Promise.allSettled([
         localRequest,
-        api.discoverCatalogPlaces(providerQuery, { maxResults: PAGE_SIZE }, signal),
+        api.discoverCatalogPlaces(
+          providerQuery,
+          { maxResults: PAGE_SIZE, ...nearby },
+          signal,
+        ),
       ]);
       if (signal.aborted) throw new Error('aborted');
       if (local.status === 'rejected' && provider.status === 'rejected') throw local.reason;

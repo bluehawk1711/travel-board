@@ -367,12 +367,20 @@ export const UI_MESSAGES = {
     SEND_FAILED: 'Message not sent. Your draft is saved below. Try again.',
     START_FAILED: 'Couldn’t start this chat. Please try again.',
     UNAVAILABLE: 'This conversation is no longer available to you.',
-    MESSAGE_TOO_LONG: 'Keep the message and board attachment under 2,000 characters.',
+    MESSAGE_TOO_LONG: 'Keep the message and attachments under 2,000 characters.',
     BOARDS_FAILED: 'Couldn’t load your boards. Try again.',
     MENTION_BOARD: 'Mention a board',
     MENTION_BOARD_TITLE: 'Mention a board',
     MENTION_EMPTY: 'You have no boards to mention yet',
     TYPE_MESSAGE: 'Type a message…',
+    SAY_SOMETHING: 'Say something',
+    SHARE_PLACE: 'Share a place',
+    SHARE_BOARD: 'Share a board',
+    PLACE_SEARCH: 'Search places',
+    PLACE_SEARCH_EMPTY: 'No places found.',
+    PLACES_FAILED: 'Couldn’t load places. Try again.',
+    PLACE_LABEL: 'PLACE',
+    BOARD_LABEL: 'TRAVEL BOARD',
     SEND: 'Send',
   },
   COMMON: {
@@ -401,6 +409,19 @@ export const UI_MESSAGES = {
     CROP_16_9: '16:9',
     USE_PHOTO: 'Use photo',
   },
+  /** Pre-login device location permission prompt (mobile). */
+  LOCATION: {
+    TITLE: 'See places near you',
+    BODY: 'Allow location so we can show accurate places around you.',
+    ALLOW: 'Allow location',
+    NOT_NOW: 'Not now',
+    ON_TITLE: 'Location is on',
+    ON_BODY: 'We will show places near you.',
+    DENIED_BODY:
+      'Location is off. Enable it in your device settings to see places near you.',
+    OPEN_SETTINGS: 'Open settings',
+    UNAVAILABLE: 'Could not get your location. Try again.',
+  },
   /** Bottom navigation destinations. */
   NAV: {
     HOME: 'Home',
@@ -420,6 +441,8 @@ export const UI_MESSAGES = {
     EMAIL_REQUIRED: 'Enter your email',
     EMAIL_PASSWORD_REQUIRED: 'Enter your email and password',
     HAVE_ACCOUNT: 'Already have an account?',
+    NO_ACCOUNT: "Don't have an account?",
+    SIGN_UP: 'Sign up',
     NEW_HERE: 'New to Outscout?',
     JOIN_TAGLINE: 'Join Outscout to create, save and share trips.',
     /** Sign-in screen hero. */
@@ -441,6 +464,7 @@ export const UI_MESSAGES = {
     HIDE_PASSWORD: 'Hide password',
     /** Divider label between the password form and the Google button. */
     OR: 'or',
+    CONTINUE_WITH: 'or continue with',
     GOOGLE_CONTINUE: 'Continue with Google',
     SIGN_IN_META: 'Sign in to Outscout.',
     SIGN_UP_META: 'Join Outscout and start planning trips with friends.',

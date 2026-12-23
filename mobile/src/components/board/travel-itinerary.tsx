@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Image } from 'expo-image';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Linking, Pressable, Share, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -23,6 +24,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, workspaceApi } from '@/lib/api';
 import type { BoardDetail, BoardItem, BoardSection } from '@/lib/board-types';
 import { sectionDate } from '@/lib/board-display';
+import { dayAccent, dayBorder, dayTint, placeIconFor, type PlaceVisual } from '@/lib/place-visuals';
 import { queryKeys } from '@/lib/query-keys';
 import { TravelPhotoCredit, TripChoices, TripError, TripField, TripPanel, tripStyles } from './workspace-controls';
 import { canPrintTripPdf, exportTripPdf } from '@/lib/trip-pdf';
@@ -45,7 +47,7 @@ function nativeSourcePlan(board: BoardDetail): ItineraryPlan {
   })) };
 }
 
-function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onItem, onReorderDays, onReorderItems, scrollRef }: {
+function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onItem, onReorderDays, onReorderItems, scrollRef, accentForDay, entryIcons }: {
   plan: ItineraryPlan;
   compact?: boolean;
   onDay?: (dayId: string) => void;
@@ -55,26 +57,39 @@ function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onI
   onReorderDays?: (ids: string[]) => void;
   onReorderItems?: (dayId: string, ids: string[]) => void;
   scrollRef?: AnimatedRef<Animated.ScrollView>;
+  accentForDay?: (dayId: string, index: number) => string;
+  entryIcons?: Record<string, PlaceVisual>;
 }) {
   const theme = useTheme();
   const [credit, setCredit] = useState<TripCoverCredit>();
   const canReorderDays = Boolean(onReorderDays) && !compact && plan.days.length > 1;
 
-  const renderEntry = (day: ItineraryPlan['days'][number], entry: ItineraryEntry, sortable: boolean, pictureId?: string) => {
+  const renderEntry = (day: ItineraryPlan['days'][number], entry: ItineraryEntry, sortable: boolean, index: number, accent: string, pictureId?: string) => {
     const open = onEntry ? () => onEntry(day.id, entry) : entry.itemId && onItem ? () => onItem(entry.itemId!) : undefined;
+    const look = (entry.itemId ? entryIcons?.[entry.itemId] : undefined) ?? placeIconFor({ type: entry.kind === 'meal' ? 'RESTAURANT' : 'PLACE', title: entry.title });
     const body = (
       <>
-        <ThemedText type="smallBold" style={styles.time}>{entry.startTime ?? '—'}</ThemedText>
+        {compact && <ThemedText type="smallBold" style={styles.time}>{entry.startTime ?? '—'}</ThemedText>}
+        {!compact && (
+          <View style={[styles.entryNumber, { backgroundColor: accent }]}>
+            <ThemedText style={styles.entryNumberText}>{index + 1}</ThemedText>
+          </View>
+        )}
         {!compact && entry.imageUrl && <Image source={entry.imageUrl} style={styles.thumbnail} contentFit="cover" recyclingKey={entry.id} />}
         <View style={tripStyles.grow}>
           <ThemedText type="smallBold">{entry.title}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">{[readable(entry.kind),
+          <ThemedText type="small" themeColor="textSecondary">{[!compact ? entry.startTime : null, readable(entry.kind),
             entry.durationMinutes ? entry.durationMinutes + ' min' : '',
             entry.startTime && entry.durationMinutes && clockMinutes(entry.startTime) + entry.durationMinutes < 1440
               ? 'Ends ' + clockTime(clockMinutes(entry.startTime) + entry.durationMinutes) : '',
             entry.locked ? 'Locked' : ''].filter(Boolean).join(' · ')}</ThemedText>
           {!compact && entry.notes && <ThemedText type="small">{entry.notes}</ThemedText>}
         </View>
+        {!compact && (
+          <View style={[styles.entryIcon, { backgroundColor: `${look.color}1A` }]}>
+            <MaterialCommunityIcons name={look.icon} size={17} color={look.color} />
+          </View>
+        )}
         {!compact && entry.photoCredit && entry.id !== pictureId && (
           <PillButton compact variant="ghost" label="Photo credit" onPress={() => setCredit(entry.photoCredit ?? undefined)} />
         )}
@@ -83,30 +98,52 @@ function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onI
     if (sortable && entry.itemId) {
       return (
         <Sortable.Item key={entry.id} id={entry.itemId}>
-          <View style={[styles.timelineItem, { borderColor: theme.borderSubtle }]}>
+          <View style={[styles.timelineItem, { borderColor: dayBorder(accent), backgroundColor: theme.surfaceCard }]}>
+            <Sortable.Handle accessibilityLabel={`Reorder ${entry.title}`} style={styles.dragHandle}>
+              <Ionicons name="reorder-three-outline" size={18} color={theme.textSecondary} />
+            </Sortable.Handle>
             <Pressable disabled={!open} accessibilityRole={open ? 'button' : undefined} onPress={open} style={styles.timelinePress}>
               {body}
             </Pressable>
-            <Sortable.Handle accessibilityLabel={`Reorder ${entry.title}`} style={styles.dragHandle}>
-              <Ionicons name="reorder-three-outline" size={20} color={theme.textSecondary} />
-            </Sortable.Handle>
           </View>
         </Sortable.Item>
       );
     }
+    if (compact) {
+      return (
+        <Pressable key={entry.id} disabled={!open} accessibilityRole={open ? 'button' : undefined} onPress={open}
+          style={[styles.timelineRow, { borderColor: theme.borderSubtle }]}>
+          {body}
+        </Pressable>
+      );
+    }
     return (
       <Pressable key={entry.id} disabled={!open} accessibilityRole={open ? 'button' : undefined} onPress={open}
-        style={[styles.timelineRow, { borderColor: theme.borderSubtle }]}>
+        style={[styles.timelineRow, { borderColor: dayBorder(accent), backgroundColor: theme.surfaceCard }]}>
         {body}
       </Pressable>
     );
   };
 
-  const renderDay = (day: ItineraryPlan['days'][number]) => {
+  const renderDay = (day: ItineraryPlan['days'][number], dayIndex: number) => {
     const picture = !compact ? day.entries.find((entry) => entry.imageUrl) : undefined;
     const sortableEntries = Boolean(onReorderItems) && !compact && day.entries.length > 1 && day.entries.every((entry) => Boolean(entry.itemId));
-    const card = (
+    const accent = accentForDay?.(day.id, dayIndex) ?? dayAccent(null, dayIndex);
+    const card = compact ? (
       <TripPanel>
+        <View style={tripStyles.split}>
+          <View style={tripStyles.grow}>
+            <ThemedText type="smallBold">{day.title}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">{day.date ? sectionDate(day.date, 0) : 'Date open'}</ThemedText>
+          </View>
+        </View>
+        {day.entries.length === 0 && <ThemedText type="small" themeColor="textSecondary">No places for this day yet.</ThemedText>}
+        <View style={styles.entryList}>
+          {day.entries.map((entry, entryIndex) => renderEntry(day, entry, false, entryIndex, accent, picture?.id))}
+        </View>
+      </TripPanel>
+    ) : (
+      <View style={[styles.dayCard, { backgroundColor: dayTint(accent), borderColor: dayBorder(accent) }]}>
         <View style={tripStyles.split}>
           <View style={[tripStyles.row, tripStyles.grow]}>
             {canReorderDays ? (
@@ -114,9 +151,14 @@ function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onI
                 <Ionicons name="reorder-three-outline" size={22} color={theme.textSecondary} />
               </Sortable.Handle>
             ) : null}
+            <View style={[styles.dayBadge, { backgroundColor: accent }]}>
+              <ThemedText style={styles.dayBadgeText}>{dayIndex + 1}</ThemedText>
+            </View>
             <View style={tripStyles.grow}>
-              <ThemedText type="subtitle">{day.title}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">{day.date ? sectionDate(day.date, 0) : 'Date open'}</ThemedText>
+              <ThemedText type="smallBold" numberOfLines={1}>{day.title}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                {[day.date ? sectionDate(day.date, 0) : 'Date open', `${day.entries.length} ${day.entries.length === 1 ? 'place' : 'places'}`].join(' · ')}
+              </ThemedText>
             </View>
           </View>
           {onDay && <PillButton compact variant="ghost" label="Edit day" onPress={() => onDay(day.id)} />}
@@ -130,16 +172,20 @@ function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onI
         {day.notes && <ThemedText type="small">{day.notes}</ThemedText>}
         {day.entries.length === 0 && <ThemedText type="small" themeColor="textSecondary">No places for this day yet.</ThemedText>}
         {sortableEntries ? (
-          <Sortable value={day.entries.map((entry) => entry.itemId!)} scrollRef={scrollRef} gap={0}
+          <Sortable value={day.entries.map((entry) => entry.itemId!)} scrollRef={scrollRef} gap={Spacing.two}
             onReorder={(ids) => onReorderItems?.(day.id, ids)}>
-            {day.entries.map((entry) => renderEntry(day, entry, true, picture?.id))}
+            {day.entries.map((entry, entryIndex) => renderEntry(day, entry, true, entryIndex, accent, picture?.id))}
           </Sortable>
-        ) : day.entries.map((entry) => renderEntry(day, entry, false, picture?.id))}
+        ) : day.entries.length > 0 ? (
+          <View style={styles.entryList}>
+            {day.entries.map((entry, entryIndex) => renderEntry(day, entry, false, entryIndex, accent, picture?.id))}
+          </View>
+        ) : null}
         {(onGenerate || onEntry) && <View style={tripStyles.wrap}>
           {onGenerate && <PillButton compact variant="secondary" label="Generate day" onPress={() => onGenerate(day.id)} />}
           {onEntry && <PillButton compact variant="secondary" label="Add activity" onPress={() => onEntry(day.id)} />}
         </View>}
-      </TripPanel>
+      </View>
     );
     if (onReorderDays && !compact) {
       return <Sortable.Item key={day.id} id={day.id}>{card}</Sortable.Item>;
@@ -329,6 +375,11 @@ export function TravelItinerary({ board, edit, onItem, onReorderDays, onReorderI
   const close = () => setEditor(undefined);
   const refresh = () => { close(); void client.invalidateQueries({ queryKey: queryKeys.board(board.id) }); };
   const saved = (value: ItineraryDocument) => { client.setQueryData(key, value); refresh(); };
+  const entryIcons = useMemo(() => {
+    const map: Record<string, PlaceVisual> = {};
+    for (const section of board.sections) for (const item of section.items) map[item.id] = placeIconFor(item);
+    return map;
+  }, [board.sections]);
   const canReorder = edit && !current?.plan && (
     (Boolean(onReorderDays) && plan.days.length > 1) ||
     (Boolean(onReorderItems) && plan.days.some((day) =>
@@ -386,6 +437,8 @@ export function TravelItinerary({ board, edit, onItem, onReorderDays, onReorderI
       onItem={(id) => { const item = board.sections.flatMap((section) => section.items).find((candidate) => id === candidate.id); if (item) onItem(item); }}
       onReorderDays={dayId ? undefined : edit && !current?.plan ? onReorderDays : undefined}
       onReorderItems={edit && !current?.plan ? onReorderItems : undefined}
+      accentForDay={(dayId, index) => dayAccent(board.sections.find((section) => section.id === dayId)?.color, index)}
+      entryIcons={entryIcons}
       scrollRef={scrollRef} />
     {editor?.kind === 'generate' && current && <ScheduleSheet document={current} boardId={board.id} dayId={editor.dayId} close={close} saved={saved} />}
     {editor?.kind === 'day' && <DayDetailsSheet board={board} day={editor.day} close={close} saved={refresh} />}
@@ -397,10 +450,17 @@ export function TravelItinerary({ board, edit, onItem, onReorderDays, onReorderI
 }
 
 const styles = StyleSheet.create({
-  timelineRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 51, paddingVertical: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
-  timelineItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
+  dayCard: { borderWidth: 1, borderRadius: Radius.xl, padding: Spacing.three, gap: Spacing.two },
+  dayBadge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  dayBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  entryList: { gap: Spacing.two },
+  entryNumber: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  entryNumberText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  entryIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  timelineRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 51, paddingHorizontal: Spacing.one, paddingVertical: Spacing.two, borderWidth: 1, borderRadius: Radius.lg },
+  timelineItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, borderWidth: 1, borderRadius: Radius.lg, paddingLeft: Spacing.one, paddingRight: Spacing.half },
   timelinePress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 51, paddingVertical: Spacing.two },
-  dragHandle: { paddingHorizontal: 5, paddingVertical: 9 },
+  dragHandle: { paddingHorizontal: 3, paddingVertical: 8 },
   time: { minWidth: 42, fontVariant: ['tabular-nums'] },
   thumbnail: { width: 50, height: 45, borderRadius: Radius.md },
   featuredPhoto: { height: 128, borderRadius: Radius.lg },
