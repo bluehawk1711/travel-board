@@ -84,3 +84,36 @@ test('web export uses browser printing without native bridge modules', async () 
   assert.deepEqual(loaded, ['expo-print']);
   assert.deepEqual(calls.map(([kind]) => kind), ['print']);
 });
+
+test('plan report PDF includes the Outscout watermark and full plan details', async () => {
+  const { pdf, calls } = loadPdf({ print: true, sharing: true });
+  await pdf.exportPlanReportPdf({
+    title: 'Jaipur plan', destination: 'Jaipur', description: 'Three days in the pink city',
+    coverImageUrl: null, coverCredit: null, startDate: '2026-12-24', endDate: '2026-12-26',
+    dateRangeLabel: '3 Days · Dec 24–26', ownerName: 'Asha', memberCount: 2,
+    currency: 'INR', travelers: ['Asha', 'Ravi'],
+    days: [{
+      id: 'day-1', title: 'Old city', date: '2026-12-24', dateLabel: 'Thu, Dec 24', accent: '#FF5722',
+      notes: 'Start early', accommodation: 'Haveli stay', spendingMinor: null, spendingCurrency: null,
+      stops: [{
+        id: 'stop-1', itemId: 'item-1', title: 'City Palace', kind: 'visit', startTime: '09:00', endTime: '10:30',
+        durationMinutes: 90, notes: null, imageUrl: null, city: 'Jaipur', category: 'Palace', costMinor: null,
+        icon: 'castle', iconColor: '#B5653A', legDistanceMeters: 1200, legDurationMinutes: 5, legEstimated: false, photoCredit: null,
+      }],
+      distanceMeters: 1200, travelMinutes: 5, activityMinutes: 90, startTime: '09:00', endTime: '10:30', estimatedDistance: false,
+    }],
+    unscheduled: [], placeCount: 1, distanceMeters: 1200, travelMinutes: 5, activityMinutes: 90, estimatedDistance: false,
+    budget: {
+      currency: 'INR', estimateMinor: 100000, actualMinor: 50000, plannedMinor: 50000, limitMinor: 150000,
+      remainingMinor: 50000, perPersonMinor: 50000, travelerCount: 2,
+      categories: [{ name: 'Food and drinks', actualMinor: 50000, plannedMinor: 50000, totalMinor: 100000, limitMinor: 100000 }],
+    },
+  });
+  const html = calls[0][1].html;
+  assert.match(html, /class="watermark"[^>]*>.*Outscout/s);
+  assert.match(html, /Jaipur plan/);
+  assert.match(html, /Old city/);
+  assert.match(html, /Budget overview|Budget snapshot/);
+  assert.match(html, /Travel 1\.2 km · 5 min/);
+  assert.match(html, /Planned with <strong>OUTSCOUT<\/strong>/);
+});

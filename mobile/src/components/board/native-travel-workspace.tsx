@@ -216,7 +216,7 @@ interface WorkspaceProps {
   setTab: (tab: TravelTab) => void;
   travelers?: { id: string; name: string; avatarUrl?: string | null }[];
   focusedId: string | null;
-  renderCanvas: () => ReactNode;
+  renderCanvas: (fullscreen: boolean) => ReactNode;
   onBack: () => void;
   onMembers: () => void;
   onShare: () => void;
@@ -322,17 +322,6 @@ export function NativeTravelWorkspace({
     onReorder(sectionId, ordered);
   };
 
-  /** Reorder the itinerary's trip days without moving the unscheduled section. */
-  const reorderTripDays = (planDayIds: string[]) => {
-    const daySet = new Set(planDayIds);
-    let cursor = 0;
-    const ordered = board.sections.map((section) =>
-      daySet.has(section.id) ? planDayIds[cursor++]! : section.id,
-    );
-    hapticFeedback('medium');
-    onReorderDays(ordered);
-  };
-
   const changeTab = (next: TravelTab) => {
     if (next === tab) return;
     hapticFeedback('selection');
@@ -422,7 +411,7 @@ export function NativeTravelWorkspace({
         </View>
         <View style={[styles.canvas, { borderColor: theme.borderSubtle, backgroundColor: theme.backgroundElement, height: full ? Math.max(350, height - 90) : 368 }]}
           onTouchStart={() => setTouchingCanvas(true)} onTouchEnd={() => setTouchingCanvas(false)} onTouchCancel={() => setTouchingCanvas(false)}>
-          {renderCanvas()}
+          {renderCanvas(full)}
         </View>
         {!full && <>
           {board.sections.length === 0 ? (
@@ -567,9 +556,7 @@ export function NativeTravelWorkspace({
           board={board}
           edit={editable}
           onItem={onOpen}
-          scrollRef={scroll}
-          onReorderDays={editable ? reorderTripDays : undefined}
-          onReorderItems={editable ? reorderVisits : undefined}
+          onOpenBudget={() => changeTab('budget')}
         />
       )}
       {tab === 'budget' && <TravelBudget board={board} editable={editable} />}

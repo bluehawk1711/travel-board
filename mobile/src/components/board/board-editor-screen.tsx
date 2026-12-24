@@ -1915,8 +1915,8 @@ export default function BoardDetailScreen() {
               onChecklists={(startForm) => { setChecklistsStartForm(Boolean(startForm)); setShowChecklists(true); }}
               onOptions={() => setShowTripOptions(true)} onCopy={handleCopy} copying={copyPending}
               onFullMap={() => router.push({ pathname: '/board/[id]/map', params: { id: board.id, ...(mapFocus ? { focus: mapFocus } : {}) } })}
-              renderCanvas={() => <BoardCanvas items={allItems.filter(isDestination)} sections={board.sections}
-                travelBoardId={board.id} travelerId={viewer?.id} canEdit={!!canEdit} onOpenItem={(item) => setVisitId(item.id)}
+              renderCanvas={(fullscreen) => <BoardCanvas items={allItems.filter(isDestination)} sections={board.sections}
+                travelBoardId={board.id} travelerId={viewer?.id} canEdit={!!canEdit} showControls={fullscreen} onOpenItem={(item) => setVisitId(item.id)}
                 onOpenSection={(sectionId) => { setDayFilter(sectionId); setTravelTab('itinerary'); }}
                 onCommitNodes={handleCanvasNodes} onCommitFrame={(sectionId, frame) => void handleCanvasFrame(sectionId, frame)}
                 onMoveToSection={(item, sectionId) => void handleMoveItemToDay(item, sectionId)}

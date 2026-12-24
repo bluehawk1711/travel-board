@@ -669,6 +669,7 @@ export function BoardCanvas({
   onCursorMove,
   travelBoardId,
   travelerId,
+  showControls = true,
 }: {
   items: BoardItem[];
   sections: BoardSection[];
@@ -694,6 +695,8 @@ export function BoardCanvas({
   onCursorMove?: (cursor: { x: number; y: number; nodeId: string | null }) => void;
   travelBoardId?: string;
   travelerId?: string;
+  /** Show the canvas management controls (undo, zoom, fit, reset) only when asked. */
+  showControls?: boolean;
 }) {
   const theme = useTheme();
   const travel = Boolean(travelBoardId);
@@ -1344,25 +1347,27 @@ export function BoardCanvas({
         </>
       ) : null}
 
-      <View style={styles.zoomBar}>
-        <ToolButton
-          icon="arrow-undo-outline"
-          label="Undo"
-          onPress={undo}
-          disabled={undoStack.length === 0 || !canEdit || saving}
-        />
-        <ToolButton
-          icon="arrow-redo-outline"
-          label="Redo"
-          onPress={redo}
-          disabled={redoStack.length === 0 || !canEdit || saving}
-        />
-        <ToolButton icon="remove" label="Zoom out" onPress={() => zoomBy(1 / 1.25)} />
-        <ToolButton icon="add" label="Zoom in" onPress={() => zoomBy(1.25)} />
-        <ToolButton icon="scan-outline" label="Zoom to fit" onPress={zoomToFit} />
-        <ToolButton icon="contract-outline" label="Reset view" onPress={resetView} />
-        {travel && canEdit && <ToolButton icon="grid-outline" label="Arrange destinations" onPress={() => setLayoutsOpen(true)} disabled={saving || !items.length || items.length > 100} />}
-      </View>
+      {showControls ? (
+        <View style={styles.zoomBar}>
+          <ToolButton
+            icon="arrow-undo-outline"
+            label="Undo"
+            onPress={undo}
+            disabled={undoStack.length === 0 || !canEdit || saving}
+          />
+          <ToolButton
+            icon="arrow-redo-outline"
+            label="Redo"
+            onPress={redo}
+            disabled={redoStack.length === 0 || !canEdit || saving}
+          />
+          <ToolButton icon="remove" label="Zoom out" onPress={() => zoomBy(1 / 1.25)} />
+          <ToolButton icon="add" label="Zoom in" onPress={() => zoomBy(1.25)} />
+          <ToolButton icon="scan-outline" label="Zoom to fit" onPress={zoomToFit} />
+          <ToolButton icon="contract-outline" label="Reset view" onPress={resetView} />
+          {travel && canEdit && <ToolButton icon="grid-outline" label="Arrange destinations" onPress={() => setLayoutsOpen(true)} disabled={saving || !items.length || items.length > 100} />}
+        </View>
+      ) : null}
       {layoutsOpen && <AppSheet title="Arrange destinations" onClose={() => setLayoutsOpen(false)}>
         <PillButton label="Horizontal journey" variant="secondary" onPress={() => arrange('horizontal')} />
         <PillButton label="Vertical journey" variant="secondary" onPress={() => arrange('vertical')} />

@@ -471,6 +471,7 @@ export const UI_MESSAGES = {
   },
   BOARDS: {
     PDF_REQUIRES_UPDATE: 'PDF export needs the latest Outscout app build. Update the app, or use Share summary for this trip.',
+    PLAN_PDF_FAILED: 'Could not create the plan PDF. Try again.',
     LOCATION_PERMISSION_NEEDED: 'Allow location access to center the trip map on your position.',
     CANVAS_SAVING: 'Saving layout…',
     CANVAS_SYNCED: 'Layout synced',

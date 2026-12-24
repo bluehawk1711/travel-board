@@ -741,3 +741,11 @@
 - Checklist sheet now matches the mock: filter chips All/Shared/Private, Reorder toggle, checklist cards with visibility badge, progress bar, task circles, high/low priority labels, completed timestamp, option menus, Add task row, starter checklist option inside New checklist, and a full-width orange New checklist button.
 - Announcements and notes sheets use the same card style, option menus, visibility/pinned badges, count cards and orange primary actions; Notes auto-save no longer closes the editor while editing. Travelers sheet has a subtitle; shared ActionRow adds grouped rows, trailing content and AnchoredMenu supports compact sizes; AppSheet supports a header thumbnail (`leading`) and neutral notification card.
 - Checks: mobile `tsc --noEmit` passes; targeted ESLint on changed files reports 0 errors. No emulator or device was used - the redesigns are owner-run and unverified on a device.
+
+## 2026-12-24 - Full-screen canvas controls and premium trip plan report
+
+- Board canvas now shows its six management controls (undo, redo, zoom out, zoom in, zoom to fit, reset view) only in full-screen mode. The normal embedded canvas stays clean.
+- The board editor Itinerary tab now opens a premium trip plan report: cover hero, plan-at-a-glance summary, trip details, budget overview and category breakdown, day cards with places, stop timings, route distances and travel times, plus unscheduled places. It uses existing app cards, orange accent buttons, day colours and typography.
+- Added `mobile/src/lib/plan-report.ts` to merge board details, saved itinerary entries, budget totals and day route data into one report. Straight-line estimates are marked with `~` when a road route is not available.
+- Added a `Download PDF` action using `exportPlanReportPdf`. The PDF has the Outscout watermark, premium cover, summary, budget breakdown, day-by-day stops and a footer. The existing presentation PDF export now uses the same watermarked style.
+- Checks: mobile `tsc --noEmit` passes, targeted ESLint on changed files reports 0 errors, and `pnpm test:pdf` passes 5 tests. No emulator or device was used - the report UI and PDF share sheet are owner-run and unverified on a device.
