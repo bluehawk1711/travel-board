@@ -4,7 +4,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BoardForm, type BoardFormValues } from '@/components/board-form';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -35,6 +35,7 @@ export default function EditBoardScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [error, setError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const query = useQuery({
     queryKey: queryKeys.board(id),
@@ -85,15 +86,8 @@ export default function EditBoardScreen() {
   );
 
   const confirmDelete = useCallback(() => {
-    Alert.alert('Delete board', 'This permanently removes the board.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => deleteMutation.mutate(),
-      },
-    ]);
-  }, [deleteMutation]);
+    setDeleteOpen(true);
+  }, []);
 
   if (query.isLoading) {
     return (
@@ -208,6 +202,16 @@ export default function EditBoardScreen() {
             </Pressable>
           ) : null}
         </ScrollView>
+        <ConfirmDialog
+          visible={deleteOpen}
+          title="Delete board?"
+          message="This permanently removes the board."
+          confirmLabel="Delete"
+          destructive
+          loading={deleting}
+          onConfirm={() => deleteMutation.mutate()}
+          onClose={() => setDeleteOpen(false)}
+        />
       </SafeAreaView>
     </KeyboardAvoidingView>
   );

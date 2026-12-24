@@ -4,12 +4,13 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
 import { AppSelect } from '@/components/ui/app-select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { Chip, PillButton } from '@/components/ui/pill-button';
 import { ThemedInput } from '@/components/ui/themed-input';
@@ -132,6 +133,7 @@ function EntryEditor({ boardId, day, date, draft, onClose }: {
   const [photos, setPhotos] = useState(metadata?.photos ?? []);
   const [picks, setPicks] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [pickError, setPickError] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const save = useMutation({
     mutationFn: async (remove: boolean) => {
       if (remove && entry) { await api.deleteItem(boardId, day.id, entry.id); return; }
@@ -199,11 +201,18 @@ function EntryEditor({ boardId, day, date, draft, onClose }: {
       <View style={styles.row}>
         <PillButton compact label="Save entry" loading={save.isPending} disabled={!title.trim()} onPress={() => save.mutate(false)} />
         <PillButton compact label="Cancel" variant="ghost" disabled={save.isPending} onPress={onClose} />
-        {entry ? <PillButton compact label="Delete entry" variant="ghost" disabled={save.isPending} onPress={() => Alert.alert('Delete this journal entry?', undefined, [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Delete', style: 'destructive', onPress: () => save.mutate(true) },
-        ])} /> : null}
+        {entry ? <PillButton compact label="Delete entry" variant="ghost" disabled={save.isPending} onPress={() => setDeleteOpen(true)} /> : null}
       </View>
+      <ConfirmDialog
+        visible={deleteOpen}
+        title="Delete journal entry?"
+        message={entry ? `“${entry.title}” will be removed from this day.` : undefined}
+        confirmLabel="Delete"
+        destructive
+        loading={save.isPending}
+        onConfirm={() => { setDeleteOpen(false); save.mutate(true); }}
+        onClose={() => setDeleteOpen(false)}
+      />
     </View>
   );
 }

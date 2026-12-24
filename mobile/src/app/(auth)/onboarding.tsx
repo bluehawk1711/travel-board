@@ -22,7 +22,6 @@ import { useOnboardingStore } from '@/lib/onboarding-store';
 import { hapticFeedback } from '@/lib/haptics';
 import {
   APP,
-  BRAND_COLORS,
   ONBOARDING_INTEREST_LABELS,
   ONBOARDING_PLAN_DESCRIPTIONS,
   ONBOARDING_PLAN_LABELS,
@@ -89,7 +88,7 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const accent = theme.accent;
-  const accentForeground = BRAND_COLORS.charcoal;
+  const accentForeground = theme.onAccent;
   const plan = useOnboardingStore((state) => state.plan);
   const interests = useOnboardingStore((state) => state.interests);
   const setPlan = useOnboardingStore((state) => state.setPlan);
@@ -389,7 +388,7 @@ function SelectionCard({
               type="smallBold"
               numberOfLines={2}
               style={{
-                color: BRAND_COLORS.charcoal,
+                color: selected ? theme.onAccent : '#18191B',
                 textAlign: 'center',
               }}
             >
@@ -399,7 +398,7 @@ function SelectionCard({
         ) : null}
         {selected && !compact ? (
           <View style={[styles.check, { backgroundColor: accent }]}>
-            <Ionicons name="checkmark" size={15} color={BRAND_COLORS.charcoal} />
+            <Ionicons name="checkmark" size={15} color={theme.onAccent} />
           </View>
         ) : null}
       </View>
@@ -409,7 +408,7 @@ function SelectionCard({
             type="smallBold"
             numberOfLines={1}
             style={{
-              color: selected ? BRAND_COLORS.charcoal : theme.text,
+              color: selected ? theme.onAccent : theme.text,
               fontSize: 16,
               lineHeight: 21,
             }}
@@ -421,7 +420,7 @@ function SelectionCard({
               type="small"
               numberOfLines={2}
               style={{
-                color: selected ? BRAND_COLORS.charcoal : theme.textSecondary,
+                color: selected ? theme.onAccent : theme.textSecondary,
               }}
             >
               {description}

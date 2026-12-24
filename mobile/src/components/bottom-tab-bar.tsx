@@ -436,14 +436,14 @@ export function BottomTabBar({ state, navigation }: BottomTabBarProps) {
           >
             <MenuRow
               title="Create Scoutboard"
-              art={require('@/assets/experience/trip.png')}
+              art={require('@/assets/Scoutboard Travel Planning Board.png')}
               onPress={() => runAction('/board/create')}
               style={rowOneStyle}
               disabled={!menuOpen}
             />
             <MenuRow
               title="Share your experience"
-              art={require('@/assets/experience/hangout.png')}
+              art={require('@/assets/Polaroid Travel Photos with Plus Button.png')}
               onPress={() => runAction('/experience/new')}
               style={rowTwoStyle}
               disabled={!menuOpen}

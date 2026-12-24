@@ -15,7 +15,6 @@ import { ProfileUserRow } from '@/components/profile/profile-user-row';
 import { UserReportSheet } from '@/components/profile/user-report-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { AnchoredMenu } from '@/components/ui/anchored-menu';
-import { IconButton } from '@/components/ui/icon-button';
 import { PillButton } from '@/components/ui/pill-button';
 import { BottomTabInset, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -234,7 +233,6 @@ export default function UserProfileScreen() {
   const requests: FollowRequestUser[] = requestsQuery.data?.items ?? [];
   const pendingCount = requestsQuery.data?.total ?? requests.length;
   const followersPreview = followersPreviewQuery.data;
-  const handle = profile ? profile.name : 'Profile';
 
   const header = profile ? (
     <View style={styles.headerWrap}>
@@ -441,33 +439,22 @@ export default function UserProfileScreen() {
       ]
     : [];
 
+  const headerActions = profile
+    ? [
+        { key: 'share', label: profile.isMe ? 'Share profile' : 'Share', onPress: () => void shareProfile() },
+        ...(profile.isMe
+          ? [{ key: 'settings', label: 'Settings', onPress: () => router.push('/settings') }]
+          : menuActions),
+      ]
+    : [];
+
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top', 'left', 'right']}>
       <ScreenHeader
-        title={handle}
-        align="left"
+        title=""
         actions={
-          profile ? (
-            <>
-              <IconButton
-                icon="share-outline"
-                label="Share profile"
-                size={40}
-                backgroundColor={theme.backgroundElement}
-                onPress={() => void shareProfile()}
-              />
-              {profile.isMe ? (
-                <IconButton
-                  icon="settings-outline"
-                  label="Settings"
-                  size={40}
-                  backgroundColor={theme.backgroundElement}
-                  onPress={() => router.push('/settings')}
-                />
-              ) : menuActions.length > 0 ? (
-                <AnchoredMenu label="Profile actions" actions={menuActions} />
-              ) : null}
-            </>
+          headerActions.length > 0 ? (
+            <AnchoredMenu label="Profile actions" actions={headerActions} />
           ) : undefined
         }
       />
@@ -537,7 +524,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four, gap: Spacing.two },
   listContent: { paddingHorizontal: Spacing.three, paddingTop: 0 },
   cell: { padding: Spacing.half, flex: 1 },
-  headerWrap: { gap: Spacing.three, marginBottom: Spacing.two },
+  headerWrap: { gap: Spacing.three, marginBottom: Spacing.two, paddingTop: Spacing.one },
   followedBy: { paddingHorizontal: 2 },
   actions: { flexDirection: 'row', gap: Spacing.two },
   flexButton: { flex: 1 },

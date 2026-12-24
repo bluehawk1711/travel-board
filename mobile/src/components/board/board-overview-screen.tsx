@@ -13,7 +13,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BRAND_COLORS, isDestination, UI_MESSAGES, type TripCoverCredit } from '@travel-board/shared';
+import { isDestination, UI_MESSAGES, type TripCoverCredit } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
 import { BoardComments } from '@/components/board-comments';
@@ -57,7 +57,7 @@ export function BoardOverviewScreen({ id }: { id: string }) {
   const showToast = useToastStore((state) => state.showToast);
 
   const brand = theme.accent;
-  const onBrand = BRAND_COLORS.charcoal;
+  const onBrand = theme.onAccent;
   const pageBackground = theme.background;
 
   const [credit, setCredit] = useState<TripCoverCredit | null>(null);
@@ -272,7 +272,7 @@ export function BoardOverviewScreen({ id }: { id: string }) {
   const canOpen = Boolean(board?.role);
   const primaryLabel = board
     ? canOpen && !board.completedAt
-      ? 'Open editor'
+      ? 'Edit board'
       : 'Add to my boards'
     : '';
 
@@ -521,7 +521,6 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                 label={`All (${places.length})`}
                 active={activeCategory === 'All'}
                 accent={brand}
-                onAccent={onBrand}
                 onPress={() => setCategoryFilter('All')}
               />
               {visibleCategories.map(([name, count]) => (
@@ -699,7 +698,6 @@ export function BoardOverviewScreen({ id }: { id: string }) {
                 label={`${name} (${count})`}
                 active={activeCategory === name}
                 accent={brand}
-                onAccent={onBrand}
                 onPress={() => {
                   setCategoryFilter(name);
                   setCategoriesOpen(false);
@@ -716,7 +714,7 @@ export function BoardOverviewScreen({ id }: { id: string }) {
             {canOpen && !board.completedAt ? (
               <ActionRow
                 icon="create-outline"
-                label="Open editor"
+                label="Edit board"
                 description="Add days, places and notes"
                 onPress={() => {
                   setMoreOpen(false);

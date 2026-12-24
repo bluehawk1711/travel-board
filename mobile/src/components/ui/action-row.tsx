@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -15,6 +15,8 @@ export function ActionRow({
   badge = 0,
   danger = false,
   disabled = false,
+  grouped = false,
+  trailing,
 }: {
   icon: ComponentProps<typeof Ionicons>['name'];
   label: string;
@@ -23,6 +25,10 @@ export function ActionRow({
   badge?: number;
   danger?: boolean;
   disabled?: boolean;
+  /** Render inside a shared card container without its own border. */
+  grouped?: boolean;
+  /** Extra content shown before the chevron (for example avatar stacks). */
+  trailing?: ReactNode;
 }) {
   const theme = useTheme();
   return (
@@ -33,9 +39,11 @@ export function ActionRow({
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.row,
-        { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
-        pressed && styles.pressed,
+        grouped ? styles.groupedRow : styles.row,
+        grouped 
+          ? (pressed ? { backgroundColor: theme.backgroundElement } : null)
+          : { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
+        !grouped && pressed && styles.pressed,
         disabled && styles.disabled,
       ]}
     >
@@ -57,6 +65,7 @@ export function ActionRow({
           </ThemedText>
         ) : null}
       </View>
+      {trailing}
       {badge > 0 ? (
         <View style={[styles.badge, { backgroundColor: theme.primary }]}>
           <ThemedText style={[styles.badgeText, { color: theme.onPrimary }]}>{badge}</ThemedText>
@@ -77,6 +86,14 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
     borderRadius: Radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  groupedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    minHeight: 64,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
   },
   iconWrap: {
     width: 36,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BOARD_ROLE_LABELS, MAX_GROUP_MEMBERS, type BoardInviteSelection, type BoardRole, type InviteRole } from '@travel-board/shared';
 import { Avatar } from '@/components/avatar';
@@ -7,6 +7,7 @@ import { TripMemberPicker } from '@/components/board/trip-pickers';
 import { TripError, TripField, TripPanel, tripStyles } from '@/components/board/workspace-controls';
 import { ThemedText } from '@/components/themed-text';
 import { AppSheet } from '@/components/ui/app-sheet';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { AppSelect } from '@/components/ui/app-select';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { PillButton } from '@/components/ui/pill-button';
@@ -34,6 +35,7 @@ export function BoardMembersSheet({ boardId, creatorId, viewerId, manage, onClos
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<InviteRole>('EDITOR');
   const [managing, setManaging] = useState<string>();
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [feedback, setFeedback] = useState('');
   const query = useQuery({ queryKey: queryKeys.boardMembers(boardId), queryFn: () => api.getBoardMembers(boardId) });
   const members = query.data ?? [];
@@ -70,7 +72,7 @@ export function BoardMembersSheet({ boardId, creatorId, viewerId, manage, onClos
   const canInvite = mode === 'email' ? email.includes('@') : mode === 'group' ? Boolean(groupId) : Boolean(selected.length);
   const busy = invite.isPending || change.isPending || changePermissions.isPending || remove.isPending;
 
-  return <AppSheet title="Travelers" onClose={onClose} expanded>
+  return <AppSheet title="Travelers" subtitle="Invite people and manage access" onClose={onClose} expanded>
     {manage && <TripPanel>
       <AppSelect label="Invite to trip" value={mode} disabled={busy}
         options={(Object.keys(modes) as (keyof typeof modes)[]).map((value) => ({ value, label: modes[value] }))}
@@ -117,11 +119,23 @@ export function BoardMembersSheet({ boardId, creatorId, viewerId, manage, onClos
             ]}
             onChange={(value) => changePermissions.mutate({ id: member.userId, editBoardContent: value === 'default' ? null : value === 'allow' })}
           />}
-          <PillButton compact variant="ghost" label="Remove" disabled={busy} onPress={() => Alert.alert('Remove traveler?', `${member.user.name} will lose access to the trip chat.`, [
-            { text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => { change.reset(); remove.mutate(member.userId); } },
-          ])} />
+          <PillButton compact variant="ghost" label="Remove" disabled={busy} onPress={() => setRemoving({ id: member.userId, name: member.user.name })} />
         </View>}
       </TripPanel>;
     })}
+    <ConfirmDialog
+      visible={removing !== null}
+      title="Remove traveler?"
+      message={removing ? `${removing.name} will lose access to the trip chat.` : undefined}
+      confirmLabel="Remove"
+      destructive
+      onConfirm={() => {
+        if (!removing) return;
+        change.reset();
+        remove.mutate(removing.id);
+        setRemoving(null);
+      }}
+      onClose={() => setRemoving(null)}
+    />
   </AppSheet>;
 }

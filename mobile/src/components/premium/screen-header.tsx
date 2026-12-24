@@ -103,16 +103,20 @@ export function ScreenHeader({
         ) : null}
       </View>
 
-      <View style={[styles.center, align === 'left' && styles.centerLeft]}>
-        <ThemedText type="smallBold" numberOfLines={1} style={[styles.barTitle, align === 'left' && styles.barTitleLeft]}>
-          {title}
-        </ThemedText>
-        {subtitle ? (
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            {subtitle}
+      {title ? (
+        <View style={[styles.center, align === 'left' && styles.centerLeft]}>
+          <ThemedText type="smallBold" numberOfLines={1} style={[styles.barTitle, align === 'left' && styles.barTitleLeft]}>
+            {title}
           </ThemedText>
-        ) : null}
-      </View>
+          {subtitle ? (
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+              {subtitle}
+            </ThemedText>
+          ) : null}
+        </View>
+      ) : (
+        <View style={styles.center} />
+      )}
 
       <View style={[styles.side, styles.sideRight]}>{actions}</View>
     </View>
@@ -131,7 +135,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   side: { minWidth: 44, justifyContent: 'center' },
-  sideRight: { alignItems: 'flex-end' },
+  sideRight: { alignItems: 'center', flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.one },
   center: { flex: 1, alignItems: 'center', gap: 1 },
   centerLeft: { alignItems: 'flex-start' },
   barTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },

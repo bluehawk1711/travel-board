@@ -1,4 +1,4 @@
-import { BRAND_COLORS, UI_MESSAGES } from '@travel-board/shared';
+import { UI_MESSAGES } from '@travel-board/shared';
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
@@ -101,7 +101,6 @@ export function AuthLocationPrompt() {
           loading={busy}
           disabled={busy}
           backgroundColor={theme.accent}
-          textColor={BRAND_COLORS.charcoal}
           onPress={() => {
             if (denied) void Linking.openSettings();
             else void allow();

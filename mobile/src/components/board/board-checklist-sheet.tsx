@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { AppSheet } from '@/components/ui/app-sheet';
+import { AnchoredMenu } from '@/components/ui/anchored-menu';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { IconButton } from '@/components/ui/icon-button';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { DateTimeField } from '@/components/ui/date-time-field';
 import { PillButton } from '@/components/ui/pill-button';
 import { ThemedText } from '@/components/themed-text';
 import { Ionicons } from '@/components/ui/brand-icons';
-import { TripChoices, TripError, TripField, TripPanel, tripStyles } from '@/components/board/workspace-controls';
+import { TripChoices, TripError, TripField, tripStyles } from '@/components/board/workspace-controls';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFeedback } from '@/lib/haptics';
@@ -54,6 +56,12 @@ const priorities: { value: ChecklistPriority; label: string }[] = [
   { value: 'HIGH', label: 'High' },
 ];
 
+const FILTERS = [
+  { value: 'ALL', label: 'All' },
+  { value: 'SHARED', label: 'Shared' },
+  { value: 'PRIVATE', label: 'Private' },
+] as const;
+
 function displayDate(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
@@ -64,31 +72,39 @@ function displayDate(value: string | null): string | null {
 
 export function BoardChecklistSheet({
   boardId,
+  boardTitle,
   viewerId,
   members,
   canManageShared,
   completed,
   experienceType = 'TRIP',
   activityPreferences = [],
+  startWithForm = false,
   onClose,
 }: {
   boardId: string;
+  boardTitle?: string;
   viewerId: string;
   members: BoardMember[];
   canManageShared: boolean;
   completed: boolean;
   experienceType?: ExperienceType;
   activityPreferences?: string[];
+  startWithForm?: boolean;
   onClose: () => void;
 }) {
   const theme = useTheme();
   const client = useQueryClient();
   const [groupTitle, setGroupTitle] = useState('');
+  const [groupFormOpen, setGroupFormOpen] = useState(startWithForm);
+  const [deleteTarget, setDeleteTarget] = useState<{ kind: 'group' | 'task'; id: string; title: string } | null>(null);
   const [groupVisibility, setGroupVisibility] = useState<ChecklistVisibility>(canManageShared ? 'SHARED' : 'PRIVATE');
   const [templateOpen, setTemplateOpen] = useState(false);
   const [templateKeys, setTemplateKeys] = useState<string[]>([]);
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const [draft, setDraft] = useState<TaskDraft | null>(null);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]['value']>('ALL');
+  const [reorder, setReorder] = useState(false);
   const checklistKey = queryKeys.boardChecklists(boardId, viewerId);
   const query = useQuery({
     queryKey: checklistKey,
@@ -120,8 +136,8 @@ export function BoardChecklistSheet({
       if (action.kind === 'updateTask' && action.changes.completed !== undefined) {
         hapticFeedback(action.changes.completed ? 'success' : 'selection');
       }
-      if (action.kind === 'applyTemplate') setTemplateOpen(false);
-      if (action.kind === 'createGroup') setGroupTitle('');
+      if (action.kind === 'applyTemplate') { setTemplateOpen(false); setGroupFormOpen(false); }
+      if (action.kind === 'createGroup') { setGroupTitle(''); setGroupFormOpen(false); }
       if (action.kind === 'updateGroup') setRenaming(null);
       if (action.kind === 'createTask' || action.kind === 'updateTask') {
         setDraft(null);
@@ -140,6 +156,10 @@ export function BoardChecklistSheet({
   );
   const templateGroups = buildChecklistTemplate(experienceType, activityPreferences)
     .filter((group) => !existingTitles.has(group.title));
+  const visibleGroups = groups.filter((group) => filter === 'ALL' || group.visibility === filter);
+  const totalTasks = groups.reduce((sum, group) => sum + group.tasks.length, 0);
+  const doneTasks = groups.reduce((sum, group) => sum + group.tasks.filter((task) => task.completed).length, 0);
+  const subtitle = [boardTitle, `${doneTasks} of ${totalTasks} complete`].filter(Boolean).join(' · ');
 
   const groupEditable = (group: BoardChecklistGroup) => !completed && (
     group.visibility === 'PRIVATE' ? group.createdBy === viewerId : canManageShared
@@ -170,22 +190,8 @@ export function BoardChecklistSheet({
   const toggleTask = (task: BoardChecklistTask) => {
     mutation.mutate({ kind: 'updateTask', taskId: task.id, changes: { completed: !task.completed } });
   };
-  const deleteGroup = (group: BoardChecklistGroup) => Alert.alert(
-    'Delete checklist?',
-    `“${group.title}” and its tasks will be removed.`,
-    [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => mutation.mutate({ kind: 'deleteGroup', groupId: group.id }) },
-    ],
-  );
-  const deleteTask = (task: BoardChecklistTask) => Alert.alert(
-    'Delete task?',
-    `“${task.title}” will be removed from this checklist.`,
-    [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => mutation.mutate({ kind: 'deleteTask', taskId: task.id }) },
-    ],
-  );
+  const deleteGroup = (group: BoardChecklistGroup) => setDeleteTarget({ kind: 'group', id: group.id, title: group.title });
+  const deleteTask = (task: BoardChecklistTask) => setDeleteTarget({ kind: 'task', id: task.id, title: task.title });
 
   const moveTask = (group: BoardChecklistGroup, taskId: string, direction: -1 | 1) => {
     const ids = group.tasks.map((task) => task.id);
@@ -204,100 +210,174 @@ export function BoardChecklistSheet({
     mutation.mutate({ kind: 'reorderGroups', ids });
   };
 
-  return <AppSheet title="Board checklist" onClose={onClose} expanded>
-    <ThemedText type="small" themeColor="textSecondary">
-      Keep shared trip tasks and your private reminders together.
-    </ThemedText>
-    {completed ? <TripPanel><ThemedText type="smallBold">This board is complete and read-only.</ThemedText></TripPanel> : null}
+  return <AppSheet title="Board checklist" subtitle={subtitle || undefined} onClose={onClose} expanded>
+    {completed ? <View style={[styles.notice, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}><ThemedText type="smallBold">This board is complete and read-only.</ThemedText></View> : null}
     {error ? <TripError>{(error as Error).message}</TripError> : null}
     {query.isPending ? <LoadingSection for="board" /> : null}
     {query.isError ? <PillButton compact label="Retry checklist" onPress={() => void query.refetch()} /> : null}
-    {!completed && canManageShared && templateGroups.length > 0 && !templateOpen ? <TripPanel>
-      <ThemedText type="smallBold">Suggested for this plan</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">Add a starter checklist based on your plan type and activities.</ThemedText>
-      <PillButton compact variant="secondary" label="Use starter checklist" disabled={busy} onPress={() => { setTemplateKeys(templateGroups.map((group) => group.key)); setTemplateOpen(true); }} />
-    </TripPanel> : null}
-    {!completed && canManageShared && templateOpen ? <TripPanel>
-      <ThemedText type="smallBold">Starter checklist</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">Pick the lists to add. Existing list names are skipped.</ThemedText>
-      {templateGroups.map((group) => {
-        const selected = templateKeys.includes(group.key);
-        return <Pressable
-          key={group.key}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: selected }}
-          onPress={() => setTemplateKeys((current) => selected ? current.filter((key) => key !== group.key) : [...current, group.key])}
-          style={[styles.templateRow, { borderColor: selected ? theme.primary : theme.borderSubtle, backgroundColor: selected ? theme.primaryContainer : 'transparent' }]}
-        >
-          <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={20} color={selected ? theme.primary : theme.textSecondary} />
-          <View style={styles.templateBody}>
-            <ThemedText type="smallBold">{group.title}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">{group.tasks.length} {group.tasks.length === 1 ? 'task' : 'tasks'}</ThemedText>
-          </View>
-        </Pressable>;
-      })}
-      <View style={tripStyles.wrap}>
-        <PillButton compact label="Add selected lists" loading={mutation.isPending && mutation.variables?.kind === 'applyTemplate'} disabled={!templateKeys.length || busy} onPress={() => mutation.mutate({ kind: 'applyTemplate', keys: templateKeys })} />
-        <PillButton compact variant="ghost" label="Not now" disabled={busy} onPress={() => setTemplateOpen(false)} />
+
+    <View style={styles.topRow}>
+      <View style={styles.filterRow}>
+        {FILTERS.map((entry) => {
+          const active = filter === entry.value;
+          return <Pressable
+            key={entry.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => setFilter(entry.value)}
+            style={[styles.filterChip, { backgroundColor: active ? theme.primary : theme.backgroundElement }]}
+          >
+            <ThemedText type="smallBold" style={{ color: active ? theme.onPrimary : theme.textSecondary }}>{entry.label}</ThemedText>
+          </Pressable>;
+        })}
       </View>
-    </TripPanel> : null}
-    {groups.map((group, groupIndex) => {
+      {!completed ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reorder checklists and tasks"
+          accessibilityState={{ selected: reorder }}
+          onPress={() => setReorder((value) => !value)}
+          style={[styles.reorderButton, {
+            backgroundColor: reorder ? theme.primary : theme.surfaceCard,
+            borderColor: reorder ? theme.primary : theme.borderSubtle,
+          }]}
+        >
+          <Ionicons name="swap-vertical" size={14} color={reorder ? theme.onPrimary : theme.text} />
+          <ThemedText type="smallBold" style={{ color: reorder ? theme.onPrimary : theme.text }}>Reorder</ThemedText>
+        </Pressable>
+      ) : null}
+    </View>
+
+    {!completed && canManageShared && templateOpen ? (
+      <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        <ThemedText style={[styles.cardTitle, { color: theme.text }]}>Starter checklist</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">Pick the lists to add. Existing list names are skipped.</ThemedText>
+        {templateGroups.map((group) => {
+          const selected = templateKeys.includes(group.key);
+          return <Pressable
+            key={group.key}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: selected }}
+            onPress={() => setTemplateKeys((current) => selected ? current.filter((key) => key !== group.key) : [...current, group.key])}
+            style={[styles.templateRow, { borderColor: selected ? theme.primary : theme.borderSubtle, backgroundColor: selected ? theme.primaryContainer : 'transparent' }]}
+          >
+            <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={20} color={selected ? theme.primary : theme.textSecondary} />
+            <View style={styles.templateBody}>
+              <ThemedText type="smallBold">{group.title}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">{group.tasks.length} {group.tasks.length === 1 ? 'task' : 'tasks'}</ThemedText>
+            </View>
+          </Pressable>;
+        })}
+        <View style={tripStyles.wrap}>
+          <PillButton compact label="Add selected lists" loading={mutation.isPending && mutation.variables?.kind === 'applyTemplate'} disabled={!templateKeys.length || busy} onPress={() => mutation.mutate({ kind: 'applyTemplate', keys: templateKeys })} />
+          <PillButton compact variant="ghost" label="Not now" disabled={busy} onPress={() => setTemplateOpen(false)} />
+        </View>
+      </View>
+    ) : null}
+
+    {visibleGroups.map((group, groupIndex) => {
       const canManage = groupEditable(group);
       const done = group.tasks.filter((task) => task.completed).length;
       const isEditing = renaming?.id === group.id;
-      return <TripPanel key={group.id}>
-        <View style={tripStyles.row}>
-          <View style={tripStyles.grow}>
-            {isEditing ? <TripField label="Checklist name" value={renaming.title} onChangeText={(title) => setRenaming({ id: group.id, title })} maxLength={100} /> : <>
-              <ThemedText type="smallBold" numberOfLines={2}>{group.title}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {group.visibility === 'PRIVATE' ? 'Personal' : 'Shared'} · {done}/{group.tasks.length} complete
-              </ThemedText>
-            </>}
+      const groupActions = [
+        ...(canManage ? [{ key: 'rename', label: 'Rename checklist', onPress: () => setRenaming({ id: group.id, title: group.title }) }] : []),
+        ...(group.visibility === 'SHARED' && canManage ? [
+          { key: 'up', label: 'Move checklist up', onPress: () => moveGroup(group.id, -1) },
+          { key: 'down', label: 'Move checklist down', onPress: () => moveGroup(group.id, 1) },
+        ] : []),
+        ...(canManage ? [{ key: 'delete', label: 'Delete checklist', danger: true, onPress: () => deleteGroup(group) }] : []),
+      ];
+      const progress = group.tasks.length ? (done / group.tasks.length) * 100 : 0;
+      return <View key={group.id} style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        {isEditing ? (
+          <View style={styles.renameRow}>
+            <View style={tripStyles.grow}>
+              <TripField label="Checklist name" value={renaming.title} onChangeText={(title) => setRenaming({ id: group.id, title })} maxLength={100} />
+            </View>
+            <IconButton icon="checkmark" label="Save checklist name" size={36} iconSize={18} disabled={busy || !renaming.title.trim()} backgroundColor={theme.backgroundElement} onPress={() => mutation.mutate({ kind: 'updateGroup', groupId: group.id, title: renaming.title.trim() })} />
+            <IconButton icon="close" label="Cancel rename" size={36} iconSize={18} disabled={busy} backgroundColor={theme.backgroundElement} onPress={() => setRenaming(null)} />
           </View>
-          {group.visibility === 'SHARED' && canManage ? <>
-            <IconButton icon="chevron-up" label="Move checklist up" size={40} disabled={busy || groupIndex === 0} backgroundColor={theme.backgroundElement} onPress={() => moveGroup(group.id, -1)} />
-            <IconButton icon="chevron-down" label="Move checklist down" size={40} disabled={busy || groupIndex === editableGroups.length - 1} backgroundColor={theme.backgroundElement} onPress={() => moveGroup(group.id, 1)} />
-          </> : null}
-          {canManage ? isEditing ? <IconButton icon="checkmark" label="Save checklist name" size={40} disabled={busy || !renaming.title.trim()} backgroundColor={theme.backgroundElement} onPress={() => mutation.mutate({ kind: 'updateGroup', groupId: group.id, title: renaming.title.trim() })} /> : <IconButton icon="ellipsis-horizontal" label={`Manage ${group.title}`} size={40} backgroundColor={theme.backgroundElement} onPress={() => Alert.alert(group.title, 'Choose a checklist action.', [
-            { text: 'Rename', onPress: () => setRenaming({ id: group.id, title: group.title }) },
-            { text: 'Delete', style: 'destructive', onPress: () => deleteGroup(group) },
-            { text: 'Cancel', style: 'cancel' },
-          ])} /> : null}
+        ) : (
+          <View style={styles.groupHeader}>
+            <View style={styles.groupTitleRow}>
+              <ThemedText style={[styles.groupTitle, { color: theme.text }]} numberOfLines={1}>{group.title}</ThemedText>
+              <View style={[styles.visibilityPill, { backgroundColor: theme.backgroundElement }]}>
+                <Ionicons name={group.visibility === 'SHARED' ? 'people' : 'lock-closed'} size={11} color={theme.textSecondary} />
+                <ThemedText type="small" themeColor="textSecondary" style={styles.visibilityText}>{group.visibility === 'SHARED' ? 'Shared' : 'Private'}</ThemedText>
+              </View>
+            </View>
+            <View style={styles.groupHeaderRight}>
+              <ThemedText type="small" themeColor="textSecondary">{done} / {group.tasks.length}</ThemedText>
+              {reorder && group.visibility === 'SHARED' && canManage ? <>
+                <IconButton icon="chevron-up" label="Move checklist up" size={30} iconSize={16} color={theme.textSecondary} disabled={busy || groupIndex === 0} onPress={() => moveGroup(group.id, -1)} />
+                <IconButton icon="chevron-down" label="Move checklist down" size={30} iconSize={16} color={theme.textSecondary} disabled={busy || groupIndex === editableGroups.length - 1} onPress={() => moveGroup(group.id, 1)} />
+              </> : null}
+              {groupActions.length > 0 ? <AnchoredMenu label={`Options for ${group.title}`} actions={groupActions} size={30} iconSize={18} variant="plain" /> : null}
+            </View>
+          </View>
+        )}
+        <View style={[styles.progressTrack, { backgroundColor: theme.backgroundElement }]}>
+          <View style={[styles.progressFill, { backgroundColor: theme.text, width: `${progress}%` }]} />
         </View>
-        {!group.tasks.length ? <ThemedText type="small" themeColor="textSecondary">No tasks yet. Add the first one below.</ThemedText> : null}
+
+        {!group.tasks.length && draft?.groupId !== group.id ? (
+          <ThemedText type="small" themeColor="textSecondary" style={styles.emptyGroup}>No tasks yet. Add the first one below.</ThemedText>
+        ) : null}
+
         {group.tasks.map((task, index) => {
           const assignedName = members.find((member) => member.userId === task.assignedTo)?.user.name;
           const mayToggle = !completed && (canManage || task.assignedTo === viewerId);
-          return <View key={task.id} style={[styles.task, { borderTopColor: theme.borderSubtle }]}>
+          const completedLabel = displayDate(task.completedAt);
+          const dueLabel = displayDate(task.dueAt);
+          const taskActions = canManage ? [
+            { key: 'edit', label: 'Edit task', onPress: () => startTask(group.id, task) },
+            { key: 'up', label: 'Move task up', onPress: () => moveTask(group, task.id, -1) },
+            { key: 'down', label: 'Move task down', onPress: () => moveTask(group, task.id, 1) },
+            { key: 'delete', label: 'Delete task', danger: true, onPress: () => deleteTask(task) },
+          ] : [];
+          return <View key={task.id} style={[styles.taskRow, { borderTopColor: theme.borderSubtle }]}>
             <Pressable
               accessibilityRole="checkbox"
               accessibilityLabel={task.title}
               accessibilityState={{ checked: task.completed, disabled: !mayToggle || busy }}
               disabled={!mayToggle || busy}
               onPress={() => toggleTask(task)}
-              style={[styles.checkbox, { borderColor: task.completed ? theme.tertiary : theme.borderSubtle, backgroundColor: task.completed ? theme.tertiaryLight : 'transparent' }]}
+              style={[styles.checkbox, {
+                borderColor: task.completed ? theme.primary : theme.borderSubtle,
+                backgroundColor: task.completed ? theme.primary : 'transparent',
+              }]}
             >
-              {task.completed ? <ThemedText type="smallBold" style={{ color: theme.tertiary }}>✓</ThemedText> : null}
+              {task.completed ? <Ionicons name="checkmark" size={14} color={theme.onPrimary} /> : null}
             </Pressable>
             <View style={styles.taskBody}>
               <ThemedText type="smallBold" style={task.completed ? styles.completedText : undefined}>{task.title}</ThemedText>
               {task.description ? <ThemedText type="small" themeColor="textSecondary">{task.description}</ThemedText> : null}
-              <View style={tripStyles.wrap}>
-                {task.priority !== 'NORMAL' ? <ThemedText type="small" themeColor="textSecondary">{task.priority === 'HIGH' ? 'High priority' : 'Low priority'}</ThemedText> : null}
-                {assignedName ? <ThemedText type="small" themeColor="textSecondary">{assignedName}</ThemedText> : null}
-                {displayDate(task.dueAt) ? <ThemedText type="small" themeColor="textSecondary">Due {displayDate(task.dueAt)}</ThemedText> : null}
-                {task.completedAt ? <ThemedText type="small" themeColor="textSecondary">Completed {displayDate(task.completedAt)}</ThemedText> : null}
-              </View>
+              {(task.priority !== 'NORMAL' || completedLabel || assignedName || dueLabel) ? (
+                <View style={styles.taskMeta}>
+                  {task.priority === 'HIGH' ? (
+                    <View style={[styles.priorityPill, { backgroundColor: `${theme.danger}1A` }]}>
+                      <ThemedText type="small" style={[styles.metaText, { color: theme.danger }]}>High priority</ThemedText>
+                    </View>
+                  ) : null}
+                  {task.priority === 'LOW' ? <ThemedText type="small" themeColor="textSecondary" style={styles.metaText}>Low priority</ThemedText> : null}
+                  {completedLabel ? <ThemedText type="small" themeColor="textSecondary" style={styles.metaText}>Completed {completedLabel}</ThemedText> : null}
+                  {!task.completed && assignedName ? <ThemedText type="small" themeColor="textSecondary" style={styles.metaText}>{assignedName}</ThemedText> : null}
+                  {!task.completed && dueLabel ? <ThemedText type="small" themeColor="textSecondary" style={styles.metaText}>Due {dueLabel}</ThemedText> : null}
+                </View>
+              ) : null}
             </View>
-            {canManage ? <View style={styles.taskActions}>
-              <IconButton icon="chevron-up" label="Move task up" size={36} disabled={busy || index === 0} backgroundColor={theme.backgroundElement} onPress={() => moveTask(group, task.id, -1)} />
-              <IconButton icon="chevron-down" label="Move task down" size={36} disabled={busy || index === group.tasks.length - 1} backgroundColor={theme.backgroundElement} onPress={() => moveTask(group, task.id, 1)} />
-              <IconButton icon="create-outline" label={`Edit ${task.title}`} size={36} disabled={busy} backgroundColor={theme.backgroundElement} onPress={() => startTask(group.id, task)} />
-              <IconButton icon="trash-outline" label={`Delete ${task.title}`} size={36} disabled={busy} color={theme.danger} backgroundColor={theme.backgroundElement} onPress={() => deleteTask(task)} />
-            </View> : null}
+            {canManage ? (
+              <View style={styles.taskActions}>
+                {reorder ? <>
+                  <IconButton icon="chevron-up" label="Move task up" size={28} iconSize={15} color={theme.textSecondary} disabled={busy || index === 0} onPress={() => moveTask(group, task.id, -1)} />
+                  <IconButton icon="chevron-down" label="Move task down" size={28} iconSize={15} color={theme.textSecondary} disabled={busy || index === group.tasks.length - 1} onPress={() => moveTask(group, task.id, 1)} />
+                </> : null}
+                <AnchoredMenu label={`Options for ${task.title}`} actions={taskActions} size={30} iconSize={18} variant="plain" />
+              </View>
+            ) : null}
           </View>;
         })}
+
         {draft?.groupId === group.id ? <View style={[styles.composer, { backgroundColor: theme.backgroundElement }]}>
           <TripField label="Task" value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} maxLength={160} autoFocus placeholder="e.g. Confirm the hotel" returnKeyType="next" />
           <TripField label="Details (optional)" value={draft.description} onChangeText={(description) => setDraft({ ...draft, description })} maxLength={2000} multiline placeholder="Add context for your group" />
@@ -311,31 +391,162 @@ export function BoardChecklistSheet({
             <PillButton compact variant="secondary" label="Cancel" disabled={busy} onPress={() => setDraft(null)} />
             <PillButton compact label={draft.taskId ? 'Save task' : 'Add task'} loading={mutation.isPending} disabled={!draft.title.trim()} onPress={saveTask} />
           </View>
-        </View> : canManage ? <PillButton compact variant="ghost" label="Add task" icon={<ThemedText type="smallBold">＋</ThemedText>} disabled={busy} onPress={() => startTask(group.id)} /> : null}
-      </TripPanel>;
+        </View> : canManage ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Add task to ${group.title}`}
+            disabled={busy}
+            onPress={() => startTask(group.id)}
+            style={({ pressed }) => [styles.addTaskRow, { borderTopColor: theme.borderSubtle }, pressed && styles.pressed, busy && styles.disabled]}
+          >
+            <Ionicons name="add" size={16} color={theme.textSecondary} />
+            <ThemedText type="smallBold" themeColor="textSecondary" numberOfLines={1} style={tripStyles.grow}>Add task to {group.title}</ThemedText>
+          </Pressable>
+        ) : null}
+      </View>;
     })}
-    {!completed ? <TripPanel>
-      <ThemedText type="smallBold">New checklist</ThemedText>
-      <TripField label="Name" value={groupTitle} onChangeText={setGroupTitle} maxLength={100} placeholder="e.g. Before we leave" returnKeyType="done" />
-      {canManageShared ? <TripChoices label="Who can see this?" value={groupVisibility} disabled={busy}
-        options={[{ value: 'SHARED', label: 'Shared with board' }, { value: 'PRIVATE', label: 'Personal to me' }]}
-        onChange={setGroupVisibility} /> : null}
-      <PillButton label="Create checklist" loading={mutation.isPending && mutation.variables?.kind === 'createGroup'} disabled={!groupTitle.trim() || busy} onPress={() => mutation.mutate({ kind: 'createGroup', title: groupTitle.trim(), visibility: groupVisibility })} />
-    </TripPanel> : null}
-    {!query.isPending && !query.isError && !groups.length ? <TripPanel>
-      <ThemedText type="smallBold">No checklists yet</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">Start with shared trip tasks or keep a personal reminder list.</ThemedText>
-    </TripPanel> : null}
+
+    {!query.isPending && !query.isError && !visibleGroups.length ? (
+      <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        <ThemedText type="smallBold">{groups.length ? 'No checklists in this filter' : 'No checklists yet'}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {groups.length ? 'Try another filter or create a new checklist.' : 'Start with shared trip tasks or keep a personal reminder list.'}
+        </ThemedText>
+      </View>
+    ) : null}
+
+    {!completed && groupFormOpen ? (
+      <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        <ThemedText style={[styles.cardTitle, { color: theme.text }]}>New checklist</ThemedText>
+        <TripField label="Name" value={groupTitle} onChangeText={setGroupTitle} maxLength={100} placeholder="e.g. Before we leave" returnKeyType="done" autoFocus />
+        {canManageShared ? <TripChoices label="Who can see this?" value={groupVisibility} disabled={busy}
+          options={[{ value: 'SHARED', label: 'Shared with board' }, { value: 'PRIVATE', label: 'Personal to me' }]}
+          onChange={setGroupVisibility} /> : null}
+        {canManageShared && templateGroups.length > 0 && !templateOpen ? (
+          <PillButton compact variant="secondary" label="Use starter checklist" disabled={busy} onPress={() => { setTemplateKeys(templateGroups.map((group) => group.key)); setTemplateOpen(true); }} />
+        ) : null}
+        <View style={tripStyles.wrap}>
+          <PillButton compact variant="secondary" label="Cancel" disabled={busy} onPress={() => setGroupFormOpen(false)} />
+          <PillButton compact label="Create checklist" backgroundColor={theme.accent} loading={mutation.isPending && mutation.variables?.kind === 'createGroup'} disabled={!groupTitle.trim() || busy} onPress={() => mutation.mutate({ kind: 'createGroup', title: groupTitle.trim(), visibility: groupVisibility })} />
+        </View>
+      </View>
+    ) : null}
+
+    {!completed && !groupFormOpen ? (
+      <PillButton
+        label="New checklist"
+        backgroundColor={theme.accent}
+        leadingIcon={<Ionicons name="list-outline" size={17} color={theme.onAccent} />}
+        onPress={() => setGroupFormOpen(true)}
+        style={styles.fullButton}
+      />
+    ) : null}
+
+    <ConfirmDialog
+      visible={deleteTarget !== null}
+      title={deleteTarget?.kind === 'group' ? 'Delete checklist?' : 'Delete task?'}
+      message={deleteTarget
+        ? deleteTarget.kind === 'group'
+          ? `“${deleteTarget.title}” and its tasks will be removed.`
+          : `“${deleteTarget.title}” will be removed from this checklist.`
+        : undefined}
+      confirmLabel="Delete"
+      destructive
+      onConfirm={() => {
+        if (!deleteTarget) return;
+        if (deleteTarget.kind === 'group') mutation.mutate({ kind: 'deleteGroup', groupId: deleteTarget.id });
+        else mutation.mutate({ kind: 'deleteTask', taskId: deleteTarget.id });
+        setDeleteTarget(null);
+      }}
+      onClose={() => setDeleteTarget(null)}
+    />
   </AppSheet>;
 }
 
 const styles = StyleSheet.create({
-  task: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },
-  checkbox: { width: 28, height: 28, borderWidth: 1.5, borderRadius: Radius.full, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-  taskBody: { flex: 1, gap: Spacing.one },
-  taskActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: 84, gap: Spacing.half },
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.xl,
+    overflow: 'hidden',
+  },
+  notice: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.xl,
+    padding: Spacing.three,
+  },
+  cardTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  filterChip: { borderRadius: Radius.full, paddingHorizontal: Spacing.three, paddingVertical: 7 },
+  reorderButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 6,
+  },
+  groupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.two,
+  },
+  groupTitleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flex: 1 },
+  groupTitle: { fontSize: 16, lineHeight: 22, fontWeight: '700', flexShrink: 1 },
+  visibilityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: Radius.full,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  visibilityText: { fontSize: 11, lineHeight: 14 },
+  groupHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  renameRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.three, paddingBottom: Spacing.two },
+  progressTrack: { height: 5, borderRadius: 3, overflow: 'hidden', marginHorizontal: Spacing.three, marginBottom: Spacing.two },
+  progressFill: { height: '100%', borderRadius: 3 },
+  emptyGroup: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  taskRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.three,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  taskBody: { flex: 1, gap: 4 },
   completedText: { textDecorationLine: 'line-through', opacity: 0.65 },
-  composer: { padding: Spacing.three, borderRadius: Radius.lg, gap: Spacing.three },
+  taskMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  metaText: { fontSize: 11, lineHeight: 15 },
+  priorityPill: { borderRadius: Radius.full, paddingHorizontal: 8, paddingVertical: 2 },
+  taskActions: { flexDirection: 'row', alignItems: 'center', gap: 0 },
+  addTaskRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 13,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  composer: { margin: Spacing.three, marginTop: 0, padding: Spacing.three, borderRadius: Radius.lg, gap: Spacing.three },
   templateRow: { flexDirection: 'row', gap: Spacing.two, borderWidth: 1, borderRadius: Radius.lg, padding: Spacing.two },
   templateBody: { flex: 1, gap: 2 },
+  pressed: { opacity: 0.7 },
+  disabled: { opacity: 0.5 },
+  fullButton: { width: '100%' },
 });

@@ -128,7 +128,7 @@ function NativeTimeline({ plan, compact = false, onDay, onGenerate, onEntry, onI
   const renderDay = (day: ItineraryPlan['days'][number], dayIndex: number) => {
     const picture = !compact ? day.entries.find((entry) => entry.imageUrl) : undefined;
     const sortableEntries = Boolean(onReorderItems) && !compact && day.entries.length > 1 && day.entries.every((entry) => Boolean(entry.itemId));
-    const accent = accentForDay?.(day.id, dayIndex) ?? dayAccent(null, dayIndex);
+    const accent = accentForDay?.(day.id, dayIndex) ?? dayAccent(null, dayIndex, day.id);
     const card = compact ? (
       <TripPanel>
         <View style={tripStyles.split}>
@@ -437,7 +437,7 @@ export function TravelItinerary({ board, edit, onItem, onReorderDays, onReorderI
       onItem={(id) => { const item = board.sections.flatMap((section) => section.items).find((candidate) => id === candidate.id); if (item) onItem(item); }}
       onReorderDays={dayId ? undefined : edit && !current?.plan ? onReorderDays : undefined}
       onReorderItems={edit && !current?.plan ? onReorderItems : undefined}
-      accentForDay={(dayId, index) => dayAccent(board.sections.find((section) => section.id === dayId)?.color, index)}
+      accentForDay={(dayId, index) => dayAccent(board.sections.find((section) => section.id === dayId)?.color, index, dayId)}
       entryIcons={entryIcons}
       scrollRef={scrollRef} />
     {editor?.kind === 'generate' && current && <ScheduleSheet document={current} boardId={board.id} dayId={editor.dayId} close={close} saved={saved} />}

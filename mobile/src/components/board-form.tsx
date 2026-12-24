@@ -179,6 +179,7 @@ export function BoardForm({
   /** Cover photo waiting for the in-app crop/rotate step (Phase 2.5). */
   const [editImage, setEditImage] = useState<EditableImage | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   // Cover upload runs through a React Query mutation.
   const coverMutation = useMutation({
@@ -345,31 +346,6 @@ export function BoardForm({
         </View>
       </View> : null}
 
-      {/* Description */}
-      <View style={styles.field}>
-        <FieldLabel>DESCRIPTION</FieldLabel>
-        <ThemedInput
-          style={[...inputStyle, styles.textArea]}
-          placeholder="What's this trip about? (optional)"
-          placeholderTextColor={theme.textSecondary}
-          multiline
-          numberOfLines={3}
-          value={description}
-          onChangeText={setDescription}
-        />
-      </View>
-
-      {!lockExperience && <View style={styles.field}>
-        <AppSelect label="Experience" value={experienceType}
-          options={EXPERIENCE_TYPES.map((type) => ({ value: type, label: EXPERIENCE_THEMES[type].label }))}
-          onChange={(type) => { setExperienceType(type); setActivityPreferences([]); }} />
-        <View style={styles.optionRow}>
-          {[...new Set([...EXPERIENCE_ACTIVITIES[experienceType], ...activityPreferences])].map((activity) => (
-            <Chip key={activity} label={activity} active={activityPreferences.includes(activity)} onPress={() => setActivityPreferences((current) => current.includes(activity) ? current.filter((item) => item !== activity) : current.length < 30 ? [...current, activity] : current)} />
-          ))}
-        </View>
-      </View>}
-
       <View style={styles.field}>
         <FieldLabel>TRIP DATES</FieldLabel>
         <View style={styles.dateRow}>
@@ -383,29 +359,8 @@ export function BoardForm({
             if (!value) setEndTime('');
           }} />
         </View>
-        {startDate ? <ClockField label="Start time" value={startTime} onChange={setStartTime} /> : null}
-        {endDate ? <ClockField label="End time" value={endTime} onChange={setEndTime} /> : null}
         {invalidClocks ? <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{UI_MESSAGES.BOARDS.INVALID_TRIP_CLOCKS}</ThemedText> : null}
       </View>
-      <GlassSurface style={[styles.options, { borderColor: theme.borderSubtle }]}>
-        {boardType === 'ITINERARY' ? (
-          <View style={styles.field}>
-            <FieldLabel>NUMBER OF DAYS</FieldLabel>
-            <ThemedInput accessibilityLabel="Number of days" style={inputStyle} keyboardType="number-pad" value={datedDays ? String(dayCount) : days} editable={datedDays === null} maxLength={3} onChangeText={(value) => setDays(value.replace(/\D/g, ''))} />
-            {invalidDays ? <ThemedText type="small" themeColor="danger">Choose a valid number of trip days.</ThemedText> : null}
-            {!invalidDays && dayCount < (initialValues?.dayCount ?? 0) && <ThemedText type="small" themeColor="textSecondary">Stops from removed days move to Unscheduled.</ThemedText>}
-          </View>
-        ) : null}
-        {manageSettings && <AppSelect label="Currency" value={currency} onChange={setCurrency}
-          options={[...new Set([currency, ...TRIP_CURRENCIES])].map((value) => ({ value, label: value }))} />}
-        <View style={styles.field}>
-          <AppSelect label="Reminder" value={customReminder ? 'custom' : String(reminder ?? 'none')}
-            options={[{ value: 'none', label: 'None' }, { value: '1', label: '1 day before' }, { value: '3', label: '3 days before' }, { value: '9', label: '9 days before' }, { value: 'custom', label: 'Custom' }]}
-            onChange={(value) => { setCustomReminder(value === 'custom'); setReminder(value === 'custom' ? reminder ?? 0 : value === 'none' ? null : Number(value)); }} />
-          {customReminder ? <ThemedInput accessibilityLabel="Days before trip" style={inputStyle} keyboardType="number-pad" value={String(reminder ?? 0)} maxLength={2} onChangeText={(value) => setReminder(Math.min(90, Number(value.replace(/\D/g, ''))))} /> : null}
-        </View>
-        {!canArchive ? <TripMemberPicker selected={members} onChange={setMembers} /> : null}
-      </GlassSurface>
 
       <View style={styles.field}>
         <ThemedText type="smallBold">Cover photo</ThemedText>
@@ -418,12 +373,6 @@ export function BoardForm({
         </View>
         <PlaceCoverSearch onPending={setSelectingCover} onSelect={(url, credit) => { setCoverImageUrl(url); setCoverCredit(credit); }} />
       </View>
-
-      {/* Trip theme — admin-curated taxonomy. */}
-      {categories && categories.length > 0 ? (
-        <AppSelect label="Board category" value={categoryId ?? ''} onChange={(value) => setCategoryId(value || null)}
-          options={[{ value: '', label: 'No category' }, ...categories.map((category) => ({ value: category.id, label: category.name }))]} />
-      ) : null}
 
       {/* Visibility */}
       {manageSettings && <View style={styles.field}>
@@ -462,6 +411,64 @@ export function BoardForm({
         </View>
       ) : null}
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: moreOpen }}
+        onPress={() => setMoreOpen((open) => !open)}
+        style={[styles.moreToggle, { borderColor: theme.borderSubtle, backgroundColor: theme.backgroundElement }]}
+      >
+        <ThemedText type="smallBold">{moreOpen ? 'Hide extra options' : 'More options'}</ThemedText>
+        <Ionicons name={moreOpen ? 'chevron-up' : 'chevron-down'} size={16} color={theme.textSecondary} />
+      </Pressable>
+
+      {moreOpen ? <GlassSurface style={[styles.options, { borderColor: theme.borderSubtle }]}>
+        <View style={styles.field}>
+          <FieldLabel>DESCRIPTION</FieldLabel>
+          <ThemedInput
+            style={[...inputStyle, styles.textArea]}
+            placeholder="What's this trip about? (optional)"
+            placeholderTextColor={theme.textSecondary}
+            multiline
+            numberOfLines={3}
+            value={description}
+            onChangeText={setDescription}
+          />
+        </View>
+        {!lockExperience && <View style={styles.field}>
+          <AppSelect label="Experience" value={experienceType}
+            options={EXPERIENCE_TYPES.map((type) => ({ value: type, label: EXPERIENCE_THEMES[type].label }))}
+            onChange={(type) => { setExperienceType(type); setActivityPreferences([]); }} />
+          <View style={styles.optionRow}>
+            {[...new Set([...EXPERIENCE_ACTIVITIES[experienceType], ...activityPreferences])].map((activity) => (
+              <Chip key={activity} label={activity} active={activityPreferences.includes(activity)} onPress={() => setActivityPreferences((current) => current.includes(activity) ? current.filter((item) => item !== activity) : current.length < 30 ? [...current, activity] : current)} />
+            ))}
+          </View>
+        </View>}
+        {startDate ? <ClockField label="Start time" value={startTime} onChange={setStartTime} /> : null}
+        {endDate ? <ClockField label="End time" value={endTime} onChange={setEndTime} /> : null}
+        {boardType === 'ITINERARY' && datedDays === null ? (
+          <View style={styles.field}>
+            <FieldLabel>NUMBER OF DAYS</FieldLabel>
+            <ThemedInput accessibilityLabel="Number of days" style={inputStyle} keyboardType="number-pad" value={days} maxLength={3} onChangeText={(value) => setDays(value.replace(/\D/g, ''))} />
+            {invalidDays ? <ThemedText type="small" themeColor="danger">Choose a valid number of trip days.</ThemedText> : null}
+            {!invalidDays && dayCount < (initialValues?.dayCount ?? 0) && <ThemedText type="small" themeColor="textSecondary">Stops from removed days move to Unscheduled.</ThemedText>}
+          </View>
+        ) : null}
+        {manageSettings && <AppSelect label="Currency" value={currency} onChange={setCurrency}
+          options={[...new Set([currency, ...TRIP_CURRENCIES])].map((value) => ({ value, label: value }))} />}
+        <View style={styles.field}>
+          <AppSelect label="Reminder" value={customReminder ? 'custom' : String(reminder ?? 'none')}
+            options={[{ value: 'none', label: 'None' }, { value: '1', label: '1 day before' }, { value: '3', label: '3 days before' }, { value: '9', label: '9 days before' }, { value: 'custom', label: 'Custom' }]}
+            onChange={(value) => { setCustomReminder(value === 'custom'); setReminder(value === 'custom' ? reminder ?? 0 : value === 'none' ? null : Number(value)); }} />
+          {customReminder ? <ThemedInput accessibilityLabel="Days before trip" style={inputStyle} keyboardType="number-pad" value={String(reminder ?? 0)} maxLength={2} onChangeText={(value) => setReminder(Math.min(90, Number(value.replace(/\D/g, ''))))} /> : null}
+        </View>
+        {categories && categories.length > 0 ? (
+          <AppSelect label="Board category" value={categoryId ?? ''} onChange={(value) => setCategoryId(value || null)}
+            options={[{ value: '', label: 'No category' }, ...categories.map((category) => ({ value: category.id, label: category.name }))]} />
+        ) : null}
+        {!canArchive ? <TripMemberPicker selected={members} onChange={setMembers} /> : null}
+      </GlassSurface> : null}
+
       {shownError ? (
         <ThemedText type="small" style={{ color: theme.danger }}>
           {shownError}
@@ -492,6 +499,15 @@ export function BoardForm({
 
 const styles = StyleSheet.create({
   coverActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  moreToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.three,
+  },
   coverPreview: { width: 58, height: 40, borderRadius: 8 },
   options: { padding: Spacing.three, gap: Spacing.three, borderWidth: StyleSheet.hairlineWidth },
   optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },

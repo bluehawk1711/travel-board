@@ -16,9 +16,9 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 
-import { BRAND_COLORS } from '@travel-board/shared';
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { PlaceReviews, PlaceWeather } from '@/components/catalog/place-planning';
+import { ShareToChatSheet } from '@/components/chat/share-to-chat-sheet';
 import { ScreenHeader } from '@/components/premium/screen-header';
 import { ThemedText } from '@/components/themed-text';
 import { Ionicons } from '@/components/ui/brand-icons';
@@ -88,7 +88,7 @@ export function PlaceDetailScreen({
   const showToast = useToastStore((state) => state.showToast);
 
   const brand = theme.accent;
-  const onBrand = BRAND_COLORS.charcoal;
+  const onBrand = theme.onAccent;
   const pageBackground = theme.background;
   const sheetColor = theme.surfaceCard;
   const chipBackground = theme.backgroundElement;
@@ -101,6 +101,7 @@ export function PlaceDetailScreen({
   const returnHero = useHeroStore((state) => state.returnHero);
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [shareChatOpen, setShareChatOpen] = useState(false);
   const [tab, setTab] = useState<TabKey>('overview');
   const [slideIndex, setSlideIndex] = useState(0);
   const [nearbyCategory, setNearbyCategory] = useState<string | null>(null);
@@ -157,6 +158,15 @@ export function PlaceDetailScreen({
       );
     },
   });
+
+  const publicBoardsQuery = useQuery({
+    queryKey: ['catalog', 'place-boards', provider ? provider.providerId : id] as const,
+    queryFn: ({ signal }) =>
+      api.getPlacePublicBoards(provider ? provider.providerId : id, signal),
+    enabled: validPlaceId,
+    staleTime: 60_000,
+  });
+  const publicBoards = publicBoardsQuery.data?.items ?? [];
 
   const reviews = useQuery({
     queryKey: ['catalog', id, 'reviews', viewerId] as const,
@@ -398,6 +408,13 @@ export function PlaceDetailScreen({
     item.city.name,
   ].filter(Boolean);
   const heroButtonStyle = [styles.heroButton, { borderColor: 'rgba(255,255,255,0.3)' }];
+  const shareChatPlace = {
+    id: provider ? provider.providerId : id,
+    name: item.name,
+    subtitle: item.formattedAddress ?? address,
+    imageUrl: item.primaryImageUrl ?? null,
+    link: mapsSearchUrl,
+  };
   const backIcon = Platform.OS === 'android' ? 'arrow-back' : 'chevron-back';
 
   const tabs: { key: TabKey; label: string }[] = [
@@ -522,9 +539,17 @@ export function PlaceDetailScreen({
             ]}
           >
             <View style={styles.titleBlock}>
-              <ThemedText style={styles.title} accessibilityRole="header">
-                {item.name}
-              </ThemedText>
+              <View style={styles.titleRow}>
+                <ThemedText style={[styles.title, styles.titleFlex]} accessibilityRole="header">
+                  {item.name}
+                </ThemedText>
+                <IconButton
+                  icon="paper-plane-outline"
+                  label="Share to chat"
+                  onPress={() => setShareChatOpen(true)}
+                  backgroundColor={theme.backgroundElement}
+                />
+              </View>
               <ThemedText type="smallBold" themeColor="textSecondary" style={styles.metaLine}>
                 {ratingParts.join(' · ')}
               </ThemedText>
@@ -688,6 +713,54 @@ export function PlaceDetailScreen({
                     </ThemedText>
                   )}
                 </View>
+
+                {publicBoards.length > 0 ? (
+                  <>
+                    <SectionDivider color={theme.borderSubtle} />
+                    <View style={styles.sectionBlock}>
+                      <ThemedText style={styles.sectionTitle}>Used in public boards</ThemedText>
+                      <View style={styles.boardList}>
+                        {publicBoards.slice(0, 4).map((board) => (
+                          <Pressable
+                            key={board.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Open board ${board.title}`}
+                            onPress={() => router.push(`/board/${board.id}`)}
+                            style={({ pressed }) => [
+                              styles.boardRow,
+                              { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <View style={[styles.boardCover, { backgroundColor: theme.backgroundElement }]}>
+                              {board.coverImageUrl ? (
+                                <Image
+                                  source={{ uri: board.coverImageUrl }}
+                                  style={StyleSheet.absoluteFill}
+                                  contentFit="cover"
+                                  transition={120}
+                                  recyclingKey={board.id}
+                                />
+                              ) : (
+                                <Ionicons name="map-outline" size={18} color={theme.textSecondary} />
+                              )}
+                            </View>
+                            <View style={styles.boardCopy}>
+                              <ThemedText type="smallBold" numberOfLines={1}>
+                                {board.title}
+                              </ThemedText>
+                              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                                {board.owner.name}
+                                {board.destination ? ` · ${board.destination}` : ''}
+                              </ThemedText>
+                            </View>
+                            <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+                          </Pressable>
+                        ))}
+                      </View>
+                    </View>
+                  </>
+                ) : null}
 
                 <SectionDivider color={theme.borderSubtle} />
 
@@ -910,6 +983,12 @@ export function PlaceDetailScreen({
         place={asPlaceResult(item)}
         onClose={() => setPickerOpen(false)}
       />
+      {shareChatOpen ? (
+        <ShareToChatSheet
+          place={shareChatPlace}
+          onClose={() => setShareChatOpen(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -950,7 +1029,7 @@ function QuickAction({
         <Ionicons
           name={icon}
           size={20}
-          color={active ? BRAND_COLORS.charcoal : theme.text}
+          color={active ? theme.onAccent : theme.text}
         />
       </View>
       <ThemedText
@@ -1121,11 +1200,11 @@ function NearbyChip({
       <Ionicons
         name="location-sharp"
         size={14}
-        color={selected ? BRAND_COLORS.charcoal : brand}
+        color={selected ? theme.onAccent : brand}
       />
       <ThemedText
         type="smallBold"
-        style={{ color: selected ? BRAND_COLORS.charcoal : theme.text }}
+        style={{ color: selected ? theme.onAccent : theme.text }}
       >
         {label}
         {count ? ` · ${count}` : ''}
@@ -1225,12 +1304,32 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   titleBlock: { gap: 6 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  titleFlex: { flex: 1 },
   title: {
     fontSize: 26,
     lineHeight: 32,
     fontWeight: '800',
     letterSpacing: -0.6,
   },
+  boardList: { gap: Spacing.two },
+  boardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderWidth: 1,
+    borderRadius: Radius.lg,
+    padding: Spacing.two,
+  },
+  boardCover: {
+    width: 46,
+    height: 46,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boardCopy: { flex: 1, minWidth: 0, gap: 1 },
   metaLine: { fontSize: 13, lineHeight: 18 },
   addressRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
   addressText: { flex: 1, lineHeight: 18 },

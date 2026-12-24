@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  BRAND_COLORS,
   EXPERIENCE_THEMES,
   EXPERIENCE_TYPES,
   UI_MESSAGES,
@@ -27,6 +26,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { PillButton } from '@/components/ui/pill-button';
 import { ThemedInput } from '@/components/ui/themed-input';
+import { DatePickerSheet, parseDateValue } from '@/components/ui/date-picker-sheet';
+import { IconButton } from '@/components/ui/icon-button';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useResolvedScheme, useTheme } from '@/hooks/use-theme';
@@ -36,7 +37,7 @@ import { hapticFeedback } from '@/lib/haptics';
 import { queryKeys } from '@/lib/query-keys';
 import { useAuthStore } from '@/lib/auth-store';
 
-type PlanDraft = { experience: ExperienceType; title: string };
+type PlanDraft = { experience: ExperienceType; title: string; startDate?: string; endDate?: string };
 
 export default function CreateBoardScreen() {
   const viewerId = useAuthStore((state) => state.user?.id);
@@ -67,7 +68,9 @@ function DraftLoader({ storageKey }: { storageKey: string }) {
           : typeof value.values?.title === 'string'
             ? value.values.title
             : '';
-        if (active) setSaved({ experience, title });
+        const startDate = typeof value.startDate === 'string' ? value.startDate : undefined;
+        const endDate = typeof value.endDate === 'string' ? value.endDate : undefined;
+        if (active) setSaved({ experience, title, ...(startDate ? { startDate } : {}), ...(endDate ? { endDate } : {}) });
       })
       .catch(() => {
         if (active) setSaved(null);
@@ -96,17 +99,20 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
   const complete = useRef(false);
   const [experienceType, setExperienceType] = useState<ExperienceType>(saved?.experience ?? 'TRIP');
   const [title, setTitle] = useState(saved?.title ?? '');
+  const [startDate, setStartDate] = useState(saved?.startDate ?? '');
+  const [endDate, setEndDate] = useState(saved?.endDate ?? '');
+  const [dateOpen, setDateOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const palette = EXPERIENCE_THEMES[experienceType];
   const trimmedTitle = title.trim();
 
   useEffect(() => {
     if (complete.current) return;
-    const draft = JSON.stringify({ experience: experienceType, title });
+    const draft = JSON.stringify({ experience: experienceType, title, startDate, endDate });
     persistQueue.current = persistQueue.current
       .then(() => AsyncStorage.setItem(storageKey, draft))
       .catch(() => {});
-  }, [experienceType, storageKey, title]);
+  }, [experienceType, storageKey, title, startDate, endDate]);
 
   const openEditor = (id: string) => {
     router.replace({ pathname: '/board/[id]', params: { id, entry: 'editor' } });
@@ -118,6 +124,8 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
       experienceType,
       boardType: 'ITINERARY',
       visibility: 'PRIVATE',
+      ...(startDate ? { startDate } : {}),
+      ...(endDate ? { endDate } : startDate ? { endDate: startDate } : {}),
     }),
     onSuccess: (board) => {
       complete.current = true;
@@ -210,7 +218,7 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
                       />
                       {active ? (
                         <View style={[styles.check, { backgroundColor: theme.accent }]}>
-                          <Ionicons name="checkmark" size={16} color={BRAND_COLORS.charcoal} />
+                          <Ionicons name="checkmark" size={14} color={theme.onAccent} />
                         </View>
                       ) : null}
                       <View style={styles.cardCopy}>
@@ -237,28 +245,47 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
                 Make it easy for everyone to find your plan.
               </ThemedText>
             </View>
-            <ThemedInput
-              accessibilityLabel="Scoutboard name"
-              accessibilityHint="Enter a name for your new scoutboard"
-              autoCapitalize="sentences"
-              autoCorrect
-              maxLength={120}
-              placeholder={palette.defaultTitle}
-              returnKeyType="done"
-              value={title}
-              onChangeText={(value) => {
-                setTitle(value);
-                if (error) setError(null);
-              }}
-              onSubmitEditing={submit}
-              style={[
-                styles.titleInput,
-                {
-                  backgroundColor: theme.surfaceCard,
-                  borderColor: error ? theme.danger : theme.borderSubtle,
-                },
-              ]}
-            />
+            <View style={styles.nameRow}>
+              <ThemedInput
+                accessibilityLabel="Scoutboard name"
+                accessibilityHint="Enter a name for your new scoutboard"
+                autoCapitalize="sentences"
+                autoCorrect
+                maxLength={120}
+                placeholder={palette.defaultTitle}
+                returnKeyType="done"
+                value={title}
+                onChangeText={(value) => {
+                  setTitle(value);
+                  if (error) setError(null);
+                }}
+                onSubmitEditing={submit}
+                style={[
+                  styles.titleInput,
+                  {
+                    backgroundColor: theme.surfaceCard,
+                    borderColor: error ? theme.danger : theme.borderSubtle,
+                  },
+                ]}
+              />
+              <IconButton
+                icon="calendar-outline"
+                label="Choose trip dates"
+                size={46}
+                backgroundColor={theme.accent}
+                color={theme.onAccent}
+                onPress={() => setDateOpen(true)}
+              />
+            </View>
+            {startDate ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {parseDateValue(startDate).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                {' → '}
+                {parseDateValue(endDate || startDate).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+              </ThemedText>
+            ) : (
+              <ThemedText type="small" themeColor="textSecondary">Add trip dates (optional)</ThemedText>
+            )}
             {error ? (
               <ThemedText accessibilityRole="alert" type="small" style={{ color: theme.danger }}>
                 {error}
@@ -274,11 +301,24 @@ function CreatePlan({ storageKey, saved }: { storageKey: string; saved: PlanDraf
             disabled={!trimmedTitle}
             onPress={submit}
             backgroundColor={theme.accent}
-            textColor={BRAND_COLORS.charcoal}
-            icon={<Ionicons name="arrow-forward" size={19} color={BRAND_COLORS.charcoal} />}
+            icon={<Ionicons name="arrow-forward" size={19} color={theme.onAccent} />}
           />
         </View>
       </SafeAreaView>
+      {dateOpen ? (
+        <DatePickerSheet
+          mode="range"
+          title="Trip dates"
+          value={startDate || null}
+          endValue={endDate || null}
+          onApply={(next) => {
+            setStartDate(next.date);
+            setEndDate(next.endDate ?? next.date);
+            setDateOpen(false);
+          }}
+          onClose={() => setDateOpen(false)}
+        />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -290,25 +330,26 @@ const styles = StyleSheet.create({
   section: { gap: 10 },
   intro: { gap: 2 },
   headline: { fontSize: 22, lineHeight: 27, fontWeight: '800', letterSpacing: -0.5 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
   gridItem: { width: '48.5%' },
   experience: { flex: 1, borderRadius: Radius.lg, borderWidth: 2, overflow: 'hidden' },
-  photo: { width: '100%', aspectRatio: 1.5 },
-  cardCopy: { minHeight: 40, paddingHorizontal: 9, paddingVertical: 5, justifyContent: 'center', gap: 1 },
+  photo: { width: '100%', aspectRatio: 2.4 },
+  cardCopy: { minHeight: 28, paddingHorizontal: 8, paddingVertical: 3, justifyContent: 'center', gap: 0 },
   check: {
     position: 'absolute',
-    right: 8,
-    top: 8,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    right: 6,
+    top: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  nameSection: { gap: 8 },
+  nameSection: { gap: 6 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   nameHeading: { gap: 2 },
   nameTitle: { fontSize: 19, lineHeight: 24, fontWeight: '800', letterSpacing: -0.4 },
-  titleInput: { minHeight: 46, paddingHorizontal: 14, borderRadius: Radius.lg, borderWidth: 1 },
+  titleInput: { flex: 1, minHeight: 46, paddingHorizontal: 14, borderRadius: Radius.lg, borderWidth: 1 },
   footer: { paddingHorizontal: Spacing.four, paddingVertical: Spacing.one + 2, borderTopWidth: StyleSheet.hairlineWidth },
   pressed: { opacity: 0.88, transform: [{ scale: 0.99 }] },
 });

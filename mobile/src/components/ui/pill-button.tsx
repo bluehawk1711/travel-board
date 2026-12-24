@@ -53,11 +53,12 @@ export function PillButton({
         ? theme.backgroundElement
         : 'transparent'
   );
+  // An explicit accent fill always gets white semibold text unless stated.
   const color = textColor ?? (
-    variant === 'primary'
-      ? theme.onPrimary
-      : variant === 'secondary'
-        ? theme.text
+    backgroundColor
+      ? theme.onAccent
+      : variant === 'primary'
+        ? theme.onPrimary
         : theme.text
   );
 
@@ -90,7 +91,7 @@ export function PillButton({
       ) : (
         <>
           {leadingIcon ? <View>{leadingIcon}</View> : null}
-          <ThemedText type="smallBold" style={{ color }}>
+          <ThemedText type="smallBold" style={{ color, fontWeight: '600' }}>
             {label}
           </ThemedText>
           {icon ? <View>{icon}</View> : null}
@@ -119,7 +120,11 @@ export function Chip({
 }) {
   const theme = useTheme();
   const background = active ? (accent ?? theme.text) : theme.surfaceCard;
-  const color = active ? (accent ? onAccent ?? theme.text : theme.background) : theme.textSecondary;
+  const color = active
+    ? accent
+      ? onAccent ?? theme.onAccent
+      : theme.background
+    : theme.textSecondary;
 
   return (
     <Pressable

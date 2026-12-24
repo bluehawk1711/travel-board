@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BRAND_COLORS, EXPERIENCE_THEMES, UI_MESSAGES } from '@travel-board/shared';
+import { EXPERIENCE_THEMES, UI_MESSAGES } from '@travel-board/shared';
 
 import { ChatAvatar } from '@/components/chat/chat-avatar';
 import { ChatInvitations } from '@/components/chat/chat-invitations';
@@ -103,7 +103,7 @@ export default function ChatListScreen() {
                     onPress={() => setNewChatOpen(true)}
                     size={42}
                     backgroundColor={theme.accent}
-                    color={BRAND_COLORS.charcoal}
+                    color={theme.onAccent}
                   />
                 </View>
               </View>
@@ -119,7 +119,6 @@ export default function ChatListScreen() {
                     label={option.value === 'unread' && unread ? `Unread ${unread}` : option.label}
                     active={filter === option.value}
                     accent={theme.accent}
-                    onAccent={BRAND_COLORS.charcoal}
                     onPress={() => setFilter(option.value)}
                   />
                 ))}
@@ -242,7 +241,7 @@ function ConversationRow({
           </ThemedText>
           {unread > 0 ? (
             <View style={[styles.unreadBadge, { backgroundColor: theme.accent }]}>
-              <ThemedText style={[styles.unreadCount, { color: BRAND_COLORS.charcoal }]}>
+              <ThemedText style={[styles.unreadCount, { color: theme.onAccent }]}>
                 {unread > 99 ? '99+' : unread}
               </ThemedText>
             </View>
