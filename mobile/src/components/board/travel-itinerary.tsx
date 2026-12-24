@@ -1,22 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Linking, Pressable, Share, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Animated, { type AnimatedRef } from 'react-native-reanimated';
 import {
   DEFAULT_ITINERARY_SETTINGS, ITINERARY_WARNINGS, TRAVEL_MODES, UI_MESSAGES, clockMinutes, clockTime,
-  formatMinor, isDestination, itinerarySummary, orderedTripDays, tripDateAt, type ItineraryDocument,
-  type ItineraryEntry, type ItineraryEntryEdit, type ItineraryGeneration, type ItineraryPlan,
+  driveRevision, formatMinor, isDestination, itinerarySummary, orderedTripDays, tripDateAt, type BoardDrive,
+  type ItineraryDocument, type ItineraryEntry, type ItineraryEntryEdit, type ItineraryGeneration, type ItineraryPlan,
   type ItinerarySettings, type ItineraryShareOptions, type TripCoverCredit,
 } from '@travel-board/shared';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { AppSheet } from '@/components/ui/app-sheet';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { Sortable } from '@/components/panelui/sortable';
-import { WeekStrip } from '@/components/panelui/week-strip';
-import { calendarValue } from '@/components/ui/calendar-field';
 import { Chip, PillButton } from '@/components/ui/pill-button';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
@@ -26,8 +24,10 @@ import type { BoardDetail, BoardItem, BoardSection } from '@/lib/board-types';
 import { sectionDate } from '@/lib/board-display';
 import { dayAccent, dayBorder, dayTint, placeIconFor, type PlaceVisual } from '@/lib/place-visuals';
 import { queryKeys } from '@/lib/query-keys';
+import { buildTripPlanReport } from '@/lib/plan-report';
+import { canPrintTripPdf, exportPlanReportPdf, exportTripPdf } from '@/lib/trip-pdf';
+import { TripPlanReportView } from './trip-plan-report';
 import { TravelPhotoCredit, TripChoices, TripError, TripField, TripPanel, tripStyles } from './workspace-controls';
-import { canPrintTripPdf, exportTripPdf } from '@/lib/trip-pdf';
 
 type Editor = { kind: 'generate'; dayId?: string } | { kind: 'entry'; dayId: string; entry?: ItineraryEntry } |
   { kind: 'day'; day: BoardSection } | { kind: 'share' };
@@ -351,95 +351,109 @@ function PresentItinerary({ board, close }: { board: BoardDetail; close: () => v
   </AppSheet>;
 }
 
-export function TravelItinerary({ board, edit, onItem, onReorderDays, onReorderItems, scrollRef }: {
+export function TravelItinerary({ board, edit, onItem, onOpenBudget }: {
   board: BoardDetail;
   edit: boolean;
   onItem: (item: BoardItem) => void;
-  onReorderDays?: (ids: string[]) => void;
-  onReorderItems?: (sectionId: string, ids: string[]) => void;
-  scrollRef?: AnimatedRef<Animated.ScrollView>;
+  onOpenBudget?: () => void;
 }) {
   const client = useQueryClient();
   const key = queryKeys.boardItinerary(board.id);
   const document = useQuery({ queryKey: key, queryFn: () => workspaceApi.itinerary(board.id), enabled: Boolean(board.role) });
+  const budget = useQuery({ queryKey: queryKeys.boardBudget(board.id), queryFn: () => workspaceApi.budget(board.id), enabled: Boolean(board.role) });
+  const tripSections = useMemo(() => orderedTripDays(board.sections), [board.sections]);
+  const routeQueries = useQueries({
+    queries: tripSections.map((section) => ({
+      queryKey: ['board-route', board.id, section.id, 'driving', driveRevision(section.items)],
+      queryFn: ({ signal }: { signal: AbortSignal }) => api.getBoardDrive(board.id, section.id, signal, 'driving'),
+      enabled: Boolean(board.role) && section.items.filter((item) => isDestination(item) && item.lat != null && item.lng != null).length > 1,
+      retry: false,
+      staleTime: 120_000,
+    })),
+  });
+  const routes = useMemo(() => {
+    const map: Record<string, BoardDrive | undefined> = {};
+    tripSections.forEach((section, index) => {
+      const data = routeQueries[index]?.data;
+      if (data?.status === 'ready') map[section.id] = data;
+    });
+    return map;
+  }, [routeQueries, tripSections]);
   const [editor, setEditor] = useState<Editor>();
-  const [chosenDay, setChosenDay] = useState('');
-  const [compact, setCompact] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [pdfError, setPdfError] = useState<string>();
   const current = document.data;
   const plan = current?.plan ?? nativeSourcePlan(board);
-  const dayId = plan.days.some((day) => day.id === chosenDay) ? chosenDay : '';
-  const dated = new Map(plan.days.flatMap((day) => day.date ? [[day.date.slice(0, 10), day] as const] : []));
-  const firstDate = dated.keys().next().value;
-  const selectedDate = plan.days.find((day) => day.id === dayId)?.date?.slice(0, 10);
-  const displayed = dayId ? { ...plan, days: plan.days.filter((day) => day.id === dayId), warnings: plan.warnings.filter((warning) => warning.dayId === dayId) } : plan;
+  const report = useMemo(() => buildTripPlanReport({ board, itinerary: current, budget: budget.data, routes }), [board, current, budget.data, routes]);
+  const printingAvailable = canPrintTripPdf();
+  const reportBusy = Boolean(board.role) && (document.isPending || budget.isPending);
   const close = () => setEditor(undefined);
   const refresh = () => { close(); void client.invalidateQueries({ queryKey: queryKeys.board(board.id) }); };
   const saved = (value: ItineraryDocument) => { client.setQueryData(key, value); refresh(); };
-  const entryIcons = useMemo(() => {
-    const map: Record<string, PlaceVisual> = {};
-    for (const section of board.sections) for (const item of section.items) map[item.id] = placeIconFor(item);
-    return map;
-  }, [board.sections]);
-  const canReorder = edit && !current?.plan && (
-    (Boolean(onReorderDays) && plan.days.length > 1) ||
-    (Boolean(onReorderItems) && plan.days.some((day) =>
-      day.entries.length > 1 && day.entries.every((entry) => Boolean(entry.itemId)),
-    ))
-  );
   const update = useMutation({
     mutationFn: (data: { entry?: ItineraryEntryEdit; removeId?: string }) => workspaceApi.editItinerary(board.id, { revision: current?.revision ?? 0, ...data }),
     onSuccess: saved, onError: () => { void document.refetch(); },
   });
+
+  const downloadPdf = async () => {
+    if (exporting) return;
+    setPdfError(undefined);
+    setExporting(true);
+    try {
+      await exportPlanReportPdf(report);
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : UI_MESSAGES.BOARDS.PLAN_PDF_FAILED);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const editDay = (dayId: string) => {
+    const day = board.sections.find((section) => section.id === dayId);
+    if (day) setEditor({ kind: 'day', day });
+  };
+
+  const addActivity = () => {
+    const firstDay = plan.days.find((day) => day.entries.length > 0) ?? plan.days[0];
+    if (!firstDay) return;
+    update.reset();
+    setEditor({ kind: 'entry', dayId: firstDay.id });
+  };
+
+  if (board.role && document.isPending) return <LoadingSection for="board" />;
+
   return <View style={tripStyles.stack}>
-    <View style={tripStyles.split}><ThemedText type="subtitle">Your itinerary</ThemedText>
-      {board.role && <PillButton compact variant="ghost" label="Presentation" onPress={() => setEditor({ kind: 'share' })} />}
-    </View>
-    {edit && (
-      <View style={tripStyles.wrap}>
-        {current && plan.days.length > 0 && <PillButton compact label="Generate itinerary" onPress={() => setEditor({ kind: 'generate' })} />}
-        {canReorder && (
-          <ThemedText type="small" themeColor="textSecondary">Hold the grip icon and drag to reorder days or places.</ThemedText>
-        )}
-      </View>
-    )}
-    {plan.days.length > 0 && <>
-      {firstDate && dated.size === plan.days.length ? (
-        <View style={tripStyles.stack}>
-          <View style={tripStyles.split}>
-            <ThemedText type="smallBold">Trip days</ThemedText>
-            {dayId ? <PillButton compact variant="ghost" label="Show all days" onPress={() => setChosenDay('')} /> : null}
-          </View>
-          <WeekStrip
-            scroll
-            start={new Date(firstDate + 'T12:00:00')}
-            length={plan.days.length}
-            value={selectedDate ? new Date(selectedDate + 'T12:00:00') : null}
-            disabled={(date) => !dated.has(calendarValue(date))}
-            marks={(date) => {
-              const day = dated.get(calendarValue(date));
-              return day?.entries.length ? { dots: ['primary'] } : undefined;
-            }}
-            onValueChange={(date) => setChosenDay(dated.get(calendarValue(date))?.id ?? '')}
-          />
-        </View>
-      ) : <TripChoices label="Trip days" value={dayId} onChange={setChosenDay} options={[{ value: '', label: 'All days' }, ...plan.days.map((day, index) => ({ value: day.id, label: 'Day ' + (index + 1) }))]} />}
-      <TripChoices label="Itinerary detail" value={compact ? 'compact' : 'detailed'} onChange={(value) => setCompact(value === 'compact')}
-        options={[{ value: 'compact', label: 'Compact' }, { value: 'detailed', label: 'Detailed' }]} />
-    </>}
-    {board.role && document.isPending && <LoadingSection for="board" />}
-    {document.isError && <PillButton compact variant="ghost" label="Retry itinerary" onPress={() => void document.refetch()} />}
-    {current?.outdated && <TripPanel><ThemedText type="small">The board changed after this schedule was saved.</ThemedText>
-      {edit && <PillButton compact variant="secondary" label="Preview a refresh" onPress={() => setEditor({ kind: 'generate' })} />}
-    </TripPanel>}
-    <NativeTimeline plan={displayed} compact={compact} onGenerate={edit && current ? (dayId) => setEditor({ kind: 'generate', dayId }) : undefined}
-      onDay={edit ? (id) => { const day = board.sections.find((section) => section.id === id); if (day) setEditor({ kind: 'day', day }); } : undefined}
-      onEntry={edit && current?.plan ? (dayId, entry) => { update.reset(); setEditor({ kind: 'entry', dayId, entry }); } : undefined}
-      onItem={(id) => { const item = board.sections.flatMap((section) => section.items).find((candidate) => id === candidate.id); if (item) onItem(item); }}
-      onReorderDays={dayId ? undefined : edit && !current?.plan ? onReorderDays : undefined}
-      onReorderItems={edit && !current?.plan ? onReorderItems : undefined}
-      accentForDay={(dayId, index) => dayAccent(board.sections.find((section) => section.id === dayId)?.color, index, dayId)}
-      entryIcons={entryIcons}
-      scrollRef={scrollRef} />
+    {document.isError ? (
+      <TripPanel>
+        <ThemedText type="small" themeColor="textSecondary">Could not load the saved schedule. Showing stops from the board.</ThemedText>
+        <PillButton compact variant="ghost" label="Retry itinerary" onPress={() => void document.refetch()} />
+      </TripPanel>
+    ) : null}
+    <TripPlanReportView
+      report={report}
+      member={Boolean(board.role)}
+      canEdit={edit}
+      canShare={Boolean(board.role)}
+      canPdf={printingAvailable}
+      exporting={exporting}
+      pdfError={pdfError}
+      busy={reportBusy}
+      outdated={Boolean(current?.outdated)}
+      budgetLoading={Boolean(board.role) && budget.isPending}
+      budgetError={budget.error?.message}
+      onDownloadPdf={() => void downloadPdf()}
+      onGenerate={current ? () => setEditor({ kind: 'generate' }) : undefined}
+      onPresentation={() => setEditor({ kind: 'share' })}
+      onAddActivity={edit && current?.plan && plan.days.length > 0 ? addActivity : undefined}
+      onEditDay={edit ? editDay : undefined}
+      onStop={(itemId) => {
+        const item = board.sections.flatMap((section) => section.items).find((candidate) => candidate.id === itemId);
+        if (item) onItem(item);
+      }}
+      onOpenBudget={onOpenBudget}
+      onRetryBudget={() => void budget.refetch()}
+      onRefreshPlan={() => setEditor({ kind: 'generate' })}
+    />
     {editor?.kind === 'generate' && current && <ScheduleSheet document={current} boardId={board.id} dayId={editor.dayId} close={close} saved={saved} />}
     {editor?.kind === 'day' && <DayDetailsSheet board={board} day={editor.day} close={close} saved={refresh} />}
     {editor?.kind === 'entry' && <ActivitySheet key={editor.entry?.id ?? editor.dayId} entry={editor.entry} dayId={editor.dayId} plan={plan}
