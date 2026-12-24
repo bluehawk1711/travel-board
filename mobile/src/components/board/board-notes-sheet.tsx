@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Linking, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnchoredMenu } from '@/components/ui/anchored-menu';
 import { AppSheet } from '@/components/ui/app-sheet';
-import { IconButton } from '@/components/ui/icon-button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { AppSelect } from '@/components/ui/app-select';
 import { PillButton } from '@/components/ui/pill-button';
 import { ThemedText } from '@/components/themed-text';
-import { TripError, TripField, TripPanel, tripStyles } from '@/components/board/workspace-controls';
+import { Ionicons } from '@/components/ui/brand-icons';
+import { TripError, TripField, tripStyles } from '@/components/board/workspace-controls';
+import { Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import type { BoardNote, BoardNoteVisibility } from '@/lib/types';
@@ -30,7 +34,7 @@ function noteSignature(note: NoteDraft) {
 
 function NoteContent({ value }: { value: string }) {
   const parts = value.split(/(https?:\/\/[^\s]+)/g);
-  return <ThemedText type="small">{parts.map((part, index) => {
+  return <ThemedText type="small" style={styles.noteContent}>{parts.map((part, index) => {
     if (!/^https?:\/\//i.test(part)) return part;
     try {
       const url = new URL(part);
@@ -51,7 +55,10 @@ export function BoardNotesSheet({ boardId, viewerId, sections, editable, complet
   initialItemId?: string | null;
   onClose: () => void;
 }) {
+  const theme = useTheme();
   const client = useQueryClient();
+  const [formOpen, setFormOpen] = useState(Boolean(initialItemId));
+  const [deleting, setDeleting] = useState<BoardNote | null>(null);
   const [draft, setDraft] = useState<NoteDraft>(() => {
     if (!initialItemId) return emptyDraft();
     const item = sections.flatMap((section) => section.items).find((entry) => entry.id === initialItemId);
@@ -72,15 +79,15 @@ export function BoardNotesSheet({ boardId, viewerId, sections, editable, complet
           relatedItemId: note.relatedItemId, sectionId: note.sectionId,
         }),
     onSuccess: async (_, submitted) => {
-      if (submitted.id) setSavedSignature(noteSignature(submitted));
-      else { setDraft(emptyDraft()); setSavedSignature(''); }
+      if (submitted.id) { setSavedSignature(noteSignature(submitted)); }
+      else { setDraft(emptyDraft()); setSavedSignature(''); setFormOpen(false); }
       await client.invalidateQueries({ queryKey: queryKeys.boardNotes(boardId) });
     },
   });
   const remove = useMutation({
     mutationFn: (note: BoardNote) => api.deleteBoardNote(boardId, note.id),
     onSuccess: (_, note) => {
-      if (draft.id === note.id) { setDraft(emptyDraft()); setSavedSignature(''); }
+      if (draft.id === note.id) { setDraft(emptyDraft()); setSavedSignature(''); setFormOpen(false); }
       return client.invalidateQueries({ queryKey: queryKeys.boardNotes(boardId) });
     },
   });
@@ -107,74 +114,176 @@ export function BoardNotesSheet({ boardId, viewerId, sections, editable, complet
     setSavedSignature(signature);
     lastAttemptedSignature.current = signature;
     setDraft(next);
+    setFormOpen(true);
   }
 
-  function deleteNote(note: BoardNote) {
-    Alert.alert('Delete note?', `“${note.title}” will be removed from this board.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => remove.mutate(note) },
-    ]);
-  }
+  const editingNote = Boolean(draft.id);
 
-  return <AppSheet title="Board notes" onClose={onClose} expanded>
-    <ThemedText type="small" themeColor="textSecondary">Keep practical details with the board. Personal notes are visible only to you.</ThemedText>
-    {completed ? <TripPanel><ThemedText type="smallBold">This board is complete and read-only.</ThemedText></TripPanel> : <TripPanel>
-      <ThemedText type="smallBold">{draft.id ? 'Edit note' : 'Write a note'}</ThemedText>
-      {draft.id ? <ThemedText type="small" themeColor="textSecondary">Changes save automatically after you pause typing.</ThemedText> : null}
-      <TripField label="Title" value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} maxLength={120} placeholder="e.g. Check-in details" />
-      <TripField label="Note" value={draft.content} onChangeText={(content) => setDraft({ ...draft, content })} maxLength={10000} multiline placeholder="Add logistics, links, reminders, or other details." />
-      {!draft.id ? <View style={tripStyles.field}>
-        <AppSelect label="Visibility" value={draft.visibility} disabled={mutation.isPending}
-          options={[{ value: 'SHARED', label: 'Shared with board', disabled: !editable }, { value: 'PRIVATE', label: 'Personal note' }]}
-          onChange={(visibility) => setDraft({ ...draft, visibility })} />
-        {!editable ? <ThemedText type="small" themeColor="textSecondary">Only editors can add shared notes.</ThemedText> : null}
-      </View> : null}
-      <AppSelect label="Link to a day" value={draft.sectionId ?? 'none'} disabled={mutation.isPending}
-        options={[{ value: 'none', label: 'No day' }, ...sections.map((section) => ({ value: section.id, label: section.title }))]}
-        onChange={(value) => {
-          const sectionId = value === 'none' ? null : value;
-          const item = items.find((entry) => entry.id === draft.relatedItemId);
-          setDraft({ ...draft, sectionId, relatedItemId: item?.sectionId === sectionId ? item.id : null });
-        }} />
-      <AppSelect label="Link to a place" value={draft.relatedItemId ?? 'none'} disabled={mutation.isPending}
-        options={[{ value: 'none', label: 'No place' }, ...items.map((item) => ({ value: item.id, label: item.title }))]}
-        onChange={(value) => {
-          const item = items.find((entry) => entry.id === value);
-          setDraft({ ...draft, relatedItemId: item?.id ?? null, sectionId: item?.sectionId ?? draft.sectionId });
-        }} />
-      <View style={tripStyles.wrap}>
-        <PillButton label={draft.id ? 'Save changes' : 'Add note'} loading={mutation.isPending} disabled={!draft.title.trim() || !draft.content.trim() || mutation.isPending || (draft.visibility === 'SHARED' && !editable)} onPress={() => mutation.mutate(draft)} />
-        {draft.id ? <PillButton variant="secondary" label="Done" disabled={mutation.isPending || noteSignature(draft) !== savedSignature} onPress={() => { setDraft(emptyDraft()); setSavedSignature(''); }} /> : null}
-      </View>
-    </TripPanel>}
+  return <AppSheet title="Board notes" subtitle="Keep practical details with the board. Personal notes are only visible to you." onClose={onClose} expanded>
+    {completed ? <View style={[styles.notice, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}><ThemedText type="smallBold">This board is complete and read-only.</ThemedText></View> : null}
     <TripError>{error?.message}</TripError>
     {query.isPending ? <LoadingSection for="board" /> : null}
     {query.isError ? <PillButton compact label="Retry notes" onPress={() => void query.refetch()} /> : null}
-    {!query.isPending && query.isSuccess && notes.length === 0 ? <TripPanel>
-      <ThemedText type="smallBold">No notes yet</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">Add a detail for everyone, or keep a reminder private.</ThemedText>
-    </TripPanel> : null}
+    {!query.isPending && query.isSuccess && notes.length === 0 ? (
+      <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        <View style={[styles.iconBox, { backgroundColor: theme.backgroundElement }]}>
+          <Ionicons name="document-text-outline" size={19} color={theme.text} />
+        </View>
+        <ThemedText type="smallBold">No notes yet</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">Add a detail for everyone, or keep a reminder private.</ThemedText>
+      </View>
+    ) : null}
     {notes.map((note) => {
       const canManage = !completed && (note.visibility === 'SHARED' ? editable : note.createdBy === viewerId);
       const editing = draft.id === note.id;
-      const association = [note.placeTitle, note.dayTitle].filter(Boolean).join(' · ') || 'Not linked to a place or day';
-      return <TripPanel key={note.id}>
-        {editing ? <ThemedText type="small" themeColor="textSecondary">Use the editor above to change this note.</ThemedText> : <>
-          <View style={tripStyles.row}>
-            <View style={tripStyles.grow}>
-              <ThemedText type="smallBold">{note.title}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">{note.visibility === 'SHARED' ? 'Shared with board' : 'Personal'} · {note.author.name}</ThemedText>
+      const association = [note.placeTitle, note.dayTitle].filter(Boolean).join(' · ') || null;
+      const actions = canManage ? [
+        { key: 'edit', label: 'Edit note', onPress: () => edit(note) },
+        { key: 'delete', label: 'Delete note', danger: true, onPress: () => setDeleting(note) },
+      ] : [];
+      return <View key={note.id} style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        {editing ? (
+          <View style={styles.editingHint}>
+            <Ionicons name="create-outline" size={16} color={theme.textSecondary} />
+            <ThemedText type="small" themeColor="textSecondary">Editing this note in the editor below. Changes save automatically.</ThemedText>
+          </View>
+        ) : <>
+          <View style={styles.cardHeader}>
+            <View style={[styles.iconBox, { backgroundColor: theme.backgroundElement }]}>
+              <Ionicons name={note.visibility === 'SHARED' ? 'document-text-outline' : 'lock-closed-outline'} size={18} color={theme.text} />
             </View>
-            {canManage ? <IconButton icon="ellipsis-horizontal" label={`Manage ${note.title}`} size={40} onPress={() => Alert.alert(note.title, 'Choose a note action.', [
-              { text: 'Edit', onPress: () => edit(note) },
-              { text: 'Delete', style: 'destructive', onPress: () => deleteNote(note) },
-              { text: 'Cancel', style: 'cancel' },
-            ])} /> : null}
+            <View style={tripStyles.grow}>
+              <View style={styles.titleRow}>
+                <ThemedText type="smallBold" style={styles.cardTitleText} numberOfLines={2}>{note.title}</ThemedText>
+                <View style={[styles.visibilityPill, { backgroundColor: theme.backgroundElement }]}>
+                  <Ionicons name={note.visibility === 'SHARED' ? 'people' : 'lock-closed'} size={11} color={theme.textSecondary} />
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.visibilityText}>{note.visibility === 'SHARED' ? 'Shared' : 'Personal'}</ThemedText>
+                </View>
+              </View>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.metaText}>{note.author.name}</ThemedText>
+            </View>
+            {canManage ? <AnchoredMenu label={`Options for ${note.title}`} actions={actions} size={32} iconSize={18} variant="plain" /> : null}
           </View>
           <NoteContent value={note.content} />
-          <ThemedText type="small" themeColor="textSecondary">{association}</ThemedText>
+          {association ? (
+            <View style={styles.associationRow}>
+              <Ionicons name="link-outline" size={13} color={theme.textSecondary} />
+              <ThemedText type="small" themeColor="textSecondary" style={styles.metaText}>{association}</ThemedText>
+            </View>
+          ) : null}
         </>}
-      </TripPanel>;
+      </View>;
     })}
+    {!completed && !formOpen && !draft.id ? (
+      <PillButton
+        label="Add note"
+        backgroundColor={theme.accent}
+        leadingIcon={<Ionicons name="add" size={18} color={theme.onAccent} />}
+        onPress={() => setFormOpen(true)}
+        style={styles.fullButton}
+      />
+    ) : null}
+    {!completed && formOpen ? (
+      <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        <View style={styles.formHeader}>
+          <ThemedText style={[styles.cardTitle, { color: theme.text }]}>{editingNote ? 'Edit note' : 'Write a note'}</ThemedText>
+          {editingNote ? (
+            <View style={[styles.autoSavePill, { backgroundColor: theme.backgroundElement }]}>
+              <Ionicons name="cloud-done-outline" size={12} color={theme.textSecondary} />
+              <ThemedText type="small" themeColor="textSecondary" style={styles.autoSaveText}>{savingNote ? 'Saving…' : 'Auto-save'}</ThemedText>
+            </View>
+          ) : null}
+        </View>
+        {editingNote ? <ThemedText type="small" themeColor="textSecondary">Changes save automatically after you pause typing.</ThemedText> : null}
+        <TripField label="Title" value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} maxLength={120} placeholder="e.g. Check-in details" />
+        <TripField label="Note" value={draft.content} onChangeText={(content) => setDraft({ ...draft, content })} maxLength={10000} multiline placeholder="Add logistics, links, reminders, or other details." />
+        {!draft.id ? <View style={tripStyles.field}>
+          <AppSelect label="Visibility" value={draft.visibility} disabled={mutation.isPending}
+            options={[{ value: 'SHARED', label: 'Shared with board', disabled: !editable }, { value: 'PRIVATE', label: 'Personal note' }]}
+            onChange={(visibility) => setDraft({ ...draft, visibility })} />
+          {!editable ? <ThemedText type="small" themeColor="textSecondary">Only editors can add shared notes.</ThemedText> : null}
+        </View> : null}
+        <AppSelect label="Link to a day" value={draft.sectionId ?? 'none'} disabled={mutation.isPending}
+          options={[{ value: 'none', label: 'No day' }, ...sections.map((section) => ({ value: section.id, label: section.title }))]}
+          onChange={(value) => {
+            const sectionId = value === 'none' ? null : value;
+            const item = items.find((entry) => entry.id === draft.relatedItemId);
+            setDraft({ ...draft, sectionId, relatedItemId: item?.sectionId === sectionId ? item.id : null });
+          }} />
+        <AppSelect label="Link to a place" value={draft.relatedItemId ?? 'none'} disabled={mutation.isPending}
+          options={[{ value: 'none', label: 'No place' }, ...items.map((item) => ({ value: item.id, label: item.title }))]}
+          onChange={(value) => {
+            const item = items.find((entry) => entry.id === value);
+            setDraft({ ...draft, relatedItemId: item?.id ?? null, sectionId: item?.sectionId ?? draft.sectionId });
+          }} />
+        <View style={tripStyles.wrap}>
+          {!draft.id ? <PillButton compact variant="secondary" label="Cancel" disabled={mutation.isPending} onPress={() => { setDraft(emptyDraft()); setSavedSignature(''); setFormOpen(false); }} /> : null}
+          <PillButton
+            compact={editingNote}
+            label={draft.id ? (savingNote ? 'Saving…' : 'Done') : 'Add note'}
+            backgroundColor={draft.id ? undefined : theme.accent}
+            variant={draft.id ? 'secondary' : 'primary'}
+            loading={mutation.isPending && !draft.id}
+            disabled={!draft.title.trim() || !draft.content.trim() || mutation.isPending || (draft.visibility === 'SHARED' && !editable) || Boolean(draft.id && noteSignature(draft) !== savedSignature)}
+            onPress={() => {
+              if (draft.id) { setDraft(emptyDraft()); setSavedSignature(''); setFormOpen(false); }
+              else mutation.mutate(draft);
+            }}
+          />
+        </View>
+      </View>
+    ) : null}
+    <ConfirmDialog
+      visible={deleting !== null}
+      title="Delete note?"
+      message={deleting ? `“${deleting.title}” will be removed from this board.` : undefined}
+      confirmLabel="Delete"
+      destructive
+      loading={remove.isPending}
+      onConfirm={() => { if (deleting) { remove.mutate(deleting); setDeleting(null); } }}
+      onClose={() => setDeleting(null)}
+    />
   </AppSheet>;
 }
+
+const styles = StyleSheet.create({
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.xl,
+    padding: Spacing.three,
+    gap: Spacing.two,
+  },
+  notice: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.xl,
+    padding: Spacing.three,
+  },
+  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  iconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  cardTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  cardTitleText: { fontSize: 15, lineHeight: 20 },
+  visibilityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: Radius.full,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  visibilityText: { fontSize: 11, lineHeight: 14 },
+  metaText: { fontSize: 11, lineHeight: 15 },
+  noteContent: { lineHeight: 20 },
+  associationRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  editingHint: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  formHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  autoSavePill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: Radius.full, paddingHorizontal: 8, paddingVertical: 3 },
+  autoSaveText: { fontSize: 11, lineHeight: 14 },
+  fullButton: { width: '100%' },
+});

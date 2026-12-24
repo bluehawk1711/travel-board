@@ -74,6 +74,13 @@ export class PlaceExperienceController {
     return this.experience.removeReview(id, user.id);
   }
 
+  @Get('boards')
+  @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  boards(@Param('id') id: string) {
+    return this.experience.publicBoards(id);
+  }
+
   @Get('weather')
   @Public()
   @Throttle({ default: { limit: 30, ttl: 60_000 } })

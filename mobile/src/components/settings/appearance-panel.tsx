@@ -5,7 +5,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFeedback } from '@/lib/haptics';
 import type { ThemeMode } from '@/lib/theme-store';
-import { BRAND_COLORS, UI_MESSAGES } from '@travel-board/shared';
+import { UI_MESSAGES } from '@travel-board/shared';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 const AP = UI_MESSAGES.SETTINGS.APPEARANCE;
@@ -118,7 +118,7 @@ function SelectionMark({
       ]}
     >
       {selected ? (
-        <Ionicons name="checkmark" size={13} color={BRAND_COLORS.charcoal} />
+        <Ionicons name="checkmark" size={13} color="#FFFFFF" />
       ) : null}
     </View>
   );

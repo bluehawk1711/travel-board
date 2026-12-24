@@ -7,19 +7,20 @@ import * as Location from 'expo-location';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BOARD_READ_ONLY, BRAND_COLORS, comparePosition, driveDistance, driveRevision, driveTime, isDestination, minorInput, nearbyPlaceGroup, orderedTripDays, parseMinor,
+  BOARD_READ_ONLY, comparePosition, driveDistance, driveRevision, driveTime, isDestination, minorInput, nearbyPlaceGroup, orderedTripDays, parseMinor,
   TRAVEL_MODES, UI_MESSAGES, visitingOrder, type TravelMode, type VisitPlacement,
 } from '@travel-board/shared';
 import { AppSheet } from '@/components/ui/app-sheet';
+import { DatePickerSheet } from '@/components/ui/date-picker-sheet';
 import { ActionRow } from '@/components/ui/action-row';
 import { Avatar } from '@/components/avatar';
-import { BoardComments } from '@/components/board-comments';
 import { IconButton } from '@/components/ui/icon-button';
 import { Ionicons } from '@/components/ui/brand-icons';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { EmptySection } from '@/components/ui/empty-section';
 import { Sortable } from '@/components/panelui/sortable';
-import { PillButton } from '@/components/ui/pill-button';
+import { Chip, PillButton } from '@/components/ui/pill-button';
+import { ClockField } from '@/components/ui/clock-field';
 import { AddToBoardModal } from '@/components/board/add-place-to-board';
 import { PlaceMap } from '@/components/place-map';
 import { ThemedText } from '@/components/themed-text';
@@ -32,6 +33,7 @@ import type { BoardDetail, BoardItem, BoardSection } from '@/lib/board-types';
 import type { CatalogPlace } from '@/lib/types';
 import type { MapRegion } from '@/lib/map-config';
 import { queryKeys } from '@/lib/query-keys';
+import { useToastStore } from '@/lib/toast-store';
 import { TravelBudget } from './travel-budget';
 import { TravelItinerary } from './travel-itinerary';
 import { TravelPhotoCredit, TripChoices, TripError, TripField, TripPanel, tripStyles } from './workspace-controls';
@@ -104,8 +106,20 @@ export function TravelVisitDetails({ board, item, editable, close, saved, showMa
       <TripField label="Visit name" value={title} onChangeText={setTitle} maxLength={200} />
       <TripChoices label="Assigned day" value={day} onChange={setDay}
         options={[{ value: '', label: 'Unscheduled' }, ...orderedTripDays(board.sections).map((section) => ({ value: section.id, label: section.title }))]} />
-      <TripField label="Arrival time (HH:MM)" value={time} onChangeText={setTime} maxLength={5} />
-      <TripField label="Duration (min)" value={duration} onChangeText={setDuration} keyboardType="number-pad" maxLength={4} />
+      <ClockField label="Arrival time" value={time} onChange={setTime} />
+      <View style={tripStyles.field}>
+        <ThemedText type="smallBold">Duration</ThemedText>
+        <View style={tripStyles.row}>
+          {[30, 60, 120, 180, 240].map((minutes) => (
+            <Chip
+              key={minutes}
+              label={minutes >= 60 ? `${minutes / 60}h` : `${minutes}m`}
+              active={duration === String(minutes)}
+              onPress={() => setDuration(duration === String(minutes) ? '' : String(minutes))}
+            />
+          ))}
+        </View>
+      </View>
       <TripField label={'Estimated cost (' + currency + ')'} value={cost} onChangeText={setCost} keyboardType="decimal-pad" />
       <TripField label="Visit notes" multiline value={notes} onChangeText={setNotes} maxLength={2000} />
       <View style={tripStyles.split}><ThemedText type="small">Lock arrival time</ThemedText><Switch accessibilityLabel="Lock arrival time" value={locked} onValueChange={setLocked} trackColor={{ true: theme.primary }} /></View>
@@ -206,7 +220,6 @@ interface WorkspaceProps {
   onBack: () => void;
   onMembers: () => void;
   onShare: () => void;
-  onEditDetails: () => void;
   onAdd: (dayId?: string) => void;
   onRecommend: (place: CatalogPlace) => void;
   onAddDay: () => void;
@@ -218,7 +231,8 @@ interface WorkspaceProps {
   onDeleteDay: (section: BoardSection) => void;
   onColorDay: (section: BoardSection) => void;
   onDuplicateDay: (section: BoardSection) => void;
-  onAnnouncements: () => void;
+  onAnnouncements: (startWithForm?: boolean) => void;
+  onChecklists: (startWithForm?: boolean) => void;
   onFullMap: () => void;
   onOptions: () => void;
   onCopy: () => void;
@@ -226,9 +240,9 @@ interface WorkspaceProps {
 }
 
 export function NativeTravelWorkspace({
-  board, editable, tab, setTab, travelers = [], focusedId, renderCanvas, onBack, onMembers, onShare, onEditDetails,
+  board, editable, tab, setTab, travelers = [], focusedId, renderCanvas, onBack, onMembers, onShare,
   onAdd, onRecommend, onAddDay, onReorderDays, onReorder, onOpen, onItemMenu, onRenameDay, onDeleteDay, onColorDay, onDuplicateDay,
-  onAnnouncements, onFullMap, onOptions, onCopy, copying,
+  onAnnouncements, onChecklists, onFullMap, onOptions, onCopy, copying,
 }: WorkspaceProps) {
   const [full, setFull] = useState(false);
   const [touchingCanvas, setTouchingCanvas] = useState(false);
@@ -236,6 +250,9 @@ export function NativeTravelWorkspace({
   const [savePlace, setSavePlace] = useState<CatalogPlace>();
   const [nearbyCategory, setNearbyCategory] = useState('All nearby');
   const [dayMenu, setDayMenu] = useState<BoardSection | null>(null);
+  const [dateSheetOpen, setDateSheetOpen] = useState(false);
+  const client = useQueryClient();
+  const showToast = useToastStore((state) => state.showToast);
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const theme = useTheme();
   const { height } = useWindowDimensions();
@@ -244,6 +261,16 @@ export function NativeTravelWorkspace({
   const items = board.sections.flatMap((section) => section.items.filter(isDestination));
   const first = items.find((item) => item.lat != null && item.lng != null);
   const destination = board.destination?.split(/[,/&→]| and /i)[0].trim().slice(0, 120);
+  const announcementsQuery = useQuery({
+    queryKey: queryKeys.boardAnnouncements(board.id),
+    queryFn: () => api.getBoardAnnouncements(board.id),
+    enabled: Boolean(board.id),
+  });
+  const checklistsQuery = useQuery({
+    queryKey: queryKeys.boardChecklists(board.id),
+    queryFn: () => api.getBoardChecklists(board.id),
+    enabled: Boolean(board.id),
+  });
   const recommendations = useQuery({
     queryKey: ['catalog', 'near-trip', destination, first?.lat, first?.lng],
     queryFn: async ({ signal }) => {
@@ -264,6 +291,17 @@ export function NativeTravelWorkspace({
     const handler = BackHandler.addEventListener('hardwareBackPress', () => { setFull(false); return true; });
     return () => handler.remove();
   }, [full]);
+  const saveDates = useMutation({
+    mutationFn: (next: { date: string; endDate?: string }) =>
+      api.updateBoard(board.id, { startDate: next.date, endDate: next.endDate ?? next.date }),
+    onSuccess: () => {
+      setDateSheetOpen(false);
+      void client.invalidateQueries({ queryKey: queryKeys.board(board.id) });
+    },
+    onError: (error) => {
+      showToast(error instanceof Error ? error.message : 'Could not save the trip dates.', 'error');
+    },
+  });
   const dateRange = formatRange(board.startDate, board.endDate);
   const dateLine = dateRange
     ? [board.destination, dateRange].filter(Boolean).join(' · ')
@@ -318,7 +356,7 @@ export function NativeTravelWorkspace({
         <View style={styles.identity}>
           <ThemedText type="subtitle" numberOfLines={1} style={styles.boardTitle}>{board.title}</ThemedText>
           <Pressable
-            onPress={onEditDetails}
+            onPress={() => setDateSheetOpen(true)}
             disabled={!editable}
             accessibilityRole="button"
             accessibilityLabel={dateRange ? 'Edit trip dates' : 'Add date'}
@@ -353,7 +391,7 @@ export function NativeTravelWorkspace({
               accessibilityState={{ selected: active }}
               onPress={() => changeTab(entry.id)}
               style={styles.tab}>
-              <View style={[styles.tabDot, { backgroundColor: active ? theme.accent : theme.backgroundSelected }]} />
+              <Ionicons name={entry.icon} size={19} color={active ? theme.accent : theme.textSecondary} />
               <ThemedText type="smallBold" numberOfLines={1} themeColor={active ? 'text' : 'textSecondary'}>{entry.label}</ThemedText>
               <View style={[styles.tabUnderline, { backgroundColor: active ? theme.accent : 'transparent' }]} />
             </Pressable>
@@ -404,7 +442,7 @@ export function NativeTravelWorkspace({
                 const visits = section.items.filter(isDestination).sort(comparePosition);
                 const visitIds = visits.map((item) => item.id);
                 const date = !section.isUnscheduled ? sectionDate(board.startDate, index) : null;
-                const accent = dayAccent(section.color, index);
+                const accent = dayAccent(section.color, index, section.id);
                 const meta = [
                   date,
                   `${visits.length} ${visits.length === 1 ? 'place' : 'places'}`,
@@ -492,8 +530,8 @@ export function NativeTravelWorkspace({
           )}
           {editable ? (
             <View style={styles.addListRow}>
-              <PillButton label="Add list" leadingIcon={<Ionicons name="add" size={18} color={BRAND_COLORS.charcoal} />}
-                backgroundColor={theme.accent} textColor={BRAND_COLORS.charcoal} onPress={onAddDay} />
+              <PillButton label="Add list" leadingIcon={<Ionicons name="add" size={18} color={theme.onAccent} />}
+                backgroundColor={theme.accent} onPress={onAddDay} />
             </View>
           ) : null}
           {editable && board.sections.length > 1 && (
@@ -537,15 +575,68 @@ export function NativeTravelWorkspace({
       {tab === 'budget' && <TravelBudget board={board} editable={editable} />}
       {tab === 'map' && <NativeMap key={focusedId ?? 'map'} board={board} initialPlaceId={focusedId} open={onOpen} openFull={onFullMap} />}
       {tab === 'updates' && <View style={tripStyles.stack}>
-        <View style={tripStyles.split}>
-          <ThemedText type="subtitle">Updates</ThemedText>
-          {board.role ? (
-            <PillButton compact variant="secondary" label="Announcements"
-              leadingIcon={<Ionicons name="megaphone-outline" size={16} color={theme.text} />}
-              onPress={onAnnouncements} />
+        <ThemedText type="subtitle">Updates</ThemedText>
+        <TripPanel>
+          <View style={tripStyles.split}>
+            <ThemedText type="smallBold">Announcements</ThemedText>
+            {board.role ? (
+              <PillButton compact variant="secondary" label="Add announcement"
+                leadingIcon={<Ionicons name="megaphone-outline" size={15} color={theme.text} />}
+                onPress={() => onAnnouncements(true)} />
+            ) : null}
+          </View>
+          {announcementsQuery.isPending ? <LoadingSection for="board" /> : null}
+          {announcementsQuery.isError ? (
+            <PillButton compact variant="ghost" label="Try again" onPress={() => void announcementsQuery.refetch()} />
           ) : null}
-        </View>
-        <BoardComments boardId={board.id} />
+          {announcementsQuery.data?.length ? announcementsQuery.data.slice(0, 3).map((announcement) => (
+            <View key={announcement.id} style={tripStyles.field}>
+              <ThemedText type="smallBold">{announcement.pinned ? '📌 ' : ''}{announcement.title}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>{announcement.content}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {announcement.author.name} · {new Date(announcement.createdAt).toLocaleDateString()}
+              </ThemedText>
+            </View>
+          )) : !announcementsQuery.isPending && announcementsQuery.isSuccess ? (
+            <ThemedText type="small" themeColor="textSecondary">No announcements yet.</ThemedText>
+          ) : null}
+          {announcementsQuery.data && announcementsQuery.data.length > 0 && board.role ? (
+            <PillButton compact variant="ghost" label="All announcements" onPress={() => onAnnouncements(false)} />
+          ) : null}
+        </TripPanel>
+        <TripPanel>
+          <View style={tripStyles.split}>
+            <ThemedText type="smallBold">Checklist</ThemedText>
+            {board.role ? (
+              <PillButton compact variant="secondary" label="Add checklist"
+                leadingIcon={<Ionicons name="list-outline" size={15} color={theme.text} />}
+                onPress={() => onChecklists(true)} />
+            ) : null}
+          </View>
+          {checklistsQuery.isPending ? <LoadingSection for="board" /> : null}
+          {checklistsQuery.isError ? (
+            <PillButton compact variant="ghost" label="Try again" onPress={() => void checklistsQuery.refetch()} />
+          ) : null}
+          {checklistsQuery.data?.length ? checklistsQuery.data.map((group) => {
+            const done = group.tasks.filter((task) => task.completed).length;
+            return (
+              <View key={group.id} style={tripStyles.field}>
+                <ThemedText type="smallBold">{group.title}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">{done}/{group.tasks.length} complete</ThemedText>
+                {group.tasks.slice(0, 3).map((task) => (
+                  <ThemedText key={task.id} type="small" numberOfLines={1} style={task.completed ? styles.completedTask : undefined}>
+                    {task.completed ? '✓ ' : '○ '}{task.title}
+                  </ThemedText>
+                ))}
+              </View>
+            );
+          }) : !checklistsQuery.isPending && checklistsQuery.isSuccess ? (
+            <ThemedText type="small" themeColor="textSecondary">No checklists yet.</ThemedText>
+          ) : null}
+          {checklistsQuery.data && checklistsQuery.data.length > 0 && board.role ? (
+            <PillButton compact variant="ghost" label="All checklists" onPress={() => onChecklists(false)} />
+          ) : null}
+        </TripPanel>
       </View>}
     </Animated.ScrollView>
     {dayMenu && <AppSheet title={dayMenu.title} onClose={() => setDayMenu(null)}>
@@ -564,6 +655,16 @@ export function NativeTravelWorkspace({
       {items.map((item) => <PillButton key={item.id} label={(numbers.get(item.id) ?? '–') + '  ' + item.title} variant="ghost" onPress={() => { setCanvasPlaces(false); onOpen(item); }} />)}
     </AppSheet>}
     {savePlace && <AddToBoardModal visible place={asPlaceResult(savePlace)} onClose={() => setSavePlace(undefined)} />}
+    {dateSheetOpen ? (
+      <DatePickerSheet
+        mode="range"
+        title="Trip dates"
+        value={board.startDate?.slice(0, 10) ?? null}
+        endValue={board.endDate?.slice(0, 10) ?? null}
+        onApply={(next) => saveDates.mutate(next)}
+        onClose={() => setDateSheetOpen(false)}
+      />
+    ) : null}
   </View>;
 }
 
@@ -580,7 +681,6 @@ const styles = StyleSheet.create({
   avatarOverlap: { marginLeft: -10, borderRadius: 15, borderWidth: 2, borderColor: 'transparent' },
   tabbar: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, gap: Spacing.half },
   tab: { flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 4, paddingTop: 4 },
-  tabDot: { width: 9, height: 9, borderRadius: 3 },
   tabUnderline: { position: 'absolute', left: 8, right: 8, bottom: 0, height: 2, borderRadius: 1 },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: Spacing.three, paddingTop: Spacing.three, paddingBottom: Spacing.six, gap: Spacing.three },
@@ -609,4 +709,5 @@ const styles = StyleSheet.create({
   suggestion: { width: 176, padding: Spacing.two, gap: Spacing.one, borderRadius: Radius.lg, borderWidth: StyleSheet.hairlineWidth },
   suggestionImage: { height: 88, borderRadius: Radius.md },
   suggestionActions: { marginTop: 'auto', paddingTop: Spacing.one },
+  completedTask: { textDecorationLine: 'line-through', opacity: 0.65 },
 });

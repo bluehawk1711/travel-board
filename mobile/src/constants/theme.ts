@@ -25,10 +25,12 @@ export const Colors = {
     primaryDark: '#000000',
     primaryContainer: '#ECEEF1',
     onPrimary: '#FFFFFF',
-    /** Lighter Outscout orange for active selections, confirmations and switches. */
-    accent: '#F58E72',
+    /** Vibrant Outscout orange for active selections, confirmations and switches. */
+    accent: '#FF5722',
+    /** Text and icons on an accent fill. */
+    onAccent: '#FFFFFF',
     /** Soft orange fill for selected filter chips and cards. */
-    accentSoft: '#FDE3D6',
+    accentSoft: '#FFE3D6',
     tertiary: '#4B5563',
     tertiaryLight: '#F1F2F4',
     success: '#237A4B',
@@ -63,8 +65,10 @@ export const Colors = {
     primaryDark: '#FFFFFF',
     primaryContainer: '#2B2E34',
     onPrimary: '#121315',
-    /** Lighter Outscout orange for active selections, confirmations and switches. */
-    accent: '#F7A48C',
+    /** Vibrant Outscout orange for active selections, confirmations and switches. */
+    accent: '#FF5722',
+    /** Text and icons on an accent fill. */
+    onAccent: '#FFFFFF',
     /** Soft orange fill for selected filter chips and cards. */
     accentSoft: '#3B2A22',
     tertiary: '#C3C7CE',

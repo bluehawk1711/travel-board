@@ -14,11 +14,17 @@ export interface PlaceVisual {
 /** Per-day accent colours, assigned by day order when a day has no colour. */
 export const DAY_ACCENTS = ['#F97316', '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899'];
 
-/** Accent for a day: its saved colour, otherwise the palette colour for its index. */
-export function dayAccent(color: string | null | undefined, index: number): string {
+/**
+ * Accent for a day: its saved colour, otherwise a palette colour tied to the
+ * day's own id so reordering days does not change their colour.
+ */
+export function dayAccent(color: string | null | undefined, index: number, seed?: string): string {
   const saved = color?.trim();
   if (saved) return saved;
-  const safeIndex = ((index % DAY_ACCENTS.length) + DAY_ACCENTS.length) % DAY_ACCENTS.length;
+  const raw = seed
+    ? [...seed].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973, 7)
+    : index;
+  const safeIndex = ((raw % DAY_ACCENTS.length) + DAY_ACCENTS.length) % DAY_ACCENTS.length;
   return DAY_ACCENTS[safeIndex]!;
 }
 

@@ -289,6 +289,16 @@ export interface PlaceReview {
   relativeTime?: string;
 }
 
+/** A public board that uses a place. */
+export interface PlacePublicBoard {
+  id: string;
+  title: string;
+  coverImageUrl: string | null;
+  destination: string | null;
+  updatedAt: string;
+  owner: { id: string; name: string; avatarUrl: string | null };
+}
+
 export interface ProviderPlaceReference {
   provider: string;
   providerId: string;

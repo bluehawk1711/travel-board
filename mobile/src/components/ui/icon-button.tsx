@@ -19,6 +19,7 @@ export function IconButton({
   disabled = false,
   loading = false,
   size = 44,
+  iconSize = 22,
   style,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
@@ -29,6 +30,7 @@ export function IconButton({
   disabled?: boolean;
   loading?: boolean;
   size?: number;
+  iconSize?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
@@ -51,7 +53,7 @@ export function IconButton({
       {loading ? (
         <ActivityIndicator size="small" color={tint} />
       ) : (
-        <Ionicons name={icon} size={22} color={tint} />
+        <Ionicons name={icon} size={iconSize} color={tint} />
       )}
     </Pressable>
   );

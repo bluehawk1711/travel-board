@@ -275,7 +275,7 @@ export default function ProfileScreen() {
       {activeTrip ? (
         <Reveal delay={140}>
           <Pressable
-            onPress={() => router.push({ pathname: '/board/[id]', params: { id: activeTrip.board.id, entry: 'editor' } })}
+            onPress={() => router.push(`/board/${activeTrip.board.id}`)}
             style={({ pressed }) => [
               styles.tripCard,
               { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle },
@@ -382,11 +382,7 @@ export default function ProfileScreen() {
             <BoardCard
               board={item}
               variant="stacked"
-              onPress={() => router.push(
-                tab === 'saved'
-                  ? `/board/${item.id}`
-                  : { pathname: '/board/[id]', params: { id: item.id, entry: 'editor' } },
-              )}
+              onPress={() => router.push(`/board/${item.id}`)}
             />
           </View>
         )}

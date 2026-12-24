@@ -1,13 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { Avatar } from '@/components/avatar';
 import { AppSheet } from '@/components/ui/app-sheet';
-import { IconButton } from '@/components/ui/icon-button';
+import { AnchoredMenu } from '@/components/ui/anchored-menu';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { LoadingSection } from '@/components/ui/loading-section';
 import { Chip, PillButton } from '@/components/ui/pill-button';
 import { ThemedText } from '@/components/themed-text';
-import { TripError, TripField, TripPanel, tripStyles } from '@/components/board/workspace-controls';
+import { Ionicons } from '@/components/ui/brand-icons';
+import { TripError, TripField, tripStyles } from '@/components/board/workspace-controls';
+import { Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/query-keys';
 import type { BoardAnnouncement } from '@/lib/types';
@@ -18,18 +23,22 @@ type AnnouncementChange =
   | { kind: 'delete'; id: string }
   | { kind: 'read'; id: string };
 
-export function BoardAnnouncementsSheet({ boardId, viewerId, editable, completed, onClose }: {
+export function BoardAnnouncementsSheet({ boardId, viewerId, editable, completed, startWithForm = false, onClose }: {
   boardId: string;
   viewerId: string;
   editable: boolean;
   completed: boolean;
+  startWithForm?: boolean;
   onClose: () => void;
 }) {
+  const theme = useTheme();
   const client = useQueryClient();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [notifyMembers, setNotifyMembers] = useState(true);
+  const [formOpen, setFormOpen] = useState(startWithForm);
   const [editing, setEditing] = useState<{ id: string; title: string; content: string } | null>(null);
+  const [deleting, setDeleting] = useState<BoardAnnouncement | null>(null);
   const key = useMemo(() => queryKeys.boardAnnouncements(boardId), [boardId]);
   const query = useQuery({ queryKey: key, queryFn: () => api.getBoardAnnouncements(boardId), enabled: Boolean(boardId && viewerId) });
   const mutation = useMutation({
@@ -42,8 +51,9 @@ export function BoardAnnouncementsSheet({ boardId, viewerId, editable, completed
       }
     },
     onSuccess: async (_, change) => {
-      if (change.kind === 'create') { setTitle(''); setContent(''); }
+      if (change.kind === 'create') { setTitle(''); setContent(''); setFormOpen(false); }
       if (change.kind === 'update' && change.title !== undefined) setEditing(null);
+      if (change.kind === 'delete') setDeleting(null);
       await client.invalidateQueries({ queryKey: key });
       if (change.kind === 'create' && change.notifyMembers) {
         await Promise.all([
@@ -57,59 +67,144 @@ export function BoardAnnouncementsSheet({ boardId, viewerId, editable, completed
   const canManage = editable && !completed;
   const error = query.error ?? mutation.error;
 
-  const remove = (announcement: BoardAnnouncement) => Alert.alert(
-    'Delete announcement?',
-    `“${announcement.title}” will be removed for everyone on this board.`,
-    [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => mutation.mutate({ kind: 'delete', id: announcement.id }) },
-    ],
-  );
-
-  return <AppSheet title="Announcements" onClose={onClose} expanded>
-    <ThemedText type="small" themeColor="textSecondary">Important updates for everyone planning this board.</ThemedText>
-    {completed ? <TripPanel><ThemedText type="smallBold">This board is complete and read-only.</ThemedText></TripPanel> : null}
-    {canManage ? <TripPanel>
-      <ThemedText type="smallBold">Post an update</ThemedText>
-      <TripField label="Title" value={title} onChangeText={setTitle} maxLength={120} placeholder="A quick update for the group" />
-      <TripField label="Message" value={content} onChangeText={setContent} maxLength={8000} multiline placeholder="Share a useful update with everyone on this board." />
-      <Chip label={notifyMembers ? 'Notify members' : 'Post quietly'} active={notifyMembers} onPress={() => setNotifyMembers((value) => !value)} disabled={mutation.isPending} />
-      <PillButton label="Post announcement" loading={mutation.isPending && mutation.variables?.kind === 'create'} disabled={!title.trim() || !content.trim() || mutation.isPending} onPress={() => mutation.mutate({ kind: 'create', title: title.trim(), content: content.trim(), notifyMembers })} />
-    </TripPanel> : null}
+  return <AppSheet title="Announcements" subtitle="Important updates for everyone planning this board." onClose={onClose} expanded>
+    {completed ? <View style={[styles.notice, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}><ThemedText type="smallBold">This board is complete and read-only.</ThemedText></View> : null}
     {error ? <TripError>{error.message}</TripError> : null}
     {query.isPending ? <LoadingSection for="board" /> : null}
     {query.isError ? <PillButton compact label="Retry announcements" onPress={() => void query.refetch()} /> : null}
-    {!query.isPending && query.isSuccess && announcements.length === 0 ? <TripPanel>
-      <ThemedText type="smallBold">No announcements yet</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">Post a note when the whole group needs to know something.</ThemedText>
-    </TripPanel> : null}
-    {announcements.map((announcement) => <TripPanel key={announcement.id}>
-      {editing?.id === announcement.id ? <>
-        <TripField label="Title" value={editing.title} onChangeText={(value) => setEditing({ ...editing, title: value })} maxLength={120} />
-        <TripField label="Message" value={editing.content} onChangeText={(value) => setEditing({ ...editing, content: value })} maxLength={8000} multiline />
-        <View style={tripStyles.wrap}>
-          <PillButton compact label="Save" loading={mutation.isPending} disabled={!editing.title.trim() || !editing.content.trim()} onPress={() => mutation.mutate({ kind: 'update', id: editing.id, title: editing.title.trim(), content: editing.content.trim() })} />
-          <PillButton compact variant="secondary" label="Cancel" disabled={mutation.isPending} onPress={() => setEditing(null)} />
+    {!query.isPending && query.isSuccess && announcements.length === 0 ? (
+      <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        <View style={[styles.iconBox, { backgroundColor: theme.backgroundElement }]}>
+          <Ionicons name="megaphone-outline" size={19} color={theme.text} />
         </View>
-      </> : <>
-        <View style={tripStyles.row}>
-          <View style={tripStyles.grow}>
-            <ThemedText type="smallBold">{announcement.pinned ? '📌 ' : ''}{announcement.title}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">{announcement.author.name} · {new Date(announcement.createdAt).toLocaleDateString()}</ThemedText>
+        <ThemedText type="smallBold">No announcements yet</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">Post a note when the whole group needs to know something.</ThemedText>
+      </View>
+    ) : null}
+    {announcements.map((announcement) => {
+      const created = new Date(announcement.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      const actions = canManage ? [
+        { key: 'pin', label: announcement.pinned ? 'Unpin announcement' : 'Pin announcement', onPress: () => mutation.mutate({ kind: 'update', id: announcement.id, pinned: !announcement.pinned }) },
+        { key: 'edit', label: 'Edit announcement', onPress: () => setEditing({ id: announcement.id, title: announcement.title, content: announcement.content }) },
+        { key: 'delete', label: 'Delete announcement', danger: true, onPress: () => setDeleting(announcement) },
+      ] : [];
+      return <View key={announcement.id} style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        {editing?.id === announcement.id ? <>
+          <ThemedText style={[styles.cardTitle, { color: theme.text }]}>Edit announcement</ThemedText>
+          <TripField label="Title" value={editing.title} onChangeText={(value) => setEditing({ ...editing, title: value })} maxLength={120} />
+          <TripField label="Message" value={editing.content} onChangeText={(value) => setEditing({ ...editing, content: value })} maxLength={8000} multiline />
+          <View style={tripStyles.wrap}>
+            <PillButton compact variant="secondary" label="Cancel" disabled={mutation.isPending} onPress={() => setEditing(null)} />
+            <PillButton compact label="Save changes" backgroundColor={theme.accent} loading={mutation.isPending} disabled={!editing.title.trim() || !editing.content.trim()} onPress={() => mutation.mutate({ kind: 'update', id: editing.id, title: editing.title.trim(), content: editing.content.trim() })} />
           </View>
-          {canManage ? <IconButton icon="ellipsis-horizontal" label={`Manage ${announcement.title}`} size={40} onPress={() => Alert.alert(announcement.title, 'Choose an announcement action.', [
-            { text: 'Edit', onPress: () => setEditing({ id: announcement.id, title: announcement.title, content: announcement.content }) },
-            { text: announcement.pinned ? 'Unpin' : 'Pin', onPress: () => mutation.mutate({ kind: 'update', id: announcement.id, pinned: !announcement.pinned }) },
-            { text: 'Delete', style: 'destructive', onPress: () => remove(announcement) },
-            { text: 'Cancel', style: 'cancel' },
-          ])} /> : null}
+        </> : <>
+          <View style={styles.cardHeader}>
+            <View style={[styles.iconBox, { backgroundColor: theme.backgroundElement }]}>
+              <Ionicons name="megaphone-outline" size={18} color={theme.text} />
+            </View>
+            <View style={tripStyles.grow}>
+              <View style={styles.titleRow}>
+                <ThemedText type="smallBold" style={styles.cardTitleText} numberOfLines={2}>{announcement.title}</ThemedText>
+                {announcement.pinned ? (
+                  <View style={[styles.pinnedPill, { backgroundColor: theme.accentSoft }]}>
+                    <Ionicons name="pin" size={11} color={theme.accent} />
+                    <ThemedText type="small" style={[styles.pinnedText, { color: theme.accent }]}>Pinned</ThemedText>
+                  </View>
+                ) : null}
+              </View>
+              <View style={styles.metaRow}>
+                <Avatar uri={announcement.author.avatarUrl} name={announcement.author.name} size={18} />
+                <ThemedText type="small" themeColor="textSecondary" style={styles.metaText}>{announcement.author.name} · {created}</ThemedText>
+              </View>
+            </View>
+            {canManage ? <AnchoredMenu label={`Options for ${announcement.title}`} actions={actions} size={32} iconSize={18} variant="plain" /> : null}
+          </View>
+          <ThemedText type="small" style={styles.content}>{announcement.content}</ThemedText>
+          <View style={[styles.cardFooter, { borderTopColor: theme.borderSubtle }]}>
+            <ThemedText type="small" themeColor="textSecondary">Read by {announcement.readCount}</ThemedText>
+            {!announcement.readAt ? (
+              <PillButton compact variant="secondary" label="Mark read" disabled={mutation.isPending} onPress={() => mutation.mutate({ kind: 'read', id: announcement.id })} />
+            ) : (
+              <View style={styles.readTag}>
+                <Ionicons name="checkmark-circle" size={15} color={theme.success} />
+                <ThemedText type="small" themeColor="textSecondary">Read</ThemedText>
+              </View>
+            )}
+          </View>
+        </>}
+      </View>;
+    })}
+    {canManage && !formOpen ? (
+      <PillButton
+        label="Add announcement"
+        backgroundColor={theme.accent}
+        leadingIcon={<Ionicons name="megaphone-outline" size={17} color={theme.onAccent} />}
+        onPress={() => setFormOpen(true)}
+        style={styles.fullButton}
+      />
+    ) : null}
+    {canManage && formOpen ? (
+      <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.borderSubtle }]}>
+        <ThemedText style={[styles.cardTitle, { color: theme.text }]}>Post an update</ThemedText>
+        <TripField label="Title" value={title} onChangeText={setTitle} maxLength={120} placeholder="A quick update for the group" autoFocus />
+        <TripField label="Message" value={content} onChangeText={setContent} maxLength={8000} multiline placeholder="Share a useful update with everyone on this board." />
+        <View style={tripStyles.wrap}>
+          <Chip label={notifyMembers ? 'Notify members' : 'Post quietly'} active={notifyMembers} onPress={() => setNotifyMembers((value) => !value)} disabled={mutation.isPending} />
         </View>
-        <ThemedText type="small">{announcement.content}</ThemedText>
-        <View style={tripStyles.split}>
-          <ThemedText type="small" themeColor="textSecondary">Read by {announcement.readCount}</ThemedText>
-          {!announcement.readAt ? <PillButton compact variant="ghost" label="Mark read" disabled={mutation.isPending} onPress={() => mutation.mutate({ kind: 'read', id: announcement.id })} /> : <ThemedText type="small" themeColor="textSecondary">Read</ThemedText>}
+        <View style={tripStyles.wrap}>
+          <PillButton compact variant="secondary" label="Cancel" disabled={mutation.isPending} onPress={() => setFormOpen(false)} />
+          <PillButton compact label="Post announcement" backgroundColor={theme.accent} loading={mutation.isPending && mutation.variables?.kind === 'create'} disabled={!title.trim() || !content.trim() || mutation.isPending} onPress={() => mutation.mutate({ kind: 'create', title: title.trim(), content: content.trim(), notifyMembers })} />
         </View>
-      </>}
-    </TripPanel>)}
+      </View>
+    ) : null}
+    <ConfirmDialog
+      visible={deleting !== null}
+      title="Delete announcement?"
+      message={deleting ? `“${deleting.title}” will be removed for everyone on this board.` : undefined}
+      confirmLabel="Delete"
+      destructive
+      onConfirm={() => deleting && mutation.mutate({ kind: 'delete', id: deleting.id })}
+      onClose={() => setDeleting(null)}
+    />
   </AppSheet>;
 }
+
+const styles = StyleSheet.create({
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.xl,
+    padding: Spacing.three,
+    gap: Spacing.two,
+  },
+  notice: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.xl,
+    padding: Spacing.three,
+  },
+  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  iconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  cardTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  cardTitleText: { fontSize: 15, lineHeight: 20 },
+  pinnedPill: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: Radius.full, paddingHorizontal: 7, paddingVertical: 2 },
+  pinnedText: { fontSize: 10, lineHeight: 13 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
+  metaText: { fontSize: 11, lineHeight: 15 },
+  content: { lineHeight: 20 },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: Spacing.two,
+  },
+  readTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  fullButton: { width: '100%' },
+});

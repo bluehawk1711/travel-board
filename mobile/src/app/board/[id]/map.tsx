@@ -16,7 +16,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   boardPlaceMetadata,
-  BRAND_COLORS,
   canEditBoard,
   comparePosition,
   driveRevision,
@@ -89,7 +88,7 @@ export default function BoardMapScreen() {
   const showToast = useToastStore((s) => s.showToast);
 
   const brand = theme.accent;
-  const onBrand = BRAND_COLORS.charcoal;
+  const onBrand = theme.onAccent;
   const pageBackground = theme.background;
   const sheetColor = dark ? theme.surfaceCard : '#FFFFFF';
   const sheetHeight = Math.min(Math.max(Math.round(height * 0.4), 240), 360);
@@ -907,7 +906,7 @@ export default function BoardMapScreen() {
 function StopRow({ stop, onPress }: { stop: OrderedStop; onPress: () => void }) {
   const theme = useTheme();
   const brand = theme.accent;
-  const onBrand = BRAND_COLORS.charcoal;
+  const onBrand = theme.onAccent;
   const distanceLabel = formatStraightLineDistance(stop.distanceFromPreviousMeters);
   const category = stop.item.placeCategory?.trim() || 'Place';
   const meta = [category, distanceLabel ? `${distanceLabel} from previous` : null]

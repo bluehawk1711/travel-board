@@ -79,11 +79,7 @@ export default function BoardsScreen() {
         ) : (
           <BoardMasonry
             cards={cards}
-            onPress={(id) => router.push(
-              scope === 'mine'
-                ? { pathname: '/board/[id]', params: { id, entry: 'editor' } }
-                : `/board/${id}`,
-            )}
+            onPress={(id) => router.push(`/board/${id}`)}
           />
         )}
 

@@ -9,7 +9,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   BackHandler,
   Linking,
@@ -27,14 +26,13 @@ import type { Socket } from 'socket.io-client';
 import { boardPlaceMetadata, canEditBoard, isDestination, orderedTripDays, UI_MESSAGES, type VisitPlacement } from '@travel-board/shared';
 
 import { Avatar } from '@/components/avatar';
-import { BoardComments } from '@/components/board-comments';
 import {
   BoardCanvas,
   type CanvasInsertPoint,
 } from '@/components/board/board-canvas';
 import { BoardReportSheet } from '@/components/board/board-report-sheet';
 import { BoardMembersSheet } from '@/components/board/board-members-sheet';
-import { BoardNotificationPreference } from '@/components/board/board-notification-preference';
+import { BoardMenuSheet } from '@/components/board/board-menu-sheet';
 import { BoardChecklistSheet } from '@/components/board/board-checklist-sheet';
 import { BoardAnnouncementsSheet } from '@/components/board/board-announcements-sheet';
 import { BoardNotesSheet } from '@/components/board/board-notes-sheet';
@@ -53,13 +51,11 @@ import { StopCard } from '@/components/board/stop-card';
 import { ItemFormModal } from '@/components/item-form-modal';
 import { FloatingActionMenu, type FloatingAction } from '@/components/premium/floating-menu';
 import { GlassButton } from '@/components/premium/glass';
-import { ScreenHeader } from '@/components/premium/screen-header';
-import { ActionRow } from '@/components/ui/action-row';
 import { ReactionBar } from '@/components/reactions/reaction-bar';
 import { useAnimateScrollView } from '@/components/reacticx/parallax-header/hooks/useAnimatedScrollView';
 import { ThemedText } from '@/components/themed-text';
 import { Chip, PillButton } from '@/components/ui/pill-button';
-import { AppSheet } from '@/components/ui/app-sheet';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
 import {
   markConversationRead,
@@ -355,8 +351,12 @@ export default function BoardDetailScreen() {
   // Day selector (image-3 style): null = all days, otherwise a single day.
   // `?day=N` (from the board map) opens the board on that day.
   const [dayFilter, setDayFilter] = useState<number | string | null>(() => parseDayParam(dayParam));
-  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [showOverview, setShowOverview] = useState(() => entry !== 'editor' && dayParam === undefined);
+  const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  const [deleteSectionTarget, setDeleteSectionTarget] = useState<{ id: string; title: string } | null>(null);
+  const [deleteItemTarget, setDeleteItemTarget] = useState<BoardItem | null>(null);
   const [showCoverCredit, setShowCoverCredit] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   // A fresh `?day=N` (from the board map) retargets the filter. Adjusting during
@@ -387,7 +387,9 @@ export default function BoardDetailScreen() {
   const addingPlace = useRef(false);
   const [showMembers, setShowMembers] = useState(false);
   const [showChecklists, setShowChecklists] = useState(false);
+  const [checklistsStartForm, setChecklistsStartForm] = useState(false);
   const [showAnnouncements, setShowAnnouncements] = useState(false);
+  const [announcementsStartForm, setAnnouncementsStartForm] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [notePlace, setNotePlace] = useState<BoardItem | null>(null);
   const [showTripOptions, setShowTripOptions] = useState(false);
@@ -412,8 +414,7 @@ export default function BoardDetailScreen() {
 
   const canEdit = canEditBoard(board);
   const isAdmin = board?.role === 'OWNER';
-  const editingItinerary = workspaceOpen && canEdit && !deleted;
-  const showTravel = Boolean(board && !deleted && !showOverview && !workspaceOpen && dayParam === undefined);
+  const showTravel = Boolean(board && !deleted && !showOverview && dayParam === undefined);
   const canReturnToOverview = showTravel && entry !== 'editor';
   const goBack = () => {
     if (canReturnToOverview) setShowOverview(true);
@@ -428,7 +429,7 @@ export default function BoardDetailScreen() {
     });
     return () => handler.remove();
   }, [canReturnToOverview]));
-  const showBoardGrid = canEdit && !showOverview && !workspaceOpen && !deleted && tab === 'itinerary';
+  const showBoardGrid = canEdit && !showOverview && !deleted && tab === 'itinerary';
   if (board && dayParam === lastDayParam && typeof dayFilter === 'number') {
     setDayFilter(board.sections[dayFilter]?.id ?? null);
   }
@@ -546,9 +547,9 @@ export default function BoardDetailScreen() {
         router.push('/(auth)/sign-in');
         return;
       }
-      Alert.alert(
-        UI_MESSAGES.BOARDS.COPY_FAILED,
-        err instanceof ApiError ? err.message : UI_MESSAGES.COMMON.GENERIC_ERROR,
+      showToast(
+        err instanceof ApiError ? err.message : UI_MESSAGES.BOARDS.COPY_FAILED,
+        'error',
       );
     },
   });
@@ -564,8 +565,8 @@ export default function BoardDetailScreen() {
     onSuccess: ({ completedAt }) => {
       patchBoard((current) => ({ ...current, completedAt }));
       setShowTripOptions(false);
-      setWorkspaceOpen(false);
       setSelectMode(false);
+      setCompleteConfirmOpen(false);
       void queryClient.invalidateQueries({ queryKey: boardKey });
       void queryClient.invalidateQueries({ queryKey: queryKeys.boards.mine() });
     },
@@ -574,10 +575,7 @@ export default function BoardDetailScreen() {
 
   const handleCompleteBoard = () => {
     if (!board || !isAdmin || board.completedAt || completion.isPending) return;
-    Alert.alert('Complete this trip?', 'The board, itinerary and budget become read-only. Travelers can still chat or duplicate the board.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Complete trip', onPress: () => completion.mutate(board.id) },
-    ]);
+    setCompleteConfirmOpen(true);
   };
 
   const handleLike = () => {
@@ -602,26 +600,24 @@ export default function BoardDetailScreen() {
 
   const handleDeleteBoard = () => {
     if (!board || !isAdmin) return;
-    Alert.alert('Delete board', `Delete "${board.title}"? This cannot be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.deleteBoard(board.id);
-            router.back();
-          } catch (err) {
-            showToast(
-              err instanceof ApiError
-                ? err.message
-                : UI_MESSAGES.BOARDS.DELETE_FAILED,
-              'error',
-            );
-          }
-        },
-      },
-    ]);
+    setDeleteConfirmOpen(true);
+  };
+
+  const deleteBoardNow = async () => {
+    if (!board) return;
+    try {
+      await api.deleteBoard(board.id);
+      setDeleteConfirmOpen(false);
+      router.back();
+    } catch (err) {
+      setDeleteConfirmOpen(false);
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.BOARDS.DELETE_FAILED,
+        'error',
+      );
+    }
   };
 
   /** Tick a checklist row in place; the cache updates before the PATCH. */
@@ -822,29 +818,28 @@ export default function BoardDetailScreen() {
   };
 
   const handleDeleteSection = (sectionId: string) => {
-    if (!board) return;
-    Alert.alert('Delete day', 'Delete this day and all of its stops?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          const boardId = board.id;
-          patchBoard((current) => removeSectionInBoard(current, sectionId));
-          setDayFilter((current) => current === sectionId ? null : current);
-          try {
-            await api.deleteSection(boardId, sectionId);
-            track('clickDeleteDay', { sectionId });
-          } catch (err) {
-            rollback(
-              err instanceof ApiError
-                ? err.message
-                : UI_MESSAGES.BOARDS.DELETE_FAILED,
-            );
-          }
-        },
-      },
-    ]);
+    const section = board?.sections.find((entry) => entry.id === sectionId);
+    if (!board || !section) return;
+    setDeleteSectionTarget({ id: sectionId, title: section.title });
+  };
+
+  const deleteSectionNow = async () => {
+    if (!board || !deleteSectionTarget) return;
+    const sectionId = deleteSectionTarget.id;
+    setDeleteSectionTarget(null);
+    const boardId = board.id;
+    patchBoard((current) => removeSectionInBoard(current, sectionId));
+    setDayFilter((current) => current === sectionId ? null : current);
+    try {
+      await api.deleteSection(boardId, sectionId);
+      track('clickDeleteDay', { sectionId });
+    } catch (err) {
+      rollback(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.BOARDS.DELETE_FAILED,
+      );
+    }
   };
 
   /** Persist section ordering — drag end and the up/down controls share it. */
@@ -1138,27 +1133,25 @@ export default function BoardDetailScreen() {
 
   const handleDeleteItem = (item: BoardItem) => {
     if (!board) return;
-    Alert.alert('Delete stop', `Delete "${item.title}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          const boardId = board.id;
-          patchBoard((current) => removeItemFromBoard(current, item.id));
-          try {
-            await api.deleteItem(boardId, item.sectionId, item.id);
-            track('clickDeleteStop', { itemId: item.id });
-          } catch (err) {
-            rollback(
-              err instanceof ApiError
-                ? err.message
-                : UI_MESSAGES.BOARDS.DELETE_FAILED,
-            );
-          }
-        },
-      },
-    ]);
+    setDeleteItemTarget(item);
+  };
+
+  const deleteItemNow = async () => {
+    if (!board || !deleteItemTarget) return;
+    const item = deleteItemTarget;
+    setDeleteItemTarget(null);
+    const boardId = board.id;
+    patchBoard((current) => removeItemFromBoard(current, item.id));
+    try {
+      await api.deleteItem(boardId, item.sectionId, item.id);
+      track('clickDeleteStop', { itemId: item.id });
+    } catch (err) {
+      rollback(
+        err instanceof ApiError
+          ? err.message
+          : UI_MESSAGES.BOARDS.DELETE_FAILED,
+      );
+    }
   };
 
   const handleMoveItem = (sectionId: string, itemId: string, direction: -1 | 1) => {
@@ -1320,19 +1313,7 @@ export default function BoardDetailScreen() {
   });
 
   const confirmBatchDelete = () => {
-    const itemIds = [...selectedIds];
-    Alert.alert(
-      UI_MESSAGES.BOARDS.BATCH_DELETE_TITLE,
-      UI_MESSAGES.BOARDS.BATCH_DELETE_CONFIRM(itemIds.length),
-      [
-        { text: UI_MESSAGES.COMMON.CANCEL, style: 'cancel' },
-        {
-          text: UI_MESSAGES.BOARDS.DELETE_SELECTED,
-          style: 'destructive',
-          onPress: () => batchMutation.mutate({ mode: 'delete', itemIds }),
-        },
-      ],
-    );
+    setBatchDeleteOpen(true);
   };
 
   // Realtime
@@ -1496,17 +1477,7 @@ export default function BoardDetailScreen() {
       ? [
           { key: 'add', icon: 'add' as const, label: 'Add stop', onPress: handleQuickAddItem },
           { key: 'day', icon: 'sunny-outline' as const, label: 'Add day', onPress: () => setShowAddSection(true) },
-          {
-            key: 'select',
-            icon: 'checkmark-circle-outline' as const,
-            label: UI_MESSAGES.BOARDS.SELECT_STOPS,
-            onPress: () => {
-              setTab('itinerary');
-              setDayFilter(gridDay?.id ?? null);
-              setWorkspaceOpen(true);
-              setSelectMode(true);
-            },
-          },
+
           { key: 'members', icon: 'people-outline' as const, label: 'Members', onPress: () => setShowMembers(true) },
           { key: 'chat', icon: 'chatbubble-outline' as const, label: 'Board chat', badge: boardChatUnread, onPress: () => void handleOpenChat() },
           { key: 'edit', icon: 'create-outline' as const, label: 'Edit board', onPress: () => router.push({ pathname: '/board/edit', params: { id: board.id } }) },
@@ -1885,47 +1856,12 @@ export default function BoardDetailScreen() {
           <ThemedText type="smallBold" style={{ color: theme.primary }}>Add another day</ThemedText>
         </Pressable>
       ) : null}
-      <BoardComments boardId={board.id} />
     </View>
   ) : null;
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-        {editingItinerary && board ? (
-          <View style={[styles.workspaceHeader, { borderColor: theme.borderSubtle }]}>
-            <ScreenHeader
-              title="Trip itinerary"
-              subtitle={board.title}
-              showBack={false}
-              actions={
-                <PillButton
-                  compact
-                  variant="secondary"
-                  label="Done"
-                  disabled={batchMutation.isPending}
-                  onPress={() => {
-                    exitSelectMode();
-                    setWorkspaceOpen(false);
-                  }}
-                />
-              }
-            />
-            <View style={styles.workspaceActions}>
-              <PillButton label={board.sections.length ? 'Add stop' : 'Add day'} compact onPress={handleQuickAddItem} />
-              {board.sections.length > 0 ? (
-                <PillButton compact variant="secondary" label="Add day" onPress={() => setShowAddSection(true)} />
-              ) : null}
-              {allItems.length > 0 && !selectMode ? (
-                <PillButton compact variant="secondary" label={UI_MESSAGES.BOARDS.SELECT_STOPS} onPress={() => setSelectMode(true)} />
-              ) : null}
-              {tripExpenses ? (
-                <PillButton compact variant="ghost" label="Budget" onPress={() => setBudgetOpen(true)} />
-              ) : null}
-            </View>
-            {dayNavigation}
-          </View>
-        ) : null}
         {query.isLoading && !board ? (
           <View style={styles.center}>
             <LoadingSection for="board" />
@@ -1961,7 +1897,6 @@ export default function BoardDetailScreen() {
               focusedId={mapFocus}
               onBack={goBack}
               onMembers={() => setShowMembers(true)} onShare={() => setSharing(true)}
-              onEditDetails={() => router.push({ pathname: '/board/edit', params: { id: board.id } })}
               onAdd={(sectionId) => {
                 setPlaceAddError(undefined);
                 setPlacePicker({ kind: 'catalog', dayId: sectionId ?? null });
@@ -1976,7 +1911,8 @@ export default function BoardDetailScreen() {
               onDeleteDay={(section) => handleDeleteSection(section.id)}
               onColorDay={(section) => setColorSection(section)}
               onDuplicateDay={(section) => void handleDuplicateSection(section.id)}
-              onAnnouncements={() => setShowAnnouncements(true)}
+              onAnnouncements={(startForm) => { setAnnouncementsStartForm(Boolean(startForm)); setShowAnnouncements(true); }}
+              onChecklists={(startForm) => { setChecklistsStartForm(Boolean(startForm)); setShowChecklists(true); }}
               onOptions={() => setShowTripOptions(true)} onCopy={handleCopy} copying={copyPending}
               onFullMap={() => router.push({ pathname: '/board/[id]/map', params: { id: board.id, ...(mapFocus ? { focus: mapFocus } : {}) } })}
               renderCanvas={() => <BoardCanvas items={allItems.filter(isDestination)} sections={board.sections}
@@ -1993,16 +1929,8 @@ export default function BoardDetailScreen() {
               dateRange={dateRange}
               selectedDay={gridDay?.id ?? null}
               actions={[
-                {
-                  key: 'reorder',
-                  label: 'Manage days and stops',
-                  onPress: () => {
-                    setDayFilter(gridDay?.id ?? null);
-                    setWorkspaceOpen(true);
-                  },
-                },
                 ...floatActions.filter((action) => !['add', 'select', 'members'].includes(action.key)),
-                { key: 'overview', label: 'Board overview', onPress: () => setShowOverview(true) },
+                { key: 'overview', label: 'Board overview', onPress: () => router.push(`/board/${board.id}`) },
                 ...(tripExpenses ? [{ key: 'budget', label: 'Trip budget', onPress: () => setBudgetOpen(true) }] : []),
               ]}
               places={recommendations.data?.filter((place) => !allItems.some((item) => item.placeId === place.id)).slice(0, 8) ?? []}
@@ -2231,7 +2159,7 @@ export default function BoardDetailScreen() {
                 );
               }}
               onDragEnd={handleDragEnd}
-              ListHeaderComponent={editingItinerary ? null : header}
+              ListHeaderComponent={header}
               ListFooterComponent={footer}
               contentContainerStyle={styles.scrollContent}
               containerStyle={styles.list}
@@ -2239,7 +2167,7 @@ export default function BoardDetailScreen() {
               keyboardShouldPersistTaps="handled"
               autoscrollThreshold={60}
               autoscrollSpeed={140}
-              onScrollOffsetChange={editingItinerary || reducedMotion ? undefined : (offset) => coverScroll.setValue(offset)}
+              onScrollOffsetChange={reducedMotion ? undefined : (offset) => coverScroll.setValue(offset)}
             />
           ) : tab === 'canvas' && !deleted && board.boardType === 'FREEFORM' ? (
             <View style={styles.canvasScreen}>
@@ -2369,14 +2297,13 @@ export default function BoardDetailScreen() {
                 </View>
               ) : null}
 
-              {!deleted ? <BoardComments boardId={board.id} /> : null}
             </Animated.ScrollView>
           )
         ) : null}
       </SafeAreaView>
 
       {/* Floating action menu */}
-      {board && !deleted && !selectMode && !editingItinerary && !showBoardGrid && !showTravel ? (
+      {board && !deleted && !selectMode && !showBoardGrid && !showTravel ? (
         <FloatingActionMenu actions={floatActions} trigger={canEdit ? 'add' : 'ellipsis-horizontal'} />
       ) : null}
 
@@ -2507,12 +2434,14 @@ export default function BoardDetailScreen() {
       {board?.role && showMembers ? <BoardMembersSheet boardId={board.id} creatorId={board.owner.id} viewerId={viewer?.id} manage={isAdmin && canEdit} onClose={() => setShowMembers(false)} /> : null}
       {board?.role && viewer?.id && showChecklists ? <BoardChecklistSheet
         boardId={board.id}
+        boardTitle={board.title}
         viewerId={viewer.id}
         members={members}
         canManageShared={canEdit}
         completed={Boolean(board.completedAt)}
         experienceType={board.experienceType}
         activityPreferences={board.activityPreferences}
+        startWithForm={checklistsStartForm}
         onClose={() => setShowChecklists(false)}
       /> : null}
       {board?.role && viewer?.id && showAnnouncements ? <BoardAnnouncementsSheet
@@ -2520,6 +2449,7 @@ export default function BoardDetailScreen() {
         viewerId={viewer.id}
         editable={canEdit}
         completed={Boolean(board.completedAt)}
+        startWithForm={announcementsStartForm}
         onClose={() => setShowAnnouncements(false)}
       /> : null}
       {board?.role && viewer?.id && showNotes ? <BoardNotesSheet
@@ -2532,51 +2462,75 @@ export default function BoardDetailScreen() {
         initialItemId={notePlace?.id ?? null}
         onClose={() => { setShowNotes(false); setNotePlace(null); }}
       /> : null}
-      {board && showTripOptions && <AppSheet expanded title="Board menu" onClose={() => setShowTripOptions(false)}>
-        {board.role && viewer ? <BoardNotificationPreference boardId={board.id} viewerId={viewer.id} /> : null}
-        <View style={styles.sheetActions}>
-          {canEdit && (
-            <ActionRow icon="create-outline" label="Edit board details" description="Title, cover, destination and dates"
-              onPress={() => { setShowTripOptions(false); router.push({ pathname: '/board/edit', params: { id: board.id } }); }} />
-          )}
-          {board.role && viewer && (
-            <ActionRow icon="chatbubble-outline" label="Trip chat" description={boardChatUnread ? `${boardChatUnread} unread messages` : 'Talk with travelers on this board'} badge={boardChatUnread}
-              onPress={() => { setShowTripOptions(false); void handleOpenChat(); }} />
-          )}
-          {board.role && (
-            <ActionRow icon="people-outline" label="Travelers" description="Invite people and manage access"
-              onPress={() => { setShowTripOptions(false); setShowMembers(true); }} />
-          )}
-          {canEdit && (
-            <ActionRow icon="list-outline" label="Full editor" description="Manage every day, stop, checklist and note"
-              onPress={() => { setShowTripOptions(false); setTab('itinerary'); setWorkspaceOpen(true); }} />
-          )}
-          {board.role && viewer && (
-            <ActionRow icon="checkmark-done-outline" label="Checklists" description="Packing lists and shared tasks"
-              onPress={() => { setShowTripOptions(false); setShowChecklists(true); }} />
-          )}
-          {board.role && viewer && (
-            <ActionRow icon="megaphone-outline" label="Announcements" description="Post updates for everyone on the board"
-              onPress={() => { setShowTripOptions(false); setShowAnnouncements(true); }} />
-          )}
-          {board.role && viewer && (
-            <ActionRow icon="document-text-outline" label="Board notes" description="Shared notes for the whole trip"
-              onPress={() => { setShowTripOptions(false); setNotePlace(null); setShowNotes(true); }} />
-          )}
-          <ActionRow icon="eye-outline" label="Board overview" description="View the public board page"
-            onPress={() => { setShowTripOptions(false); setShowOverview(true); }} />
-          <ActionRow icon="copy-outline" label="Duplicate board" description="Make a copy you can edit"
-            onPress={() => { setShowTripOptions(false); handleCopy(); }} />
-          {isAdmin && !board.completedAt && (
-            <ActionRow icon="checkmark-circle-outline" label="Complete trip" description="Lock the board, itinerary and budget"
-              onPress={() => { setShowTripOptions(false); handleCompleteBoard(); }} />
-          )}
-          {isAdmin && (
-            <ActionRow icon="trash-outline" label="Delete board" description="Remove the board and its stops" danger
-              onPress={() => { setShowTripOptions(false); handleDeleteBoard(); }} />
-          )}
-        </View>
-      </AppSheet>}
+      {board && showTripOptions ? (
+        <BoardMenuSheet
+          board={board}
+          viewerId={viewer?.id}
+          canEdit={!!canEdit}
+          isAdmin={isAdmin}
+          members={members}
+          unread={boardChatUnread}
+          onClose={() => setShowTripOptions(false)}
+          onEditDetails={() => { setShowTripOptions(false); router.push({ pathname: '/board/edit', params: { id: board.id } }); }}
+          onChat={() => { setShowTripOptions(false); void handleOpenChat(); }}
+          onTravelers={() => { setShowTripOptions(false); setShowMembers(true); }}
+          onNotes={() => { setShowTripOptions(false); setNotePlace(null); setShowNotes(true); }}
+          onOverview={() => { setShowTripOptions(false); router.push(`/board/${board.id}`); }}
+          onCopy={() => { setShowTripOptions(false); handleCopy(); }}
+          onComplete={() => { setShowTripOptions(false); handleCompleteBoard(); }}
+          onDelete={() => { setShowTripOptions(false); handleDeleteBoard(); }}
+        />
+      ) : null}
+      <ConfirmDialog
+        visible={deleteSectionTarget !== null}
+        title="Delete day?"
+        message={deleteSectionTarget ? `Delete ${deleteSectionTarget.title} and all of its stops?` : undefined}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => void deleteSectionNow()}
+        onClose={() => setDeleteSectionTarget(null)}
+      />
+      <ConfirmDialog
+        visible={deleteItemTarget !== null}
+        title="Delete stop?"
+        message={deleteItemTarget ? `Delete "${deleteItemTarget.title}"?` : undefined}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => void deleteItemNow()}
+        onClose={() => setDeleteItemTarget(null)}
+      />
+      <ConfirmDialog
+        visible={batchDeleteOpen}
+        title={UI_MESSAGES.BOARDS.BATCH_DELETE_TITLE}
+        message={UI_MESSAGES.BOARDS.BATCH_DELETE_CONFIRM(selectedIds.size)}
+        confirmLabel={UI_MESSAGES.BOARDS.DELETE_SELECTED}
+        destructive
+        loading={batchMutation.isPending}
+        onConfirm={() => {
+          const itemIds = [...selectedIds];
+          setBatchDeleteOpen(false);
+          batchMutation.mutate({ mode: 'delete', itemIds });
+        }}
+        onClose={() => setBatchDeleteOpen(false)}
+      />
+      <ConfirmDialog
+        visible={completeConfirmOpen}
+        title="Complete this trip?"
+        message="The board, itinerary and budget become read-only. Travelers can still chat or duplicate the board."
+        confirmLabel="Complete trip"
+        loading={completion.isPending}
+        onConfirm={() => board && completion.mutate(board.id)}
+        onClose={() => setCompleteConfirmOpen(false)}
+      />
+      <ConfirmDialog
+        visible={deleteConfirmOpen}
+        title="Delete board?"
+        message={board ? `Delete "${board.title}"? This cannot be undone.` : undefined}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => void deleteBoardNow()}
+        onClose={() => setDeleteConfirmOpen(false)}
+      />
       {board && sharing ? <BoardShareSheet id={board.id} title={board.title} onClose={() => setSharing(false)} /> : null}
       {showCoverCredit && board?.coverCredit ? (
         <TravelPhotoCredit credit={board.coverCredit} close={() => setShowCoverCredit(false)} />

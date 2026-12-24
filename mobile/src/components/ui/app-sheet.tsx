@@ -11,9 +11,11 @@ import { useTheme } from '@/hooks/use-theme';
 
 const keyboardModifiers = Platform.OS === 'android' ? [imePadding()] : undefined;
 
-export function AppSheet({ visible = true, title, onClose, children, expanded = false }: {
+export function AppSheet({ visible = true, title, subtitle, leading, onClose, children, expanded = false }: {
   visible?: boolean;
   title: string;
+  subtitle?: string;
+  leading?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   expanded?: boolean;
@@ -37,7 +39,11 @@ export function AppSheet({ visible = true, title, onClose, children, expanded = 
             contentContainerStyle={styles.content}
           >
             <View style={styles.header}>
-              <ThemedText style={styles.title} type="subtitle" accessibilityRole="header">{title}</ThemedText>
+              {leading ? <View style={styles.leading}>{leading}</View> : null}
+              <View style={styles.heading}>
+                <ThemedText style={styles.title} type="subtitle" accessibilityRole="header">{title}</ThemedText>
+                {subtitle ? <ThemedText type="small" themeColor="textSecondary">{subtitle}</ThemedText> : null}
+              </View>
               <IconButton icon="close" label={UI_MESSAGES.COMMON.CLOSE} backgroundColor={theme.backgroundElement} onPress={onClose} />
             </View>
             {children}
@@ -51,5 +57,7 @@ export function AppSheet({ visible = true, title, onClose, children, expanded = 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.six, gap: Spacing.three },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
-  title: { flex: 1 },
+  leading: { marginRight: 2 },
+  heading: { flex: 1, gap: 2 },
+  title: { flexShrink: 1 },
 });

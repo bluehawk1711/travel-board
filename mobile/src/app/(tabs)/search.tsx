@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BRAND_COLORS, type DiscoveryBanner } from '@travel-board/shared';
+import type { DiscoveryBanner } from '@travel-board/shared';
 import type { CatalogPlace } from '@/lib/types';
 
 import { Avatar } from '@/components/avatar';
@@ -261,7 +261,7 @@ export default function SearchScreen() {
         onPress={() => router.push('/(tabs)/explore')}
         style={[styles.mapButton, { backgroundColor: theme.accent }, Shadows.fab]}
       >
-        <Ionicons name="map-outline" size={24} color={BRAND_COLORS.charcoal} />
+        <Ionicons name="map-outline" size={24} color={theme.onAccent} />
       </Pressable>
     </SafeAreaView>
   );

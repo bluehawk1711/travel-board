@@ -8,11 +8,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Cache } from 'cache-manager';
-import { and, avg, count, desc, eq } from 'drizzle-orm';
+import { and, avg, count, desc, eq, isNull } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { MESSAGES } from '../common/messages';
 import { PG_CONNECTION } from '../db/dbProvider';
-import { placeReviews, users } from '../db/schema';
+import { boardItems, boards, placeReviews, users } from '../db/schema';
 import type * as schema from '../db/schema';
 import { CatalogClient } from './catalog-client.service';
 
@@ -115,6 +115,41 @@ export class PlaceExperienceService {
       .where(
         and(eq(placeReviews.placeId, placeId), eq(placeReviews.userId, userId)),
       );
+  }
+
+  /** Public boards that contain this place, newest first. */
+  async publicBoards(placeId: string) {
+    const id = placeId.trim();
+    if (!id || id.length > 200) return { items: [] };
+    const rows = await this.db
+      .selectDistinct({
+        id: boards.id,
+        title: boards.title,
+        coverImageUrl: boards.coverImageUrl,
+        destination: boards.destination,
+        updatedAt: boards.updatedAt,
+        ownerId: users.id,
+        ownerName: users.name,
+        ownerAvatarUrl: users.avatarUrl,
+      })
+      .from(boardItems)
+      .innerJoin(boards, eq(boards.id, boardItems.boardId))
+      .innerJoin(users, eq(users.id, boards.ownerId))
+      .where(
+        and(
+          eq(boardItems.placeId, id),
+          eq(boards.visibility, 'PUBLIC'),
+          isNull(boards.archivedAt),
+        ),
+      )
+      .orderBy(desc(boards.updatedAt))
+      .limit(8);
+    return {
+      items: rows.map(({ ownerId, ownerName, ownerAvatarUrl, ...board }) => ({
+        ...board,
+        owner: { id: ownerId, name: ownerName, avatarUrl: ownerAvatarUrl },
+      })),
+    };
   }
 
   async weather(

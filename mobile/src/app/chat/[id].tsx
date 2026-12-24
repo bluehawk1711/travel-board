@@ -27,7 +27,6 @@ import {
 } from 'react-native-safe-area-context';
 import type { Socket } from 'socket.io-client';
 import {
-  BRAND_COLORS,
   getMentionQuery,
   insertPlaceToken,
   MAX_CHAT_MENTIONS,
@@ -822,7 +821,7 @@ function ConversationScreen({ id }: { id: string }) {
                 icon="arrow-up"
                 label="Send message"
                 size={44}
-                color={BRAND_COLORS.charcoal}
+                color={theme.onAccent}
                 backgroundColor={theme.accent}
                 loading={sending}
                 disabled={!canSend && !sending}

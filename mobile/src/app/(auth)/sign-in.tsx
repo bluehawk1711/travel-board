@@ -21,7 +21,7 @@ import { track } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/auth-store';
 import { useOnboardingStore } from '@/lib/onboarding-store';
 import { queryClient } from '@/lib/query-client';
-import { APP, BRAND_COLORS, UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
+import { APP, UI_MESSAGES, type OnboardingProfileInput } from '@travel-board/shared';
 
 type AuthMode = 'sign-in' | 'register';
 
@@ -244,7 +244,6 @@ export default function AuthScreen() {
             loading={submitting}
             disabled={submitting}
             backgroundColor={theme.accent}
-            textColor={BRAND_COLORS.charcoal}
             style={styles.submitButton}
           />
 

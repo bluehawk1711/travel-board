@@ -14,7 +14,7 @@ interface MenuAction {
   onPress: () => void;
 }
 
-export function AnchoredMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
+export function AnchoredMenu({ label, actions, size = 44, iconSize = 22, variant = 'filled' }: { label: string; actions: MenuAction[]; size?: number; iconSize?: number; variant?: 'filled' | 'plain' }) {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -26,7 +26,7 @@ export function AnchoredMenu({ label, actions }: { label: string; actions: MenuA
 
   return (
     <View ref={anchor} collapsable={false}>
-      <IconButton icon="ellipsis-horizontal" label={label} backgroundColor={theme.backgroundElement} onPress={() => {
+      <IconButton icon="ellipsis-horizontal" label={label} size={size} iconSize={iconSize} color={theme.textSecondary} backgroundColor={variant === 'filled' ? theme.backgroundElement : 'transparent'} onPress={() => {
         anchor.current?.measureInWindow((x, y, anchorWidth, anchorHeight) => {
           const below = y + anchorHeight + Spacing.one;
           const bottomEdge = height - insets.bottom - Spacing.two;

@@ -37,6 +37,7 @@ import type {
   MyBoard,
   NotificationListResult,
   PlaceDetails,
+  PlacePublicBoard,
   PlaceResult,
   PlaceReview,
   ProviderPlaceReference,
@@ -734,6 +735,13 @@ export const api = {
 
   getPlaceReviews(id: string, signal?: AbortSignal) {
     return apiFetch<PlaceReviews>(`/places/catalog/places/${encodeURIComponent(id)}/reviews`, { signal });
+  },
+
+  getPlacePublicBoards(id: string, signal?: AbortSignal) {
+    return apiFetch<{ items: PlacePublicBoard[] }>(
+      `/places/catalog/places/${encodeURIComponent(id)}/boards`,
+      { signal },
+    );
   },
 
   updatePlaceReview(id: string, rating: number, body: string) {
